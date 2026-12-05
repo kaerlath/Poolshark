@@ -25,8 +25,9 @@ public sealed class Plugin : IDalamudPlugin
                 if(!commands.AddHandler(name,new CommandInfo((_,args)=>
                 {
                     if(string.Equals(args.Trim(),"help",StringComparison.OrdinalIgnoreCase)) window.OpenHelp();
+                    else if(string.Equals(args.Trim(),"end",StringComparison.OrdinalIgnoreCase)) window.RequestEndTable();
                     else window.Toggle();
-                }) { HelpMessage="Toggle Poolshark, or add help for controls, rules and credits." }))
+                }) { HelpMessage="Toggle Poolshark, add help for controls or end to close a table you own." }))
                     throw new InvalidOperationException($"Poolshark could not register {name}.");
                 registered.Add(name);
             }
@@ -45,6 +46,7 @@ public sealed class Plugin : IDalamudPlugin
         window.Dispose();
     }
 }
+
 
 
 

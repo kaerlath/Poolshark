@@ -1,4 +1,5 @@
 const AUTH = /^Bearer [0-9a-f]{48}$/;
+const ADMIN_DELETE = /^\/admin\/tables\/[0-9a-f]{16}(?:\/seats\/[01])?$/;
 const TABLE = /^\/tables\/[0-9a-f]{16}\/ws$/;
 
 function reply(body, status = 200) {
@@ -24,16 +25,26 @@ export async function route(request, env) {
   if (request.method === "GET" && pathname === "/health")
     return reply({ protocol: "poolshark.v4", scope: "edge", configured: (env.POOLSHARK_ADMIN_KEY?.length ?? 0) >= 32 });
 
-  if (request.method === "POST" && pathname === "/tables") {
+  if ((request.method === "POST" && pathname === "/tables") ||
+      (request.method === "GET" && pathname === "/admin/tables") ||
+      (request.method === "DELETE" && ADMIN_DELETE.test(pathname))) {
     const admin = env.POOLSHARK_ADMIN_KEY;
     if (!admin || admin.length < 32) return reply({ error: "Relay not configured." }, 503);
     if (!await equal(request.headers.get("Authorization"), "Bearer " + admin))
       return reply({ error: "Unauthorized." }, 401);
     // The .NET create endpoint needs no request body. Do not forward arbitrary data.
     const clean = new Request(request.url, {
-      method: "POST",
+      method: request.method,
       headers: { Authorization: "Bearer " + admin },
     });
+    return env.POOLSHARK_HOST.getByName("private-relay-v1").fetch(clean);
+  }
+
+  if (request.method === "POST" && /^\/lobby\/[0-9a-f]{16}\/end$/.test(pathname)) {
+    const ticket = request.headers.get("Authorization") ?? "";
+    if (!AUTH.test(ticket)) return reply({ error: "A table ticket is required." }, 401);
+    const clean = new Request(request.url, { method: "POST",
+      headers: { Authorization: ticket, "CF-Connecting-IP": request.headers.get("CF-Connecting-IP") ?? "local" } });
     return env.POOLSHARK_HOST.getByName("private-relay-v1").fetch(clean);
   }
 
@@ -56,6 +67,8 @@ export async function route(request, env) {
   }
   return reply({ error: "Not found." }, 404);
 }
+
+
 
 
 

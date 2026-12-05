@@ -30,5 +30,19 @@ internal sealed class LobbyClient : IDisposable
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<GuestTicket>() ?? throw new InvalidOperationException("No guest ticket received.");
     }
+    public async Task End(SavedSeat owner)
+    {
+        if(owner.Table.Length!=16 || !owner.Table.All(Uri.IsHexDigit) || !owner.Owner)
+            throw new InvalidOperationException("Only the creator can end this table.");
+        using var req=new HttpRequestMessage(HttpMethod.Post,Address(owner.Url,$"/lobby/{owner.Table.ToLowerInvariant()}/end"));
+        req.Headers.Authorization=new("Bearer",owner.Token);
+        using var response=await http.SendAsync(req);
+        if(response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+            throw new InvalidOperationException("The relay did not accept this table owner ticket.");
+        if(response.StatusCode==System.Net.HttpStatusCode.NotFound)
+            throw new InvalidOperationException("This table is gone, or the relay has not been updated.");
+        response.EnsureSuccessStatusCode();
+    }
     public void Dispose()=>http.Dispose();
 }
+

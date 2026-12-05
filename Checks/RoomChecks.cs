@@ -98,12 +98,49 @@ static class RoomChecks
         publicRoom.Leave(hostPeer);
         Require(publicRoom.Join(host.Seat,host.GuestId) is null,"stale socket cleanup cannot clear new seat");
         publicRoom.Leave(resumed);
+        Require(publicRoom.ReleaseSeat(0,false)==SeatRelease.Released,"operator frees disconnected seat");
+        Require(publicRoom.Lookup("Bearer "+host.Token) is null &&
+            publicRoom.Join(host.Seat,host.GuestId,true) is null,"released ticket cannot reconnect");
+        Require(publicRoom.ReleaseSeat(1,false)==SeatRelease.Busy,"ordinary removal protects active opponent");
+        Require(publicRoom.ReleaseSeat(1,true)==SeatRelease.Released &&
+            secondPeer.Replaced.IsCancellationRequested && secondPeer.EndReason=="admin_seat_removed",
+            "explicit force evicts stale active socket");
+        var replacement=publicRoom.Claim("Fresh player",false)!;
+        Require(replacement.Seat==0 && replacement.Token!=host.Token,"freed seat can be assigned to a new guest");
+        var admin=publicRoom.AdminView("public")!;
+        Require(admin.Players[0].Name=="Fresh player" && !admin.Players[1].Claimed &&
+            !System.Text.Json.JsonSerializer.Serialize(admin).Contains(replacement.Token),"admin roster omits seat tickets");
+        Require(publicRoom.Close() && !publicRoom.Close() && viewerPeer.Replaced.IsCancellationRequested &&
+            publicRoom.Listing("public") is null && publicRoom.Claim("Late player",false) is null,"close removes table and disconnects observers");
+        Require(another.ReleaseSeat(0,true)==SeatRelease.PrivateRoom,"private fixed tickets cannot be released");
+        var owned=new Room(["one","two"],"watch",ct,"Owner check");
+        var hostTicket=owned.Claim("Host",false,owner:true)!;
+        var playerTicket=owned.Claim("Player Two",false)!;
+        var viewerTicket=owned.Claim("Viewer",true)!;
+        var liveViewer=owned.Join(-1,viewerTicket.GuestId)!;
+        Require(hostTicket.Ticket("test").Owner && !playerTicket.Owner,"only creator is issued owner marker");
+        Require(owned.CloseAsOwner("Bearer "+playerTicket.Token)==OwnerClosure.Denied &&
+            owned.CloseAsOwner("Bearer "+viewerTicket.Token)==OwnerClosure.Denied &&
+            owned.CloseAsOwner("Bearer invalid")==OwnerClosure.Denied,"opponent and spectators cannot end a room");
+        Require(owned.CloseAsOwner("Bearer "+hostTicket.Token)==OwnerClosure.Closed &&
+            liveViewer.Replaced.IsCancellationRequested && owned.Listing("test") is null,"disconnected creator can end their room with original ticket");
+        var reassigned=new Room(["one","two"],"watch",ct,"Reassigned");
+        var original=reassigned.Claim("Owner",false,owner:true)!;
+        Require(reassigned.ReleaseSeat(0,false)==SeatRelease.Released,"operator removes creator ticket");
+        var next=reassigned.Claim("New first seat",false)!;
+        Require(next.Seat==0 && !next.Owner && reassigned.CloseAsOwner("Bearer "+next.Token)==OwnerClosure.Denied &&
+            reassigned.CloseAsOwner("Bearer "+original.Token)==OwnerClosure.Denied,"reassigned seat does not gain old ownership");
+        Console.WriteLine("PASS owner-only closure, disconnected owner and reassigned seat guard");
+        Console.WriteLine("PASS operator seat release, force guard, ticket revocation, reassignment and table closure");
         Console.WriteLine("PASS player-seat ticket retention, same-ticket stale socket takeover and mid-shot resume");
-        Require(publicRoom.Join(host.Seat,host.GuestId) is not null,"host can reconnect");
+        Require(publicRoom.Join(host.Seat,host.GuestId) is null,"closed table rejects previous player");
         Console.WriteLine("PASS guest identities, duplicate-name seats, spectator role, safe public listings and reconnect");
         Console.WriteLine("PASS in-process relay authority: seats, stale/wrong-seat/spectator rejection, live shot, late join, seat reconnect, identical final snapshots, table isolation");
     }
 }
+
+
+
 
 
 

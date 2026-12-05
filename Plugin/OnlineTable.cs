@@ -16,6 +16,7 @@ internal sealed class OnlineTable : IDisposable
         public volatile TableFrame? Frame;
         public volatile string Status="Connecting…";
         public volatile int Seat=-2;
+        public volatile bool Owner;
         public volatile int Rejected;
         public void Dispose()
         {
@@ -28,6 +29,7 @@ internal sealed class OnlineTable : IDisposable
     public string Status { get; private set; }="Disconnected";
     public string ConnectionStatus => link?.Status ?? Status;
     public int Seat => link?.Seat ?? -2;
+    public bool Owner => link?.Owner==true;
     public bool Connecting => link?.Status=="Connecting…";
     public int Rejected => link?.Rejected??0;
     public bool Connected => link?.Socket.State==WebSocketState.Open && Seat!=-2;
@@ -77,6 +79,7 @@ internal sealed class OnlineTable : IDisposable
                 var message=JsonSerializer.Deserialize<RelayNotice>(buffer.AsSpan(0,count),Json);
                 if(message?.Kind=="welcome")
                 {
+                    c.Owner=message.CanEndTable;
                     c.Seat=message.Seat;
                     c.Status=message.Seat<0?"Spectating":$"Connected as Player {message.Seat+1}";
                 }
@@ -127,6 +130,7 @@ internal sealed class OnlineTable : IDisposable
         Status="Disconnected";
     }
 }
+
 
 
 

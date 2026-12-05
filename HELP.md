@@ -8,6 +8,7 @@
 | --- | --- |
 | /pool or /poolshark | Open or close the Poolshark table. |
 | /pool help or /poolshark help | Open the in-game help window. The **Help** button does the same thing. |
+| /pool end or /poolshark end | Ask to end the current online table you created. Closing it discards the rack and disconnects everyone. |
 | Move on the table | Point the cue. Aim with the pointer farther from the ball to reduce sudden angle changes. |
 | Left-click the table | Lock or unlock the rough aim. |
 | Right-click the table | Unlock aim. |
@@ -41,3 +42,4 @@
 Thank you to **tailuge**, author of [billiards](https://github.com/tailuge/billiards), the upstream TypeScript billiards project used as Poolshark’s physics reference and porting source. Poolshark adapts the cue strike and elevation, ball motion on cloth, ball-to-ball collision throw, and cushion rebound calculations. The original source is also used for selected parity-test fixtures.
 
 The reference revision is [02947354d1fb1510c0f94426ed265167f7fa7922](https://github.com/tailuge/billiards/tree/02947354d1fb1510c0f94426ed265167f7fa7922). See **NOTICE** for file-level attribution and **LICENSE** for the GPL-3.0 terms. The native Dalamud interface, room relay, and repository icon are Poolshark work.
+

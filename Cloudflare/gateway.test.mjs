@@ -59,3 +59,29 @@ test("public lobby can be enabled and exposes only the allowlisted routes", asyn
 
 
 
+
+test("operator routes require admin authentication and preserve explicit force", async () => {
+  const {env,forwarded,response}=setup();
+  const seat="/admin/tables/0123456789abcdef/seats/1";
+  assert.equal((await route(incoming("/admin/tables"),env)).status,401);
+  assert.equal((await route(incoming(seat,{method:"DELETE",headers:{Authorization:"Bearer "+validTicket}}),env)).status,401);
+  const headers={Authorization:"Bearer "+secret};
+  assert.equal(await route(incoming("/admin/tables",{headers}),env),response);
+  assert.equal(forwarded[0].method,"GET");
+  assert.equal(await route(incoming(seat+"?force=true",{method:"DELETE",headers}),env),response);
+  assert.equal(forwarded[1].method,"DELETE");
+  assert.equal(new URL(forwarded[1].url).search,"?force=true");
+  assert.equal((await route(incoming(seat.replace("/1","/4"),{method:"DELETE",headers}),env)).status,404);
+});
+
+test("owner table-end requests are scoped to an authenticated guest ticket", async () => {
+  const {env,forwarded,response}=setup();
+  const target="/lobby/0123456789abcdef/end";
+  assert.equal((await route(incoming(target,{method:"POST"}),env)).status,401);
+  assert.equal((await route(incoming(target,{method:"GET"}),env)).status,404);
+  const headers={Authorization:"Bearer "+validTicket};
+  assert.equal(await route(incoming(target,{method:"POST",headers,body:"unneeded"}),env),response);
+  assert.equal(forwarded[0].method,"POST");
+  assert.equal(forwarded[0].headers.get("Authorization"),"Bearer "+validTicket);
+  assert.equal(forwarded[0].body,null);
+});

@@ -48,6 +48,45 @@ app.MapPost("/tables",(HttpContext ctx)=>
 app.MapGet("/lobby",()=>Results.Ok(lobby.List())).RequireRateLimiting("lobby");
 app.MapPost("/lobby", (LobbyRequest input)=>lobby.Create(input)).RequireRateLimiting("lobby");
 app.MapPost("/lobby/{id}/join", (string id,LobbyRequest input)=>lobby.Enter(id,input)).RequireRateLimiting("lobby");
+bool IsAdmin(HttpContext ctx) => Tokens.Equal(ctx.Request.Headers.Authorization,"Bearer "+secret);
+app.MapGet("/admin/tables",(HttpContext ctx)=>
+{
+    ctx.Response.Headers.CacheControl="no-store";
+    return IsAdmin(ctx)?Results.Ok(rooms.Select(pair=>pair.Value.AdminView(pair.Key)).Where(t=>t is not null).ToArray()):
+        Results.Unauthorized();
+});
+app.MapDelete("/admin/tables/{id}",(HttpContext ctx,string id)=>
+{
+    ctx.Response.Headers.CacheControl="no-store";
+    if(!IsAdmin(ctx)) return Results.Unauthorized();
+    if(!rooms.TryGetValue(id,out var room) || !room.Close()) return Results.NotFound();
+    rooms.TryRemove(id,out _);
+    telemetry.LogInformation("poolshark.admin_table_closed boot={Boot} room={Room}",boot,room.LogId);
+    return Results.Ok(new { closed=true });
+});
+app.MapDelete("/admin/tables/{id}/seats/{seat:int}",(HttpContext ctx,string id,int seat,bool? force)=>
+{
+    ctx.Response.Headers.CacheControl="no-store";
+    if(!IsAdmin(ctx)) return Results.Unauthorized();
+    if(!rooms.TryGetValue(id,out var room)) return Results.NotFound();
+    var result=room.ReleaseSeat(seat,force==true);
+    if(result==SeatRelease.Busy) return Results.Conflict(new { error="Seat is still connected. Use force only if the player is gone." });
+    if(result==SeatRelease.PrivateRoom) return Results.Conflict(new { error="This private table has fixed tickets. Close the table instead." });
+    if(result!=SeatRelease.Released) return Results.NotFound();
+    telemetry.LogInformation("poolshark.admin_seat_released boot={Boot} room={Room} role={Role} force={Force}",boot,room.LogId,seat,force==true);
+    return Results.Ok(new { released=true });
+});
+app.MapPost("/lobby/{id}/end",(HttpContext ctx,string id)=>
+{
+    ctx.Response.Headers.CacheControl="no-store";
+    if(!rooms.TryGetValue(id,out var room)) return Results.NotFound();
+    var closed=room.CloseAsOwner(ctx.Request.Headers.Authorization);
+    if(closed==OwnerClosure.Missing) return Results.NotFound();
+    if(closed==OwnerClosure.Denied) return Results.StatusCode(403);
+    rooms.TryRemove(id,out _);
+    telemetry.LogInformation("poolshark.owner_table_closed boot={Boot} room={Room}",boot,room.LogId);
+    return Results.Ok(new { closed=true });
+}).RequireRateLimiting("lobby");
 app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
 {
     if(!ctx.WebSockets.IsWebSocketRequest || !ctx.WebSockets.WebSocketRequestedProtocols.Contains(TableWire.Protocol))
@@ -86,7 +125,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
         var receive=Receive();
         var first=await Task.WhenAny(send,receive);
         closeCode=ws.CloseStatus is { } code?(int)code:null;
-        reason=peer.Replaced.IsCancellationRequested?"seat_resumed":app.Lifetime.ApplicationStopping.IsCancellationRequested?"host_stopping":
+        reason=peer.Replaced.IsCancellationRequested?peer.EndReason:app.Lifetime.ApplicationStopping.IsCancellationRequested?"host_stopping":
             first.Exception?.GetBaseException() is WebSocketException socketError?$"websocket_{socketError.WebSocketErrorCode}":
             first.Exception?.GetBaseException() is JsonException?"bad_message":
             first.IsCanceled||ctx.RequestAborted.IsCancellationRequested?"request_aborted":
@@ -98,7 +137,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
         catch(Exception ex) when(ex is OperationCanceledException or WebSocketException or JsonException) {}
         async Task Send()
         {
-            await Wire.Send(ws,new("welcome",role),stop.Token);
+            await Wire.Send(ws,new("welcome",role,CanEndTable:guest?.Owner==true),stop.Token);
             await foreach(var msg in peer.Out.Reader.ReadAllAsync(stop.Token)) await Wire.Send(ws,msg,stop.Token);
         }
         async Task Receive()
@@ -144,6 +183,7 @@ sealed class Peer(int role,string? guestId)
     public int Role { get; }=role;
     public string? GuestId { get; }=guestId;
     public CancellationTokenSource Replaced { get; }=new();
+    public string EndReason { get; set; }="seat_resumed";
     public long LastAction=long.MinValue;
     public long LastAim=long.MinValue;
     public Channel<RelayNotice> Out { get; }=Channel.CreateBounded<RelayNotice>(new BoundedChannelOptions(2)
@@ -166,6 +206,7 @@ sealed class Room
     private long seq;
     private AimFrame? aim;
     private bool clockArmed;
+    private bool awaitingReplacement;
     private TableFrame latest;
     public Room(string[] seats,string watch,CancellationToken cancellation,string? title=null,MatchOptions options=default)
     {
@@ -180,14 +221,14 @@ sealed class Room
     {
         lock(gate) return guests.FirstOrDefault(g=>Tokens.Equal(authorization,"Bearer "+g.Token));
     }
-    public Guest? Claim(string name,bool spectate,CueStyle cue=CueStyle.Maple)
+    public Guest? Claim(string name,bool spectate,CueStyle cue=CueStyle.Maple,bool owner=false)
     {
         lock(gate)
         {
             if(Title is null || retired) return null;
             int seat=spectate?-1:!guests.Any(g=>g.Seat==0)?0:!guests.Any(g=>g.Seat==1)?1:-2;
             if(seat==-2 || guests.Count>=18) return null;
-            var guest=new Guest(Guid.NewGuid().ToString("N"),name,Tokens.New(),seat,cue);
+            var guest=new Guest(Guid.NewGuid().ToString("N"),name,Tokens.New(),seat,cue,owner && seat==0 && guests.Count==0);
             guests.Add(guest);
             lastSeen=DateTimeOffset.UtcNow;
             Publish();
@@ -210,25 +251,90 @@ sealed class Room
             return true;
         }
     }
-    public Peer? Join(int role,string? guestId=null,bool resume=false)
+    public AdminTable? AdminView(string code)
     {
         lock(gate)
         {
             if(retired) return null;
+            var players=Enumerable.Range(0,2).Select(seat=>
+            {
+                var person=guests.FirstOrDefault(g=>g.Seat==seat);
+                return new AdminSeat(seat,person?.Name,Title is null || person is not null,peers.Any(p=>p.Role==seat));
+            }).ToArray();
+            return new(code,Title??"Private table",Title is not null,match.Options,match.State.Phase.ToString(),match.Table.Active,
+                players,peers.Count(p=>p.Role<0));
+        }
+    }
+
+    public SeatRelease ReleaseSeat(int seat,bool force)
+    {
+        lock(gate)
+        {
+            if(retired || seat is not (0 or 1)) return SeatRelease.Missing;
+            if(Title is null) return SeatRelease.PrivateRoom;
+            var index=guests.FindIndex(g=>g.Seat==seat);
+            if(index<0) return SeatRelease.Missing;
+            var socket=peers.FirstOrDefault(p=>p.Role==seat);
+            if(socket is not null && !force) return SeatRelease.Busy;
+            guests.RemoveAt(index);
+            if(socket is not null) RemoveSocket(socket,"admin_seat_removed");
+            if(aim?.Seat==seat) aim=null;
+            clockArmed=false; awaitingReplacement=true;
+            lastSeen=DateTimeOffset.UtcNow;
+            Publish();
+            return SeatRelease.Released;
+        }
+    }
+
+    public OwnerClosure CloseAsOwner(string? authorization)
+    {
+        lock(gate)
+        {
+            if(retired) return OwnerClosure.Missing;
+            if(!guests.Any(g=>g.Owner && Tokens.Equal(authorization,"Bearer "+g.Token))) return OwnerClosure.Denied;
+            return Close()?OwnerClosure.Closed:OwnerClosure.Missing;
+        }
+    }
+
+    public bool Close()
+    {
+        lock(gate)
+        {
+            if(retired) return false;
+            retired=true;
+            aim=null;
+            foreach(var p in peers.ToArray()) RemoveSocket(p,"admin_table_closed");
+            guests.Clear();
+            life.Cancel();
+            return true;
+        }
+    }
+
+    private void RemoveSocket(Peer p,string reason)
+    {
+        peers.Remove(p);
+        p.EndReason=reason;
+        p.Out.Writer.TryComplete();
+        p.Replaced.Cancel();
+    }
+
+    public Peer? Join(int role,string? guestId=null,bool resume=false)
+    {
+        lock(gate)
+        {
+            if(retired || guestId is not null && !guests.Any(g=>g.GuestId==guestId && g.Seat==role)) return null;
             if(role>=0 && peers.FirstOrDefault(p=>p.Role==role) is { } previous)
             {
                 // The WebSocket route has already authenticated the ticket.
                 // Remove old command authority before signalling its socket.
                 if(!resume || previous.GuestId!=guestId) return null;
-                peers.Remove(previous);
                 if(aim?.Seat==role) aim=null;
-                previous.Out.Writer.TryComplete();
-                previous.Replaced.Cancel();
+                RemoveSocket(previous,"seat_resumed");
             }
             if(peers.Count>=18 || guestId is not null && peers.Any(p=>p.GuestId==guestId)) return null;
             var p=new Peer(role,guestId);
             peers.Add(p);
-            if(peers.Any(x=>x.Role==0)&&peers.Any(x=>x.Role==1)) clockArmed=true;
+            if(peers.Any(x=>x.Role==0)&&peers.Any(x=>x.Role==1)) {clockArmed=true;awaitingReplacement=false;}
             if(Title is null) p.Out.Writer.TryWrite(new("frame",Frame:latest)); else Publish();
             return p;
         }
@@ -266,7 +372,7 @@ sealed class Room
             }
             if(p.LastAction!=long.MinValue && now-p.LastAction<75) return;
             p.LastAction=now;
-            if(!peers.Contains(p) || p.Role<0 || p.Role!=match.State.Shooter || command.Seq!=seq || match.Table.Active ||
+            if(!peers.Contains(p) || p.Role<0 || p.Role!=match.State.Shooter || command.Seq!=seq || match.Table.Active || awaitingReplacement ||
                 match.Options.ShotClockSeconds>0&&!clockArmed)
             { p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Spectator, wrong turn, active shot or stale frame.")); return; }
             bool accepted=command.Kind switch
@@ -329,6 +435,8 @@ sealed class Room
         catch(OperationCanceledException) when(stop.IsCancellationRequested) {}
     }
 }
+
+
 
 
 

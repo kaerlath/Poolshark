@@ -23,7 +23,10 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
     private Task<LobbyTable[]>? refreshing;
     private Task<GuestTicket>? joining;
     private readonly SeatHistory seats=new();
-    private SavedSeat? pendingSeatCheck;
+    private SavedSeat? pendingSeatCheck,endTarget;
+    private Task? ending;
+    private bool showEnd;
+    private string endNotice="";
     private bool advanced, lobbyOpened;
     private long shownSeq=-1;
     private Practice game => onlineMode?mirror:matchMode?match.Table:practice;
@@ -67,6 +70,15 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
     private readonly HelpWindow help=new();
     public void Toggle() => open=!open;
     public void OpenHelp() { open=true; help.Visible=true; }
+    public void RequestEndTable()
+    {
+        open=true;
+        if(ending is not null) return;
+        if(!onlineMode || seats.Find(url,room) is not { Owner:true } owned)
+        { endNotice="Only the creator can end the current online table."; return; }
+        endTarget=owned;
+        showEnd=true;
+    }
     public void Open() => open=true;
 
     public void Draw()
@@ -79,7 +91,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
         if(!open) return;
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
-        { seats.Remember(candidate with {Seat=online.Seat}); pendingSeatCheck=null; }
+        { seats.Remember(candidate with {Seat=online.Seat,Owner=candidate.Owner||online.Owner}); pendingSeatCheck=null; }
         if(onlineMode && seenRejection!=online.Rejected) {seenRejection=online.Rejected;waitingForShot=false;}
         if(onlineMode && waitingForShot && !online.Connected) waitingForShot=false;
         var io=ImGui.GetIO();
@@ -135,6 +147,12 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             DrawSettings();
             ImGui.SameLine();
             if(ImGui.SmallButton("Help")) help.Visible=true;
+            if(onlineMode && seats.Find(url,room)?.Owner==true)
+            {
+                ImGui.SameLine();
+                if(ImGui.SmallButton("End Table")) RequestEndTable();
+            }
+            DrawEndTable();
             if(onlineMode && showConnect)
             {
                 DrawLobby(unit);
@@ -346,6 +364,23 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
 
     private void PollLobby()
     {
+        if(ending is {IsCompleted:true} closed)
+        {
+            ending=null;
+            var target=endTarget; endTarget=null;
+            try
+            {
+                closed.GetAwaiter().GetResult();
+                if(target is not null) seats.Forget(target.Url,target.Table);
+                if(target?.Table==room && target.Url==url)
+                {
+                    online.Dispose(); pendingSeatCheck=null; room=token=""; showConnect=true;
+                    refreshing??=lobby.List(url);
+                }
+                endNotice="Table ended and removed from the lobby.";
+            }
+            catch(Exception e) { endNotice=e.Message; }
+        }
         if(refreshing is {IsCompleted:true} updated)
         {
             refreshing=null;
@@ -359,7 +394,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             {
                 var ticket=entered.GetAwaiter().GetResult();
                 if(!onlineMode) return;
-                var ticketSeat=new SavedSeat(pendingUrl,ticket.Code,ticket.Token,ticket.Seat);
+                var ticketSeat=new SavedSeat(pendingUrl,ticket.Code,ticket.Token,ticket.Seat,ticket.Owner);
                 seats.Remember(ticketSeat);
                 ConnectSeat(ticketSeat,false);
 
@@ -447,6 +482,30 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             joining=lobby.Enter(url,table.Code,new(guestName.Trim(),Spectate:spectate,Cue:settings.Cue));
         }
     }
+    private void DrawEndTable()
+    {
+        if(showEnd) { ImGui.OpenPopup("End online table?"); showEnd=false; }
+        if(ImGui.BeginPopup("End online table?"))
+        {
+            ImGui.TextUnformatted("End this online table for everyone? The current rack will be discarded.");
+            if(ImGui.Button("End Table") && endTarget is { } target && ending is null)
+            {
+                ending=lobby.End(target);
+                endNotice="Ending table...";
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.SameLine();
+            if(ImGui.Button("Cancel")) { endTarget=null; ImGui.CloseCurrentPopup(); }
+            ImGui.EndPopup();
+        }
+        if(endNotice.Length>0)
+        {
+            ImGui.TextUnformatted(endNotice);
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Dismiss##end")) endNotice="";
+        }
+    }
+
     private void ConnectSeat(SavedSeat handle,bool resume)
     {
         url=handle.Url; room=handle.Table; token=handle.Token;
@@ -888,6 +947,7 @@ internal static class SpinLimit
 {
     public static V ClampSpin(this V v) => v.Length>.45?v.Unit*.45:v;
 }
+
 
 
 

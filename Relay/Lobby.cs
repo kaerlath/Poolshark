@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using Poolshark.Core;
 
-sealed record Guest(string GuestId,string Name,string Token,int Seat,CueStyle Cue)
+sealed record Guest(string GuestId,string Name,string Token,int Seat,CueStyle Cue,bool Owner=false)
 {
-    public GuestTicket Ticket(string code) => new(code,GuestId,Token,Seat);
+    public GuestTicket Ticket(string code) => new(code,GuestId,Token,Seat,Owner);
 }
 
 sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken stop)
@@ -36,7 +36,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
             if(rooms.Count>=32) return Results.StatusCode(503);
             var code=Tokens.New(8);
             var room=new Room([Tokens.New(),Tokens.New()],Tokens.New(),stop,title,input.Options);
-            var host=room.Claim(name,false,input.Cue)!;
+            var host=room.Claim(name,false,input.Cue,owner:true)!;
             if(!rooms.TryAdd(code,room)) return Results.StatusCode(503);
             return Results.Ok(host.Ticket(code));
         }
@@ -51,5 +51,6 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         return Results.Ok(guest.Ticket(id));
     }
 }
+
 
 

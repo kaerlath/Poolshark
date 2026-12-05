@@ -15,9 +15,9 @@ export class PoolsharkHost extends DurableObject {
     // a paid container for an arbitrary or expired table ticket.
     if (!container.running) {
       const {pathname} = new URL(request.url);
-      if (request.method === "GET" && pathname === "/lobby")
+      if (request.method === "GET" && ["/lobby","/admin/tables"].includes(pathname))
         return Response.json([], {headers:{"cache-control":"no-store"}});
-      if (request.method === "GET" || pathname.endsWith("/join")) {
+      if (request.method === "GET" || pathname.endsWith("/join") || pathname.endsWith("/end") || request.method === "DELETE") {
         console.warn({ event: "poolshark.reconnect_host_stopped" });
         return new Response("Table expired.", { status: 404 });
       }
@@ -90,6 +90,8 @@ export class PoolsharkHost extends DurableObject {
 }
 
 export default { fetch: route };
+
+
 
 
 

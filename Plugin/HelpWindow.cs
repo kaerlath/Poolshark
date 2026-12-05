@@ -47,7 +47,7 @@ internal sealed class HelpWindow
 
     private static void Controls()
     {
-        Line("Commands","/pool or /poolshark toggles the table. Add help to either command to open this window.");
+        Line("Commands","/pool or /poolshark toggles the table. Add help to open this window, or end to close an online table you created. End asks for confirmation.");
         Line("Mouse aim","Move over the table to aim. Left-click to lock or unlock. Right-click the table to unlock. Aim from farther away for less sensitivity.");
         Line("Fine Aim","Locks your current angle. Drag left/right for 0.025 degrees per pixel, or click the minus and plus buttons to nudge by 0.025 degrees. Done keeps your aim locked. No movement keys required.");
         Line("Power, English, Lift, Shoot","Set the shot speed, open the enlarged cue ball to place the tip, or raise the cue. Lift plus side English can curve a shot on the cloth. It does not make the ball jump. Shoot takes the shot; accepted shots reset power to 60%, English to center, and Lift to zero.");
@@ -79,4 +79,5 @@ internal sealed class HelpWindow
         if(ImGui.Button("Copy upstream project URL")) ImGui.SetClipboardText(Upstream);
     }
 }
+
 
