@@ -1,0 +1,120 @@
+using System.Net.WebSockets;
+using System.Text.Json;
+using Poolshark.Core;
+
+namespace Poolshark;
+
+internal sealed class OnlineTable : IDisposable
+{
+    static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
+    private Link? link;
+    private sealed class Link : IDisposable
+    {
+        public readonly ClientWebSocket Socket=new();
+        public readonly CancellationTokenSource Stop=new();
+        public readonly SemaphoreSlim Sending=new(1,1);
+        public volatile TableFrame? Frame;
+        public volatile string Status="Connecting…";
+        public volatile int Seat=-2;
+        public volatile int Rejected;
+        public void Dispose()
+        {
+            Stop.Cancel();
+            Socket.Abort();
+            Socket.Dispose();
+        }
+    }
+    public TableFrame? Frame => link?.Frame;
+    public string Status { get; private set; }="Disconnected";
+    public string ConnectionStatus => link?.Status ?? Status;
+    public int Seat => link?.Seat ?? -2;
+    public int Rejected => link?.Rejected??0;
+    public bool Connected => link?.Socket.State==WebSocketState.Open && Seat!=-2;
+
+    public void Connect(string url,string table,string token)
+    {
+        Dispose();
+        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out var root) ||
+           !(root.Scheme=="wss" || root.Scheme=="ws" && root.IsLoopback) ||
+           root.UserInfo.Length>0 || root.Query.Length>0 || root.Fragment.Length>0 ||
+           table.Length!=16 || !table.All(Uri.IsHexDigit) || token.Length!=48 || !token.All(Uri.IsHexDigit))
+        {
+            Status="Use wss:// (or local ws://), a table ID and your seat or spectator token.";
+            return;
+        }
+        var endpoint=new Uri(root,root.AbsolutePath.TrimEnd('/')+"/tables/"+table.ToLowerInvariant()+"/ws");
+        var current=new Link();
+        link=current;
+        current.Socket.Options.AddSubProtocol(TableWire.Protocol);
+        current.Socket.Options.SetRequestHeader("Authorization","Bearer "+token);
+        _=Receive(current,endpoint);
+    }
+
+    private static async Task Receive(Link c,Uri endpoint)
+    {
+        var ct=c.Stop.Token;
+        using var connectionTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        connectionTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+        try
+        {
+            await c.Socket.ConnectAsync(endpoint,connectionTimeout.Token);
+            byte[] buffer=new byte[16384];
+            while(!ct.IsCancellationRequested)
+            {
+                int count=0;
+                ValueWebSocketReceiveResult result;
+                do
+                {
+                    if(count==buffer.Length) throw new WebSocketException("Frame exceeded the size limit.");
+                    result=await c.Socket.ReceiveAsync(buffer.AsMemory(count),ct);
+                    if(result.MessageType==WebSocketMessageType.Close) { c.Status="Disconnected. Reconnect to resync."; return; }
+                    if(result.MessageType!=WebSocketMessageType.Text) throw new WebSocketException("Unexpected message.");
+                    count+=result.Count;
+                }while(!result.EndOfMessage);
+                var message=JsonSerializer.Deserialize<RelayNotice>(buffer.AsSpan(0,count),Json);
+                if(message?.Kind=="welcome")
+                {
+                    c.Seat=message.Seat;
+                    c.Status=message.Seat<0?"Spectating":$"Connected as Player {message.Seat+1}";
+                }
+                if(message?.Frame is { Balls.Length:10 or 16 } frame) c.Frame=frame;
+                if(message?.Error is string error) { c.Status=error; if(message.Kind=="rejected") c.Rejected++; }
+                else if(message?.Kind=="frame" && c.Seat!=-2)
+                    c.Status=c.Seat<0?"Spectating":$"Connected as Player {c.Seat+1}";
+            }
+        }
+        catch(OperationCanceledException) { if(!ct.IsCancellationRequested) c.Status="Connect timed out."; }
+        catch(Exception e) when(e is WebSocketException or HttpRequestException or JsonException or IOException or InvalidOperationException)
+        { if(!ct.IsCancellationRequested) c.Status="Connection failed or closed. Check endpoint, table ID and token."; }
+        finally { c.Socket.Abort(); }
+    }
+
+    public bool Send(RelayAction action)
+    {
+        var c=link;
+        if(!Connected || c is null || c.Seat<0 || !c.Sending.Wait(0)) return false;
+        _=Transmit(c,action);
+        return true;
+    }
+
+    private static async Task Transmit(Link c,RelayAction action)
+    {
+        try
+        {
+            var bytes=JsonSerializer.SerializeToUtf8Bytes(action,Json);
+            await c.Socket.SendAsync(bytes.AsMemory(),WebSocketMessageType.Text,true,c.Stop.Token);
+        }
+        catch(Exception e) when(e is WebSocketException or OperationCanceledException or InvalidOperationException)
+        { if(!c.Stop.IsCancellationRequested) c.Status="Could not send. Reconnect to resync."; }
+        finally { c.Sending.Release(); }
+    }
+
+    public void Dispose()
+    {
+        link?.Dispose();
+        link=null;
+        Status="Disconnected";
+    }
+}
+
+

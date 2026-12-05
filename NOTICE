@@ -1,0 +1,19 @@
+Poolshark, first C# development port, 2026-12-04.
+SPDX-License-Identifier: GPL-3.0-only
+Dalamud plugin author credit: Lynnaes Krasikaz.
+
+Core/Physics.cs adapts logic from tailuge/billiards at
+02947354d1fb1510c0f94426ed265167f7fa7922:
+https://github.com/tailuge/billiards/tree/02947354d1fb1510c0f94426ed265167f7fa7922
+The upstream project identifies tailuge as author and ships the GNU General
+Public License version 3. Its original LICENSE accompanies this source.
+
+Origin files: src/model/ball.ts, src/model/physics/physics.ts,
+src/model/physics/constants.ts, and src/model/physics/collisionthrow.ts.
+Changes include a C# translation, configurable per-simulation parameters,
+level and elevated strikes, and integration with separate practice geometry.
+Poolshark's table, controls, and document assets are new. No upstream web,
+3D, audio, or graphical assets are redistributed. The upstream algorithms
+referenced by the verification harness are read from a separate checkout.
+
+

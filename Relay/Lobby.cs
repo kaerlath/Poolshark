@@ -1,0 +1,55 @@
+using System.Collections.Concurrent;
+using Poolshark.Core;
+
+sealed record Guest(string GuestId,string Name,string Token,int Seat,CueStyle Cue)
+{
+    public GuestTicket Ticket(string code) => new(code,GuestId,Token,Seat);
+}
+
+sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken stop)
+{
+    private readonly object gate=new();
+    private static string? Clean(string? input,int limit)
+    {
+        var trimmed=input?.Trim();
+        return trimmed is {Length:>0} && trimmed.Length<=limit &&
+            !trimmed.Any(c=>char.IsControl(c)||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format)?trimmed:null;
+    }
+    private void Sweep()
+    {
+        foreach(var pair in rooms)
+            if(pair.Value.TryRetire()) rooms.TryRemove(pair.Key,out _);
+    }
+    public LobbyTable[] List()
+    {
+        Sweep();
+        return rooms.Select(p=>p.Value.Listing(p.Key)).OfType<LobbyTable>().OrderBy(p=>p.Title).ThenBy(p=>p.Code).ToArray();
+    }
+    public IResult Create(LobbyRequest input)
+    {
+        var name=Clean(input.Name,64);
+        var title=Clean(input.Title,48);
+        if(name is null||title is null||input.Spectate||!input.Options.Valid||!Enum.IsDefined(input.Cue)) return Results.BadRequest(new { error="Enter a guest name and table title." });
+        lock(gate)
+        {
+            Sweep();
+            if(rooms.Count>=32) return Results.StatusCode(503);
+            var code=Tokens.New(8);
+            var room=new Room([Tokens.New(),Tokens.New()],Tokens.New(),stop,title,input.Options);
+            var host=room.Claim(name,false,input.Cue)!;
+            if(!rooms.TryAdd(code,room)) return Results.StatusCode(503);
+            return Results.Ok(host.Ticket(code));
+        }
+    }
+    public IResult Enter(string id,LobbyRequest input)
+    {
+        var name=Clean(input.Name,64);
+        if(name is null||!Enum.IsDefined(input.Cue)) return Results.BadRequest(new { error="Enter a guest name." });
+        if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        var guest=room.Claim(name,input.Spectate,input.Cue);
+        if(guest is null) return Results.Conflict(new { error="No places are available for that role." });
+        return Results.Ok(guest.Ticket(id));
+    }
+}
+
+

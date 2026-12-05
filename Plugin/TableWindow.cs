@@ -1,0 +1,875 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Poolshark.Core;
+
+namespace Poolshark;
+
+internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel) : IDisposable
+{
+    private readonly Practice practice = new();
+    private readonly Match match = new();
+    private bool matchMode, localStarted;
+    private long lastUiClock=Environment.TickCount64;
+    private int shownShooter=-1;
+    private float fineDegrees;
+    private double fineOrigin;
+    private readonly OnlineTable online=new();
+    private readonly Practice mirror=new();
+    private bool onlineMode, showConnect;
+    private string url="wss://poolshark-relay.kaerlath.workers.dev", room="", token="";
+    private readonly LobbyClient lobby=new();
+    private string guestName="", title="Practice table", lobbyStatus="", pendingUrl="";
+    private LobbyTable[] listings=[];
+    private Task<LobbyTable[]>? refreshing;
+    private Task<GuestTicket>? joining;
+    private bool advanced, lobbyOpened;
+    private long shownSeq=-1;
+    private Practice game => onlineMode?mirror:matchMode?match.Table:practice;
+    private TableFrame? frame => online.Frame;
+    private bool MyTurn => online.Connected && frame is { } f && online.Seat==f.State.Shooter && !f.Moving;
+    private bool ClockReady => Options.ShotClockSeconds==0 || frame?.Clock?.Running==true;
+    private bool CanPlace => onlineMode?MyTurn && ClockReady && frame?.NeedsPlacement==true:!matchMode||localStarted&&match.NeedsPlacement;
+    private bool CanShoot => onlineMode?MyTurn && ClockReady && frame is { NeedsPlacement:false,Aborted:false } f &&
+        f.State.Phase!=EightBallPhase.Finished:!matchMode||localStarted&&match.CanShoot;
+    private MatchOptions createOptions;
+    private MatchOptions Options => onlineMode?frame?.Options??default:matchMode?match.Options:default;
+    private EightBallState RulesState => onlineMode?frame?.State??default:match.State;
+    private bool IsMatch => onlineMode||matchMode;
+    private bool OnEight => onlineMode?frame?.CanCallEight==true:match.CanCallEight;
+    private bool NeedsCall => IsMatch && Options.Game==GameKind.EightBall &&
+        RulesState.Phase is not (EightBallPhase.Break or EightBallPhase.Finished) &&
+        (Options.Skill==Skill.CallBallAndPocket||Options.Skill==Skill.CallEightPocket&&OnEight);
+    private bool ShootReady => CanShoot && (!IsMatch || !RulesState.PushDecision) &&
+        (!NeedsCall || (callPocket>=0&&(OnEight||callBall>0)));
+    private int callBall=-1,callPocket=-1;
+    private bool push, waitingForShot;
+    private static readonly string[] PocketNames=["Top left","Top side","Top right","Bottom left","Bottom side","Bottom right"];
+    public void Dispose() { online.Dispose(); lobby.Dispose(); }
+    private bool open, locked, placing;
+    private double angle, carry;
+    private float elevation;
+    private double Elevation => elevation*Math.PI/180;
+    private long nextAim, nextPreview;
+    private GuideProjection? preview;
+    private (double Angle,float Power,float X,float Y,float Elevation,int Tick,int Rack) previewKey;
+    private int layoutChange,seenRejection;
+    private double ShotSpeed => .05+4.95*power/100;
+    private bool GuidesEnabled => IsMatch?Options.Guides:settings.PracticeGuides;
+    private TableStyle Surface => IsMatch?Options.Table:settings.PracticeTable;
+    private readonly float[] pocketFade = new float[16];
+    private float power = 60, spinX, spinY;
+    private const uint Gold=0xFF79C9E8, Ivory=0xFFDFE8EA, Mint=0xFFBDE4CB;
+    private static readonly uint[] Colors =
+        [0xffe4eee9,0xff31c5f5,0xffa85d27,0xff3939dc,0xff782a66,0xff2a78f5,0xff417b27,0xff332556,0xff262423];
+
+    private readonly HelpWindow help=new();
+    public void Toggle() => open=!open;
+    public void OpenHelp() { open=true; help.Visible=true; }
+    public void Open() => open=true;
+
+    public void Draw()
+    {
+        long stamp=Environment.TickCount64;
+        double elapsed=(stamp-lastUiClock)/1000d;
+        lastUiClock=stamp;
+        if(!onlineMode && matchMode && localStarted && match.AdvanceClock(elapsed)) ResetAim();
+        help.Draw();
+        if(!open) return;
+        PollLobby();
+        if(onlineMode && seenRejection!=online.Rejected) {seenRejection=online.Rejected;waitingForShot=false;}
+        if(onlineMode && waitingForShot && !online.Connected) waitingForShot=false;
+        var io=ImGui.GetIO();
+        if(onlineMode && frame is { } latest && latest.Seq!=shownSeq)
+        {
+            shownSeq=latest.Seq;
+            if(shownShooter!=latest.State.Shooter) {shownShooter=latest.State.Shooter;ResetAim();}
+            if(waitingForShot && latest.Moving) { ResetShot(); waitingForShot=false; }
+            mirror.ShowFrame(latest);
+            if(!CanPlace) placing=false;
+            if(!NeedsCall && !latest.Moving) { callBall=callPocket=-1; }
+        }
+        carry+=Math.Clamp(io.DeltaTime,0,.1f);
+        while(carry>=Practice.StepSeconds)
+        {
+            if(!onlineMode) { if(matchMode) match.Step(); else game.Step(); }
+            carry-=Practice.StepSeconds;
+        }
+
+        var unit=ImGui.GetFontSize()/16;
+        var view=ImGui.GetMainViewport().WorkSize;
+        ImGui.SetNextWindowSize(new(MathF.Min(1320*unit,view.X*.96f),MathF.Min(795*unit,view.Y*.92f)),ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSizeConstraints(new(MathF.Min(680*unit,view.X),MathF.Min(410*unit,view.Y)),new(float.MaxValue));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg,0xff181c18);
+        ImGui.PushStyleColor(ImGuiCol.TitleBgActive,0xff263528);
+        ImGui.PushStyleColor(ImGuiCol.Button,0xff354733);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xff486344);
+        bool shown=ImGui.Begin("Poolshark###Poolshark",ref open,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
+        try
+        {
+            if(!shown) return;
+            ImGui.TextColored(new Vector4(.86f,.75f,.46f,1),"P O O L S H A R K");
+            ImGui.SameLine(0,18*unit);
+            ImGui.TextDisabled(onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}   /   {Options.SkillLabel}":"PRACTICE   /   9-FOOT TABLE");
+            ImGui.SameLine(0,18*unit);
+            ImGui.BeginDisabled(game.Active && !onlineMode);
+            if(ImGui.SmallButton(onlineMode?"Practice":matchMode?"Practice":"Local Match"))
+            {
+                if(onlineMode) {onlineMode=false;showConnect=false;lobbyOpened=false;online.Dispose();matchMode=false;}
+                else { matchMode=!matchMode; localStarted=false; match.Rack(); }
+                ResetAim();
+            }
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!onlineMode && game.Active);
+            if(ImGui.SmallButton(onlineMode?"Connection":"Public lobby"))
+            {
+                if(!onlineMode) {ResetAim();onlineMode=true;mirror.Rack();shownSeq=-1;showConnect=true;}
+                else showConnect=!showConnect;
+            }
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            DrawSettings();
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Help")) help.Visible=true;
+            if(onlineMode && showConnect)
+            {
+                DrawLobby(unit);
+                return;
+            }
+            if(onlineMode && frame?.Guests is { } roster)
+            {
+                string SeatLabel(int seat) => roster.FirstOrDefault(g=>g.Seat==seat) is { } person?
+                    person.Name+(person.Connected?"":" (away)"):"Open seat";
+                ImGui.TextUnformatted($"{SeatLabel(0)}   vs   {SeatLabel(1)}   /   {roster.Count(g=>g.Seat<0&&g.Connected)} watching");
+            }
+            if(matchMode && !onlineMode && !localStarted)
+            {
+                var current=match.Options; PickOptions(ref current);
+                var localTable=current.Table;
+                if(PickStyle("Table style",ref localTable)) current=current with {Table=localTable};
+                if(current!=match.Options) { match.Configure(current); ResetAim(); }
+                if(ImGui.Button("Start rack")) { localStarted=true; lastUiClock=Environment.TickCount64; }
+            }
+            DrawClock();
+            var avail=ImGui.GetContentRegionAvail();
+            float scale=Math.Max(1,Math.Min(avail.X/2.82f, (avail.Y-138*unit)/1.55f));
+            Vector2 size=new(2.82f*scale,1.55f*scale);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX()+Math.Max(0,(avail.X-size.X)*.5f));
+            var start=ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##bed",size,ImGuiButtonFlags.MouseButtonLeft|ImGuiButtonFlags.MouseButtonRight);
+            var dl=ImGui.GetWindowDrawList();
+            var origin=start+new Vector2(.14f*scale);
+            var far=origin+new Vector2((float)Practice.Width,(float)Practice.Height)*scale;
+            Vector2 Screen(V p) => origin+new Vector2((float)p.X,(float)p.Y)*scale;
+            var mouse=(io.MousePos-origin)/scale;
+            bool hover=ImGui.IsItemHovered();
+            bool ready=!game.Active&&!game.Cue.Pocketed&&!placing&&CanShoot;
+            if(hover && !game.Active)
+            {
+                if(placing && ImGui.IsItemClicked(ImGuiMouseButton.Left))
+                {
+                    placing=!(onlineMode?Send("place",x:mouse.X,y:mouse.Y):matchMode?
+                        match.PlaceCue(new(mouse.X,mouse.Y)):game.PlaceCue(new(mouse.X,mouse.Y)));
+                    if(!placing&&!IsMatch) { layoutChange++; preview=null; }
+                }
+                else if(ready)
+                {
+                    var delta=new V(mouse.X,mouse.Y)-game.Cue.Position;
+                    if(!locked && delta.Length>Practice.Radius) angle=Math.Atan2(delta.Y,delta.X);
+                    if(ImGui.IsItemClicked(ImGuiMouseButton.Left)) locked=!locked;
+                    if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) locked=false;
+                }
+            }
+            var palette=Palette(Surface);
+            dl.PushClipRect(start,start+size,true);
+            dl.AddRectFilled(start,start+size,0xff171317,11*unit);
+            dl.AddRectFilled(start+new Vector2(3*unit),start+size-new Vector2(3*unit),0xff282b2c,9*unit);
+            dl.AddRectFilled(start+new Vector2(5*unit),start+size-new Vector2(5*unit),palette.Rail,8*unit);
+            DrawCabinet(dl,start,start+size,origin,far,unit,Surface);
+            for(int i=0;i<7;i++)
+            {
+                var x=origin.X+(far.X-origin.X)*(i+1)/8;
+                foreach(var y in new[]{(start.Y+origin.Y)/2,(far.Y+start.Y+size.Y)/2})
+                    if(i!=3) Diamond(dl,new(x,y),2.5f*unit);
+            }
+            for(int i=1;i<4;i++)
+            {
+                var y=origin.Y+(far.Y-origin.Y)*i/4;
+                Diamond(dl,new((start.X+origin.X)/2,y),2.5f*unit);
+                Diamond(dl,new((far.X+start.X+size.X)/2,y),2.5f*unit);
+            }
+            var rim=new Vector2(.051f*scale);
+            dl.AddRectFilled(origin-rim,far+rim,0xff224a22,5*unit);
+            dl.AddRectFilledMultiColor(origin,far,palette.Top,palette.Top,palette.Bottom,palette.Bottom);
+            DrawCushions(dl,origin,scale,palette.Cushion,palette.Nose);
+            if(IsMatch && Options.Game==GameKind.NineBall && RulesState.Phase==EightBallPhase.Break)
+                dl.AddLine(Screen(new(Practice.Width/4,0)),Screen(new(Practice.Width/4,Practice.Height)),0x65CEDBC5);
+            dl.AddCircleFilled(Screen(new(Practice.Width*.75,Practice.Height*.5)),1.6f*unit,0xff8eaa86);
+            for(int i=0;i<Practice.Pockets.Count;i++)
+            {
+                var p=Screen(Practice.PocketWell(i)); float r=(float)Practice.PocketRadius(i)*scale;
+                dl.AddCircleFilled(p,r+2*unit,0xff454d47,32);
+                dl.AddCircleFilled(p,r,0xff111412,32);
+                dl.AddCircle(p,r*.79f,0xff292c27,32,1.5f*unit);
+                if(NeedsCall && i==callPocket) dl.AddCircle(p,r+4*unit,Gold,32,2.2f*unit);
+            }
+            float ballRadius=(float)Practice.Radius*scale;
+            var remote=onlineMode&&!game.Active&&!ready&&frame?.Aim is { } remoteAim&&!game.Cue.Pocketed&&remoteAim.Seat==RulesState.Shooter?
+                remoteAim:null;
+            if(ready || remote is not null)
+            {
+                var cue=Screen(game.Cue.Position);
+                double heading=remote?.Angle??angle;
+                var direction=new Vector2((float)Math.Cos(heading),(float)Math.Sin(heading));
+                float cuePower=remote is null?power:(float)(100*(remote.Speed-.05)/4.95);
+                double lift=remote?.Elevation??Elevation;
+                if(ready&&GuidesEnabled)
+                {
+                    var key=(angle,power,spinX,spinY,elevation,game.Tick,layoutChange);
+                    if(preview is null || key!=previewKey && Environment.TickCount64>=nextPreview)
+                    {
+                        previewKey=key; nextPreview=Environment.TickCount64+85;
+                        preview=GuideCalculator.Build(game,angle,ShotSpeed,new V(spinX,spinY).ClampSpin(),Elevation);
+                    }
+                    for(int i=1;i<preview.CuePath.Length;i++)
+                        dl.AddLine(Screen(preview.CuePath[i-1]),Screen(preview.CuePath[i]),locked?Gold:Mint,1.35f*unit);
+                    if(preview.Contact is V contact)
+                    {
+                        dl.AddCircle(Screen(contact),ballRadius,Gold,24,1.35f*unit);
+                        if(preview.CueEnd is V cueEnd) dl.AddLine(Screen(contact),Screen(cueEnd),Mint,1.25f*unit);
+                    }
+                    if(preview.Target is V target && preview.ObjectEnd is V end)
+                        dl.AddLine(Screen(target),Screen(end),Gold,1.55f*unit);
+                }
+                var back=cue-direction*(ballRadius+scale*(.035f+.001f*cuePower));
+                DrawCue(dl,back,direction,scale*(float)Math.Cos(lift),remote?.Cue??settings.Cue);
+            }
+            foreach(var b in game.Balls)
+                { 
+                    if(!b.Pocketed) { pocketFade[b.Id]=1; DrawBall(dl,Screen(b.Position),ballRadius,b); }
+                    else if(pocketFade[b.Id]>0)
+                    {
+                        pocketFade[b.Id]=Math.Max(0,pocketFade[b.Id]-io.DeltaTime*5);
+                        if(pocketFade[b.Id]>.04f) DrawBall(dl,Screen(b.Position),ballRadius*pocketFade[b.Id],b);
+                    }
+                }
+            if(placing && hover && !game.Active)
+                dl.AddCircle(io.MousePos,ballRadius,Gold,24,1.5f*unit);
+            dl.PopClipRect();
+
+            ImGui.BeginDisabled(onlineMode && !(MyTurn && (frame?.State.Phase==EightBallPhase.Finished || frame?.Aborted==true)));
+            if(ImGui.Button("Rack"))
+            {
+                if(onlineMode) Send("rack"); else if(matchMode) {match.Rack();localStarted=false;} else practice.Rack();
+                ResetAim();
+            }
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.BeginDisabled(game.Active);
+            ImGui.BeginDisabled(!CanPlace);
+            if(ImGui.Button(placing?"Cancel placement":"Place cue")) placing=!placing;
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(93*unit);
+            ImGui.SliderFloat("Power",ref power,1,100,"%.0f%%");
+            ImGui.SameLine();
+            DrawEnglish(unit);
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!ready);
+            DrawFineAim(unit);
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(83*unit);
+            ImGui.SliderFloat("Lift",ref elevation,0,60,"%.0f deg");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Cue elevation. Combine with side English for a curved shot on the cloth.");
+            ImGui.SameLine();
+            ImGui.BeginDisabled(placing||game.Cue.Pocketed||!ShootReady);
+            if(ImGui.Button("Shoot"))
+            {
+                var offset=new V(spinX,spinY).ClampSpin();
+                var speed=ShotSpeed;
+                int? ball=NeedsCall?(OnEight?8:callBall):null;
+                int? pocket=NeedsCall?callPocket:null;
+                bool accepted=onlineMode?Send("shoot",angle,speed,offset.X,offset.Y,false,ball,pocket,push,Elevation):
+                    matchMode?match.Shoot(angle,speed,offset,false,ball,pocket,push,Elevation):practice.Shoot(angle,speed,offset,Elevation);
+                if(accepted)
+                {
+                    locked=false;
+                    if(onlineMode) waitingForShot=true; else ResetShot();
+                }
+            }
+            ImGui.EndDisabled();
+            ImGui.EndDisabled();
+            if(IsMatch && !game.Active && (onlineMode?MyTurn:true))
+            {
+                if(RulesState.PushDecision)
+                {
+                    if(ImGui.Button("Take shot")) { if(onlineMode) Send("take-push"); else match.DecidePush(false); }
+                    ImGui.SameLine();
+                    if(ImGui.Button("Pass back")) { if(onlineMode) Send("return-push"); else match.DecidePush(true); }
+                }
+                else if(RulesState.PushAvailable)
+                {
+                    ImGui.SameLine();
+                    ImGui.Checkbox("Push out",ref push);
+                }
+                if(NeedsCall && CanShoot) DrawCall(unit);
+            }
+            if(ready && onlineMode && !waitingForShot && Environment.TickCount64>=nextAim)
+            {
+                nextAim=Environment.TickCount64+125;
+                Send("aim",Math.IEEERemainder(angle,2*Math.PI),ShotSpeed,lift:Elevation);
+            }
+            DrawTray(unit);
+            if(onlineMode) ImGui.TextDisabled(OnlineStatus());
+            else if(matchMode) ImGui.TextDisabled(MatchStatus());
+            else ImGui.TextDisabled(game.Active?"Shot in motion":game.TimedOut?"Shot stopped at the simulation time limit":
+                placing?"Click the cloth to place the cue ball":game.Cue.Pocketed?"Scratch  /  Place cue to continue":
+                "Mouse aim  /  Click to lock  /  Fine Aim to trim");
+        }
+        finally
+        {
+            ImGui.End();
+            ImGui.PopStyleColor(4);
+        }
+    }
+
+    private void PollLobby()
+    {
+        if(refreshing is {IsCompleted:true} updated)
+        {
+            refreshing=null;
+            try { listings=updated.GetAwaiter().GetResult(); lobbyStatus=listings.Length==0?"No active public tables. Create one below.":""; }
+            catch(Exception e) { lobbyStatus=e.Message; }
+        }
+        if(joining is {IsCompleted:true} entered)
+        {
+            joining=null;
+            try
+            {
+                var ticket=entered.GetAwaiter().GetResult();
+                if(!onlineMode) return;
+                url=pendingUrl; room=ticket.Code; token=ticket.Token;
+                ResetAim(); shownSeq=-1; online.Connect(url,room,token);
+                showConnect=false; lobbyStatus="";
+            }
+            catch(Exception e) { lobbyStatus=e.Message; }
+        }
+    }
+
+    private void DrawLobby(float unit)
+    {
+        if(!lobbyOpened)
+        {
+            lobbyOpened=true;
+            if(string.IsNullOrWhiteSpace(guestName)) guestName=characterLabel();
+            refreshing??=lobby.List(url);
+        }
+        ImGui.TextDisabled("PUBLIC TABLES  /  Set your display name, then create, join, or watch.");
+        ImGui.SetNextItemWidth(280*unit);
+        ImGui.InputText("Guest display name",ref guestName,96);
+        ImGui.SetNextItemWidth(280*unit);
+        ImGui.InputText("New table title",ref title,80);
+        PickOptions(ref createOptions);
+        var theme=createOptions.Table;
+        if(PickStyle("Table style",ref theme)) createOptions=createOptions with {Table=theme};
+        ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(title));
+        if(ImGui.Button("Create public table"))
+        {
+            pendingUrl=url; lobbyStatus="Creating table…";
+            joining=lobby.Enter(url,null,new(guestName.Trim(),title.Trim(),Options:createOptions,Cue:settings.Cue));
+        }
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(refreshing is not null);
+        if(ImGui.Button("Refresh tables")) refreshing=lobby.List(url);
+        ImGui.EndDisabled();
+        if(token.Length>0)
+        {
+            ImGui.SameLine();
+            if(ImGui.Button("Reconnect last seat"))
+            { shownSeq=-1; online.Connect(url,room,token); showConnect=false; }
+        }
+        ImGui.Checkbox("Custom relay or access token",ref advanced);
+        if(advanced)
+        {
+            ImGui.SetNextItemWidth(350*unit);
+            ImGui.InputText("Relay URL",ref url,256);
+            ImGui.SetNextItemWidth(250*unit);
+            ImGui.InputText("Table code",ref room,32);
+            ImGui.SetNextItemWidth(250*unit);
+            ImGui.InputText("Access token",ref token,72,ImGuiInputTextFlags.Password);
+            if(ImGui.Button("Connect with token")) { shownSeq=-1; online.Connect(url,room.Trim(),token.Trim()); showConnect=false; }
+        }
+        ImGui.TextUnformatted(lobbyStatus);
+        ImGui.BeginChild("##listing",new Vector2(0,0));
+        foreach(var table in listings)
+        {
+            ImGui.PushID(table.Code);
+            ImGui.TextUnformatted($"{table.Title}  /  {table.Options.GameLabel}  /  {table.Options.SkillLabel}  /  {StyleName(table.Options.Table)}  /  {(table.Options.Guides?"Guides":"No guides")}  /  {(table.Options.ShotClockSeconds>0?"60s clock":"Untimed")}  /  {table.Seats}/2 seats  /  {table.Viewers} watching");
+            ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName));
+            ImGui.BeginDisabled(table.Seats>=2);
+            if(ImGui.SmallButton("Join as player")) Enter(table,false);
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Spectate")) Enter(table,true);
+            ImGui.EndDisabled();
+            ImGui.Separator();
+            ImGui.PopID();
+        }
+        ImGui.EndChild();
+        void Enter(LobbyTable table,bool spectate)
+        {
+            pendingUrl=url; lobbyStatus="Joining table…";
+            joining=lobby.Enter(url,table.Code,new(guestName.Trim(),Spectate:spectate,Cue:settings.Cue));
+        }
+    }
+    private bool Send(string kind,double angle=0,double speed=0,double x=0,double y=0,bool call=false,int? ball=null,int? pocket=null,bool pushOut=false,double lift=0)
+        => MyTurn && frame is { } f && online.Send(new(kind,f.Seq,angle,speed,x,y,call,ball,pocket,pushOut,lift,settings.Cue));
+    private string OnlineStatus()
+    {
+        if(!online.Connected || frame is not { } f) return online.ConnectionStatus;
+        var prefix=online.ConnectionStatus+"  /  ";
+        if(f.Aborted) return prefix+"Match stopped";
+        if(f.State.Winner is int winner) return prefix+$"Player {winner+1} wins";
+        var turn=$"Player {f.State.Shooter+1}";
+        var status=f.Moving?" shooting":f.State.PushDecision?" / Take shot or pass back":
+            f.NeedsPlacement?(f.State.Phase==EightBallPhase.Break?" / Place behind the head string":$" / Ball in hand ({f.Foul})"):
+            f.State.Phase==EightBallPhase.Break?" / Break":f.Options.Game==GameKind.NineBall?
+                $" / Fouls P1 {f.State.FoulsZero}, P2 {f.State.FoulsOne}":$" / {f.State.Group}";
+        return prefix+turn+status;
+    }
+
+    private string MatchStatus()
+    {
+        var s=match.State;
+        if(match.Aborted) return "Match stopped  /  Rack to restart";
+        if(s.Winner is int winner) return $"Player {winner+1} wins  /  Rack for a new match";
+        if(game.Active) return $"Player {s.Shooter+1}  /  Shot in motion";
+        var player=$"Player {s.Shooter+1}  /  {(s.Phase==EightBallPhase.Break?"Break":s.Group.ToString())}";
+        if(match.NeedsPlacement) return $"{player}  /  {(s.Phase==EightBallPhase.Break?"Place behind the head string":$"Ball in hand ({match.LastRuling?.Foul})")}";
+        return $"{player}  /  {(s.PushDecision?"Take the shot or pass it back":"Click to lock; Fine Aim to trim")}";
+    }
+
+    private void ResetAim() { locked=placing=waitingForShot=false; angle=0; ResetShot(); }
+    private void ResetShot() { power=60; spinX=spinY=elevation=0; preview=null; layoutChange++; callBall=callPocket=-1; push=false; }
+    private void DrawSettings()
+    {
+        if(ImGui.SmallButton("Settings")) ImGui.OpenPopup("Poolshark settings");
+        if(!ImGui.BeginPopup("Poolshark settings")) return;
+        var guides=settings.PracticeGuides;
+        ImGui.BeginDisabled(IsMatch || practice.Tick>0 || practice.Active);
+        if(ImGui.Checkbox("Practice shot guides",ref guides))
+        { settings.PracticeGuides=guides; preview=null; saveSettings(); }
+        ImGui.EndDisabled();
+        var cue=settings.Cue;
+        if(PickStyle("My cue",ref cue)) { settings.Cue=cue; saveSettings(); nextAim=0; }
+        var theme=settings.PracticeTable;
+        if(PickStyle("Practice table",ref theme)) { settings.PracticeTable=theme; saveSettings(); }
+        ImGui.EndPopup();
+    }
+
+    private static bool PickStyle<T>(string label,ref T style) where T:struct,Enum
+    {
+        bool changed=false;
+        ImGui.SetNextItemWidth(145);
+        if(ImGui.BeginCombo(label,style.ToString()))
+        {
+            foreach(var item in Enum.GetValues<T>())
+            {
+                var name=StyleName(item);
+                if(ImGui.Selectable(name,style.Equals(item))) {style=item;changed=true;}
+            }
+            ImGui.EndCombo();
+        }
+        return changed;
+    }
+
+    private static (uint Top,uint Bottom,uint Rail,uint Cushion,uint Nose) Palette(TableStyle style) => style switch
+    {
+        TableStyle.TournamentBlue=>(0xffac7338u,0xff775126u,0xff302b27u,0xff956635u,0xffb37b4du),
+        TableStyle.Walnut=>(0xff536d34u,0xff324920u,0xff3a4e70u,0xff41663du,0xff648f54u),
+        TableStyle.ArtDeco=>(0xff63732cu,0xff404f18u,0xff333325u,0xff446732u,0xff60844fu),
+        TableStyle.Heritage=>(0xff416f42u,0xff2c472bu,0xff303e62u,0xff426940u,0xff66884fu),
+        TableStyle.Carbon=>(0xff77644eu,0xff4d3c32u,0xff322b29u,0xff695545u,0xff8d7862u),
+        _=>(0xff426c37u,0xff263f20u,0xff383f3du,0xff3a6745u,0xff5a8a59u)
+    };
+    private static void PickOptions(ref MatchOptions options)
+    {
+        ImGui.SetNextItemWidth(100);
+        if(ImGui.BeginCombo("Game",options.GameLabel))
+        {
+            foreach(var choice in Enum.GetValues<GameKind>())
+            {
+                var next=options with { Game=choice,Skill=Skill.Slop };
+                if(ImGui.Selectable(next.GameLabel,choice==options.Game)) options=next;
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(155);
+        ImGui.BeginDisabled(options.Game==GameKind.NineBall);
+        if(ImGui.BeginCombo("Skill",options.SkillLabel))
+        {
+            foreach(var choice in Enum.GetValues<Skill>())
+            {
+                var next=options with { Skill=choice };
+                if(ImGui.Selectable(next.SkillLabel,choice==options.Skill)) options=next;
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
+        DrawRuleSwitches(ref options);
+    }
+
+    private static string StyleName<T>(T item) where T:struct,Enum
+        => System.Text.RegularExpressions.Regex.Replace(item.ToString(),"(?<=[a-z])(?=[A-Z])"," ");
+
+    private static void DrawRuleSwitches(ref MatchOptions options)
+    {
+        var guides=options.Guides;
+        if(ImGui.Checkbox("Shot guides for both players",ref guides)) options=options with { Guides=guides };
+        ImGui.SameLine();
+        var timed=options.ShotClockSeconds>0;
+        if(ImGui.Checkbox("60-second shot clock",ref timed)) options=options with { ShotClockSeconds=timed?60:0 };
+    }
+
+    private void DrawClock()
+    {
+        if(!IsMatch || Options.ShotClockSeconds==0) return;
+        var c=onlineMode?frame?.Clock:new ShotClockFrame((int)Math.Ceiling(match.TimeLeft),
+            match.Timeouts(0),match.Timeouts(1),match.LastTimedOutSeat,localStarted&&!game.Active&&!match.Aborted&&
+            match.State.Phase!=EightBallPhase.Finished);
+        if(c is null) return;
+        string display=c.Running?$"{c.SecondsLeft/60}:{c.SecondsLeft%60:00}":game.Active?"Paused while balls roll":
+            RulesState.Phase==EightBallPhase.Finished?"Rack ended":"Waiting to start";
+        var expired=c.LastTimedOutSeat is int seat?$"  /  P{seat+1} ran out of time":"";
+        var text=$"{display}   /   Timeouts P1 {c.PlayerOneTimeouts}/3  ·  P2 {c.PlayerTwoTimeouts}/3{expired}";
+        if(c.Running&&c.SecondsLeft<=10) ImGui.TextColored(new Vector4(1,.57f,.37f,1),text);
+        else ImGui.TextUnformatted(text);
+    }
+
+    private void DrawFineAim(float unit)
+    {
+        if(ImGui.Button("Fine Aim"))
+        {
+            locked=true; fineOrigin=angle; fineDegrees=0; ImGui.OpenPopup("Fine aim adjustment");
+        }
+        if(!ImGui.BeginPopup("Fine aim adjustment")) return;
+        ImGui.TextUnformatted("Drag to rotate the locked shot.");
+        ImGui.SetNextItemWidth(215*unit);
+        bool changed=ImGui.DragFloat("##aimdegrees",ref fineDegrees,.025f,-180,180,"%+.3f deg",ImGuiSliderFlags.NoInput);
+        if(ImGui.Button("- 0.025")) {fineDegrees-=.025f;changed=true;}
+        ImGui.SameLine();
+        if(ImGui.Button("+ 0.025")) {fineDegrees+=.025f;changed=true;}
+        ImGui.SameLine();
+        if(ImGui.Button("Done")) ImGui.CloseCurrentPopup();
+        if(changed) { locked=true; angle=Math.IEEERemainder(fineOrigin+fineDegrees*Math.PI/180,2*Math.PI); }
+        ImGui.EndPopup();
+    }
+    private void DrawCall(float unit)
+    {
+        ImGui.SetNextItemWidth(125*unit);
+        if(OnEight) ImGui.TextUnformatted("Call the 8");
+        else if(ImGui.BeginCombo("Ball",callBall<0?"Choose ball":callBall.ToString()))
+        {
+            foreach(var b in game.Balls.OrderBy(b=>b.Id))
+                if(!b.Pocketed&&b.Id is not (0 or 8)&&(RulesState.Group==BallGroup.Open||EightBall.GroupOf(b.Id)==RulesState.Group))
+                    if(ImGui.Selectable(b.Id.ToString(),callBall==b.Id)) callBall=b.Id;
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(135*unit);
+        if(ImGui.BeginCombo("Pocket",callPocket<0?"Choose pocket":PocketNames[callPocket]))
+        {
+            for(int i=0;i<PocketNames.Length;i++)
+                if(ImGui.Selectable(PocketNames[i],callPocket==i)) callPocket=i;
+            ImGui.EndCombo();
+        }
+    }
+
+    private void DrawEnglish(float unit)
+    {
+        if(ImGui.Button("English")) ImGui.OpenPopup("English picker");
+        if(ImGui.IsItemHovered()) ImGui.SetTooltip($"Side {spinX:+0.00;-0.00;0.00}  /  Height {spinY:+0.00;-0.00;0.00}");
+        if(!ImGui.BeginPopup("English picker")) return;
+        ImGui.TextUnformatted("Cue tip placement");
+        var at=ImGui.GetCursorScreenPos();
+        float r=91*unit;
+        var center=at+new Vector2(r+3*unit);
+        ImGui.InvisibleButton("##tip",new Vector2(2*r+6*unit));
+        if(ImGui.IsItemActive() && ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            var d=(ImGui.GetIO().MousePos-center)/(r*.79f);
+            if(d.LengthSquared()>1) d=Vector2.Normalize(d);
+            spinX=d.X*.45f; spinY=-d.Y*.45f;
+        }
+        var dl=ImGui.GetWindowDrawList();
+        dl.AddCircleFilled(center,r,0xff91a299,64);
+        for(int i=0;i<11;i++)
+        {
+            float f=i/11f; uint b=(uint)(155+74*f),g=(uint)(180+60*f),red=(uint)(173+72*f);
+            dl.AddCircleFilled(center-new Vector2(r*.21f,r*.26f)*f,r*(.98f-.83f*f),
+                0xff000000|(b<<16)|(g<<8)|red,56);
+        }
+        dl.AddCircle(center,r*.79f,0x80747c62,56,1.2f);
+        dl.AddLine(center-new Vector2(0,r*.79f),center+new Vector2(0,r*.79f),0x60536352);
+        dl.AddLine(center-new Vector2(r*.79f,0),center+new Vector2(r*.79f,0),0x60536352);
+        var tip=center+new Vector2(spinX,-spinY)*(r*.79f/.45f);
+        dl.AddCircleFilled(tip,6*unit,0xff334a99,20);
+        dl.AddCircle(tip,7*unit,0xffe3f2fc,20);
+        if(ImGui.SmallButton("Center")) spinX=spinY=0;
+        ImGui.SameLine();
+        if(ImGui.SmallButton("Done")) ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+    }
+
+    private void DrawTray(float unit)
+    {
+        ImGui.TextDisabled("BALL RETURN  /  First sunk to last");
+        var at=ImGui.GetCursorScreenPos();
+        float height=31*unit;
+        var end=at+new Vector2(Math.Min(ImGui.GetContentRegionAvail().X,600*unit),height);
+        var dl=ImGui.GetWindowDrawList();
+        dl.AddRectFilled(at,end,0xff161918,6*unit);
+        dl.AddRect(at,end,0xff555951,6*unit);
+        var history=game.Sunk;
+        for(int i=0;i<history.Count;i++)
+        {
+            int id=history[i];
+            if(id is <1 or >15) continue;
+            var center=at+new Vector2((16+28*i)*unit,height/2);
+            if(center.X+12*unit>end.X) break;
+            DrawBall(dl,center,11*unit,new Ball(id,default));
+        }
+        ImGui.Dummy(new Vector2(end.X-at.X,height));
+    }
+
+    private static void DrawCabinet(ImDrawListPtr dl,Vector2 a,Vector2 b,Vector2 cloth,Vector2 far,float unit,TableStyle style)
+    {
+        void Border(float inset,float rounding,uint color,float thickness=1)
+            => dl.AddRect(a+new Vector2(unit*inset),b-new Vector2(unit*inset),color,unit*rounding,unit*thickness);
+        Border(5,8,0xff616b64);
+        var gap=Vector2.Min(cloth-a,b-far);
+        var width=Math.Min(gap.X,gap.Y);
+        var center=(a+b)/2;
+        if(style==TableStyle.Walnut || style==TableStyle.Heritage)
+        {
+            Border(8,9,0xff263345,2);
+            Border(11,10,0xff806e55,1.4f);
+            Border(14,10,0xff314352,2.3f);
+            for(int i=0;i<7;i++)
+            {
+                var y=width*(.18f+.044f*i);
+                dl.AddLine(new(a.X+width*.8f,a.Y+y),new(b.X-width*.8f,a.Y+y),0x60486c89,.7f*unit);
+                dl.AddLine(new(a.X+width*.8f,b.Y-y),new(b.X-width*.8f,b.Y-y),0x60486c89,.7f*unit);
+            }
+        }
+        if(style==TableStyle.TournamentBlue || style==TableStyle.Carbon)
+        {
+            Border(7,7,0xff878880,1.6f);
+            Border(10,7,0xff151914,1.1f);
+            if(style==TableStyle.Carbon)
+                for(int i=1;i<=22;i++)
+                {
+                    float x=a.X+(b.X-a.X)*i/23;
+                    foreach(float y in new[]{a.Y+width*.27f,b.Y-width*.27f})
+                        dl.AddLine(new(x-unit*7,y+unit*3),new(x+unit*7,y-unit*3),0x504e5754,1.5f*unit);
+                }
+        }
+        if(style==TableStyle.ArtDeco || style==TableStyle.Heritage)
+        {
+            uint metal=style==TableStyle.ArtDeco?0xff74b9e2u:0xff78a8b9u;
+            Border(8,9,metal,1.4f);
+            Border(12,8,0xff272323,1.2f);
+            foreach(float y in new[]{a.Y+width*.43f,b.Y-width*.43f})
+                foreach(float x in new[]{(a.X+center.X)/2,(center.X+b.X)/2})
+                {
+                    Diamond(dl,new(x,y),4.7f*unit);
+                    dl.AddLine(new(x-18*unit,y),new(x-7*unit,y),metal,1.4f*unit);
+                    dl.AddLine(new(x+7*unit,y),new(x+18*unit,y),metal,1.4f*unit);
+                }
+        }
+        if(style!=TableStyle.Graphite)
+        {
+            uint cap=style==TableStyle.TournamentBlue||style==TableStyle.Carbon?0xff686d67u:0xff74614cu;
+            float d=width*.41f;
+            dl.AddTriangleFilled(a+new Vector2(3*unit),a+new Vector2(d,3*unit),a+new Vector2(3*unit,d),cap);
+            dl.AddTriangleFilled(new(b.X-3*unit,a.Y+3*unit),new(b.X-d,a.Y+3*unit),new(b.X-3*unit,a.Y+d),cap);
+            dl.AddTriangleFilled(new(a.X+3*unit,b.Y-3*unit),new(a.X+d,b.Y-3*unit),new(a.X+3*unit,b.Y-d),cap);
+            dl.AddTriangleFilled(b-new Vector2(3*unit),new(b.X-d,b.Y-3*unit),new(b.X-3*unit,b.Y-d),cap);
+        }
+    }
+    private static void DrawCushions(ImDrawListPtr dl,Vector2 origin,float scale,uint cushion,uint nose)
+    {
+        float w=(float)Practice.Width,h=(float)Practice.Height, mid=w/2;
+        float corner=(float)(Practice.CornerMouth/Math.Sqrt(2)), side=(float)(Practice.SideMouth/2);
+        Vector2 P(float x,float y)=>origin+new Vector2(x,y)*scale;
+        void Long(float a,float b,float aa,float bb,float y,float flip)
+        {
+            dl.AddQuadFilled(P(a,y),P(b,y),P(bb,y+flip*.051f),P(aa,y+flip*.051f),cushion);
+            dl.AddLine(P(a,y),P(b,y),nose,Math.Max(1,scale*.0025f));
+        }
+        foreach(float f in new[]{-1f,1f})
+        {
+            float y=f<0?0:h,x=f<0?0:w;
+            Long(corner,mid-side,corner-.021f,mid-side+.012f,y,f);
+            Long(mid+side,w-corner,mid+side-.012f,w-corner+.021f,y,f);
+            dl.AddQuadFilled(P(x,corner),P(x,h-corner),P(x+f*.051f,h-corner+.021f),P(x+f*.051f,corner-.021f),cushion);
+            dl.AddLine(P(x,corner),P(x,h-corner),nose,Math.Max(1,scale*.0025f));
+        }
+    }
+    private static void Diamond(ImDrawListPtr dl,Vector2 c,float r)
+        => dl.AddQuadFilled(c-new Vector2(0,r),c+new Vector2(r,0),c+new Vector2(0,r),c-new Vector2(r,0),Gold);
+    private static void DrawCue(ImDrawListPtr dl, Vector2 tip, Vector2 direction, float scale,CueStyle style)
+    {
+        var side=new Vector2(-direction.Y,direction.X);
+        const float length=1.47f; // 58-inch cue
+        float HalfWidth(float along) => scale*(.0065f+.011f*along/length);
+        void Section(float from,float to,uint color)
+        {
+            var a=tip-direction*(scale*from);
+            var b=tip-direction*(scale*to);
+            var wa=side*HalfWidth(from); var wb=side*HalfWidth(to);
+            dl.AddQuadFilled(a-wa,b-wb,b+wb,a+wa,color);
+        }
+        var tail=tip-direction*(scale*length);
+        dl.AddLine(tip+new Vector2(1,2),tail+new Vector2(1,2),0x8020100e,scale*.032f);
+        Section(0,.012f,0xffa8c7b5);
+        Section(.012f,.038f,0xffdde5e2);
+        var (shaft,butt,wrap)=style switch
+        {
+            CueStyle.Ebony=>(0xffb1c2c8u,0xff24292fu,0xff434442u),
+            CueStyle.Rosewood=>(0xff96b6d3u,0xff34247bu,0xff3b4557u),
+            CueStyle.Azure=>(0xffb4d2e9u,0xff976030u,0xff805622u),
+            CueStyle.EmeraldBrass=>(0xff9ac7d6u,0xff456c18u,0xff384f25u),
+            CueStyle.VioletPearl=>(0xffe4d4e8u,0xff754281u,0xff654d58u),
+            CueStyle.EmberCopper=>(0xff9bbde4u,0xff295bb8u,0xff344159u),
+            CueStyle.IceSilver=>(0xfff4e9d3u,0xffb89572u,0xff83684du),
+            CueStyle.MidnightGold=>(0xffadc8e7u,0xff28211fu,0xff1b1918u),
+            CueStyle.CherryIvory=>(0xffd1dce9u,0xff37297du,0xffc4d1dau),
+            CueStyle.JadeLacquer=>(0xffd3e1d3u,0xff78852eu,0xff4d6322u),
+            CueStyle.Prism=>(0xffeaddf1u,0xff80599eu,0xff553c4au),
+            _=>(0xff8cbad9u,0xff4773a7u,0xff26342du)
+        };
+        Section(.038f,.74f,shaft);
+        Section(.74f,.76f,Gold);
+        Section(.76f,1.03f,butt);
+        Section(1.03f,1.32f,wrap);
+        Section(1.32f,1.45f,butt);
+        Section(1.45f,length,Gold);
+        if((int)style>=4)
+        {
+            uint trim=style switch
+            {
+                CueStyle.VioletPearl or CueStyle.IceSilver=>0xffe5e3e4,
+                CueStyle.EmberCopper=>0xff6393df,
+                CueStyle.CherryIvory=>0xffc8dce8,
+                CueStyle.JadeLacquer=>0xffb7d8a2,
+                _=>Gold
+            };
+            Section(.78f,.795f,trim);
+            Section(1.01f,1.023f,trim);
+            Section(1.323f,1.335f,trim);
+            Section(1.421f,1.435f,trim);
+            for(int i=0;i<3;i++)
+            {
+                float at=.84f+i*.06f;
+                uint accent=style==CueStyle.Prism?(i==0?0xff61cde3u:i==1?0xffd5ae60u:0xffbf75d9u):trim;
+                var point=tip-direction*(scale*at);
+                var longEdge=direction*(scale*.017f);
+                var wideEdge=side*(HalfWidth(at)*.58f);
+                dl.AddQuadFilled(point-longEdge,point+wideEdge,point+longEdge,point-wideEdge,accent);
+            }
+        }
+        dl.AddLine(tip-direction*(scale*.045f)-side*(scale*.002f),
+            tip-direction*(scale*.73f)-side*(scale*.007f),0x90e0f3ff,Math.Max(1,scale*.002f));
+    }
+
+    private static void DrawBall(ImDrawListPtr dl,Vector2 p,float r,Ball ball)
+    {
+        int id=ball.Id;
+        dl.AddCircleFilled(p+new Vector2(r*.18f,r*.27f),r*1.08f,0x70301713,20);
+        var color=Colors[id>8?id-8:id];
+        dl.AddCircleFilled(p,r,id>8?Ivory:color,24);
+        if(id>8 && r>=3)
+        {
+            // Sample the visible sphere. The band is fixed to the ball's
+            // local equator, so it turns under draw, follow and side spin.
+            var pole=Vector3.Transform(Vector3.UnitY,ball.Orientation);
+            int rows=Math.Clamp((int)(r*2),10,32);
+            for(int j=0;j<rows;j++)
+            {
+                float y=(j+.5f)*2/rows-1;
+                float edge=MathF.Sqrt(1-y*y)*.985f;
+                int start=-1;
+                for(int i=0;i<=rows;i++)
+                {
+                    float x=edge*((i+.5f)*2/rows-1);
+                    float z=MathF.Sqrt(MathF.Max(0,1-y*y-x*x));
+                    bool band=i<rows && MathF.Abs(x*pole.X+y*pole.Y+z*pole.Z)<.47f;
+                    if(band && start<0) start=i;
+                    if(!band && start>=0)
+                    {
+                        var a=p+new Vector2(edge*(2f*start/rows-1)*r,(y-1f/rows)*r);
+                        var b=p+new Vector2(edge*(2f*i/rows-1)*r,(y+1f/rows)*r);
+                        dl.AddRectFilled(a,b,color);
+                        start=-1;
+                    }
+                }
+            }
+        }
+        var mark=Vector3.Transform(Vector3.UnitZ,ball.Orientation);
+        if(mark.Z<0) mark=-mark;
+        if(id==0)
+        {
+            DrawCueDot(dl,p,r,mark);
+            var other=Vector3.Transform(Vector3.UnitX,ball.Orientation);
+            DrawCueDot(dl,p,r,other.Z>0?other:-other);
+        }
+        else if(r>=5 && mark.Z>.36f)
+        {
+            float patch=r*.48f*MathF.Sqrt(mark.Z);
+            var point=p+new Vector2(mark.X,mark.Y)*(r*.77f);
+            dl.AddCircleFilled(point,patch,Ivory,16);
+            if(patch>=3.8f && mark.Z>.55f)
+            {
+                float font=patch*1.62f;
+                var number=id.ToString();
+                dl.AddText(ImGui.GetFont(),font,point-new Vector2(font*(id>9?.55f:.28f),font*.53f),0xff26302c,number);
+            }
+        }
+        // Lighting is stationary while the surface markings rotate.
+        dl.AddCircle(p,r,0x90401f17,24,1);
+        dl.AddCircleFilled(p-new Vector2(r*.27f,r*.29f),r*.18f,0x78ffffff,14);
+    }
+
+    private static void DrawCueDot(ImDrawListPtr dl,Vector2 p,float r,Vector3 surface)
+    {
+        if(surface.Z>.30f && r>=4)
+            dl.AddCircleFilled(p+new Vector2(surface.X,surface.Y)*(r*.87f),r*.11f*MathF.Sqrt(surface.Z),0xff535ea7,12);
+    }
+}
+
+internal static class SpinLimit
+{
+    public static V ClampSpin(this V v) => v.Length>.45?v.Unit*.45:v;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

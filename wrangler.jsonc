@@ -1,0 +1,22 @@
+{
+  "name": "poolshark-relay",
+  "main": "Cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-04",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "POOLSHARK_PUBLIC_LOBBY": "true" },
+  "containers": [
+    {
+      "class_name": "PoolsharkHost",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "POOLSHARK_HOST", "class_name": "PoolsharkHost" }]
+  },
+  "exports": {
+    "PoolsharkHost": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
+

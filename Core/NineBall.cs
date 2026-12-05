@@ -1,0 +1,57 @@
+namespace Poolshark.Core;
+
+public enum GameKind { EightBall, NineBall }
+public enum Skill { Slop, CallEightPocket, CallBallAndPocket }
+public enum TableStyle { Graphite, TournamentBlue, Walnut, ArtDeco, Heritage, Carbon }
+public enum CueStyle { Maple, Ebony, Rosewood, Azure, EmeraldBrass, VioletPearl, EmberCopper, IceSilver, MidnightGold, CherryIvory, JadeLacquer, Prism }
+public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0)
+{
+    public bool Valid => Enum.IsDefined(Game) && Enum.IsDefined(Skill) && Enum.IsDefined(Table) && ShotClockSeconds is (0 or 60) && (Game!=GameKind.NineBall || Skill==Skill.Slop);
+    public string GameLabel => Game==GameKind.NineBall?"9-ball":"8-ball";
+    public string SkillLabel => Game==GameKind.NineBall?"Standard":Skill switch
+        { Skill.CallEightPocket=>"Call the 8 pocket",Skill.CallBallAndPocket=>"Call ball + pocket",_=>"Slop" };
+}
+
+public static class NineBall
+{
+    public static Ruling Resolve(EightBallState s,IReadOnlySet<int> before,IReadOnlyList<ShotEvent> events,bool pushOut=false)
+    {
+        bool isBreak=s.Phase==EightBallPhase.Break;
+        pushOut &= s.PushAvailable && !isBreak;
+        var balls=events.Where(e=>e.Kind==ShotEventKind.Pocket).Select(e=>e.Ball).ToHashSet();
+        int first=-1,target=-1;
+        for(int i=0;i<events.Count;i++)
+            if(events[i] is {Kind:ShotEventKind.Contact} e && (e.Ball==0||e.Other==0))
+            { first=i;target=e.Ball==0?e.Other:e.Ball;break; }
+
+        var after=events.Skip(first+1);
+        bool potted=balls.Any(b=>b!=0), nine=balls.Contains(9);
+        var foul=balls.Contains(0)?Foul.Scratch:!pushOut && first<0?Foul.NoContact:
+            !pushOut && target!=before.DefaultIfEmpty(9).Min()?Foul.WrongFirstBall:Foul.None;
+        if(foul==Foul.None && !pushOut && !after.Any(e=>e.Kind is ShotEventKind.Pocket or ShotEventKind.Cushion))
+            foul=Foul.NoRailOrPocket;
+        if(foul==Foul.None && isBreak && !potted &&
+           after.Where(e=>e.Kind==ShotEventKind.Cushion&&e.Ball!=0).Select(e=>e.Ball).Distinct().Count()<4)
+            foul=Foul.IllegalBreak;
+
+        int opponent=1-s.Shooter;
+        int previous=s.Shooter==0?s.FoulsZero:s.FoulsOne;
+        int count=foul==Foul.None?0:previous+1;
+        var next=s with
+        {
+            Phase=EightBallPhase.OpenTable, Shooter=opponent, BallInHand=foul!=Foul.None,
+            PushAvailable=false, PushDecision=false,
+            FoulsZero=s.Shooter==0?count:s.FoulsZero, FoulsOne=s.Shooter==1?count:s.FoulsOne
+        };
+        if(foul!=Foul.None)
+        {
+            if(count>=3) next=next with { Phase=EightBallPhase.Finished, Winner=opponent,BallInHand=false };
+            return new(next,foul,RespotNine:nine);
+        }
+        if(pushOut) return new(next with {PushDecision=true},Foul.None,RespotNine:nine);
+        if(nine) return new(next with { Phase=EightBallPhase.Finished,Winner=s.Shooter },Foul.None);
+        return new(next with { Shooter=potted?s.Shooter:opponent,PushAvailable=isBreak },Foul.None);
+    }
+}
+
+

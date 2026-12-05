@@ -1,0 +1,25 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.7.1.0</Version>
+    <Author>Lynnaes Krasikaz</Author>
+    <Name>Poolshark</Name>
+    <Punchline>A full-size pool table in a native Dalamud window.</Punchline>
+    <Description>Practice, local and online eight-ball and nine-ball. Open with /pool or /poolshark. Add help for controls and credits.</Description>
+    <Tags>billiards;pool;practice</Tags>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Poolshark.Core.csproj" />
+    <Content Include="../LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../NOTICE" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../HELP.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
+
+
+
+
+
+
+
+

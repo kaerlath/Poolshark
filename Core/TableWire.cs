@@ -1,0 +1,30 @@
+using System.Numerics;
+
+namespace Poolshark.Core;
+
+public sealed record BallFrame(int Id,double X,double Y,bool Pocketed,float Qx,float Qy,float Qz,float Qw);
+public sealed record TableFrame(long Seq,int Tick,bool Moving,bool NeedsPlacement,bool Aborted,
+    bool CanCallEight,EightBallState State,Foul? Foul,BallFrame[] Balls,GuestPresence[]? Guests=null,MatchOptions Options=default,int[]? Sunk=null,AimFrame? Aim=null,ShotClockFrame? Clock=null);
+public sealed record RelayNotice(string Kind,int Seat=-1,TableFrame? Frame=null,string? Error=null);
+public sealed record RelayAction(string Kind,long Seq,double Angle=0,double Speed=0,double X=0,double Y=0,bool Call=false,int? CalledBall=null,int? CalledPocket=null,bool Push=false,double Elevation=0,CueStyle Cue=CueStyle.Maple);
+
+public sealed record LobbyTable(string Code,string Title,int Seats,int Viewers,MatchOptions Options=default);
+public sealed record LobbyRequest(string Name,string? Title=null,bool Spectate=false,MatchOptions Options=default,CueStyle Cue=CueStyle.Maple);
+public sealed record GuestTicket(string Code,string GuestId,string Token,int Seat);
+public sealed record GuestPresence(string GuestId,string Name,int Seat,bool Connected,CueStyle Cue=CueStyle.Maple);
+public sealed record ShotClockFrame(int SecondsLeft,int PlayerOneTimeouts,int PlayerTwoTimeouts,int? LastTimedOutSeat,bool Running);
+public sealed record AimFrame(int Seat,double Angle,double Speed,double Elevation,CueStyle Cue);
+
+public static class TableWire
+{
+    public const string Protocol="poolshark.v4";
+    public static TableFrame Capture(Match match,long seq) => new(seq,match.Table.Tick,match.Table.Active,
+        match.NeedsPlacement,match.Aborted,match.CanCallEight,match.State,match.LastRuling?.Foul,
+        match.Table.Balls.Select(b=>new BallFrame(b.Id,b.Position.X,b.Position.Y,b.Pocketed,
+            b.Orientation.X,b.Orientation.Y,b.Orientation.Z,b.Orientation.W)).ToArray(), Options:match.Options,Sunk:match.Table.Sunk.ToArray());
+}
+
+
+
+
+

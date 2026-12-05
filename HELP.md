@@ -1,0 +1,43 @@
+# Poolshark help
+
+**Dalamud plugin author: Lynnaes Krasikaz**
+
+## Open and aim
+
+| Command or control | What it does |
+| --- | --- |
+| /pool or /poolshark | Open or close the Poolshark table. |
+| /pool help or /poolshark help | Open the in-game help window. The **Help** button does the same thing. |
+| Move on the table | Point the cue. Aim with the pointer farther from the ball to reduce sudden angle changes. |
+| Left-click the table | Lock or unlock the rough aim. |
+| Right-click the table | Unlock aim. |
+| Fine Aim | Lock the current direction and open a mouse-only trim popup. Drag at 0.025° per pixel, or use the −/+ buttons for 0.025° nudges. Done keeps the lock. |
+| Power | Set the speed of the next shot. |
+| English | Open the large cue-ball picker. Click or drag to place the cue tip, use **Center** to clear the offset, then click **Done**. Vertical offset controls draw/follow and horizontal offset controls side spin. |
+| Lift | Elevate the cue. Try moderate power, side English and 45–55° of lift for a massé-style curve. The current model keeps the ball on the cloth and does not simulate jumps. |
+| Shoot | Take the shot. Accepted shots reset power to 60%, English to center, and Lift to zero. |
+| Rack | Reset practice or return the local table to setup. On an online table, rerack is available after the match ends. |
+| Place cue | In Practice, reposition the cue ball. In matches, available only when the rules grant placement. |
+| Ball Return | Shows object balls in potting order. Respotted balls leave the tray, and scratches do not add the cue ball. |
+
+## Choose a game
+
+- **Practice** is free play. Choose the guide setting before your first shot or use **Rack** to unlock the setting again.
+- **Local Match** is two seats on one client. Choose a game, skill level, table style, guides, and clock before clicking **Start rack**.
+- **Public lobby** lists tables, game and skill, occupied seats, and whether guides and a clock are enabled. Pick an editable guest name and table title to create a room. **Join as player** takes an available seat. **Spectate** is read-only. Reconnect with the same ticket while your room still exists. Don’t share a seat ticket except with its intended player. A relay restart can expire rooms.
+- **Eight-ball Slop** allows eligible legal pots without a call. **Call the 8 pocket** requires selecting the pocket for the eight. **Call Ball + Pocket** requires the ball and pocket on ordinary shots. Missing a call passes the turn without awarding ball in hand. The break in this mode is free; a dry break does not give ball in hand, but a scratch does.
+- **Nine-ball Standard** requires first contact with the lowest ball. A legal nine wins, including a combination. An eligible push-out lets the other player take the shot or pass it back. Nine-ball is a single-rack ruleset, not a full tournament simulation.
+- **60-second shot clock** starts when both seats connect in a timed online room. It pauses while balls roll and includes placement time. Timeout passes the turn without granting new ball in hand. Three missed clocks in a row on your own turns lose the rack. An accepted shot resets your own streak.
+- **Shot guides** apply to both seats if enabled when starting the match. They show the first part of a shot, not a guarantee of later rebounds or a pot.
+
+## Choose your equipment
+
+**Settings → My cue** saves your cue. Options include Maple, Ebony, Rosewood, Azure, Emerald Brass, Violet Pearl, Ember Copper, Ice Silver, Midnight Gold, Cherry Ivory, Jade Lacquer, and Prism. Other players see your cue while you aim. Cue designs don't change the shot.
+
+**Settings → Practice table** changes your own practice cabinet. A match table's style is selected before the local rack begins or when the online room is created. Graphite, Tournament Blue, Walnut, Art Deco, Heritage, and Carbon feature different trim treatments but share the same cloth dimensions, pocket geometry, and gameplay.
+
+## Credits
+
+Thank you to **tailuge**, author of [billiards](https://github.com/tailuge/billiards), the upstream TypeScript billiards project used as Poolshark’s physics reference and porting source. Poolshark adapts the cue strike and elevation, ball motion on cloth, ball-to-ball collision throw, and cushion rebound calculations. The original source is also used for selected parity-test fixtures.
+
+The reference revision is [02947354d1fb1510c0f94426ed265167f7fa7922](https://github.com/tailuge/billiards/tree/02947354d1fb1510c0f94426ed265167f7fa7922). See **NOTICE** for file-level attribution and **LICENSE** for the GPL-3.0 terms. The native Dalamud interface, room relay, and repository icon are Poolshark work.

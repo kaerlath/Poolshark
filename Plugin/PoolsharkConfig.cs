@@ -1,0 +1,12 @@
+using Dalamud.Configuration;
+using Poolshark.Core;
+
+namespace Poolshark;
+
+public sealed class PoolsharkConfig : IPluginConfiguration
+{
+    public int Version { get; set; }=1;
+    public CueStyle Cue { get; set; }
+    public TableStyle PracticeTable { get; set; }
+    public bool PracticeGuides { get; set; }=true;
+}
