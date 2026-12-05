@@ -4,7 +4,7 @@ using Poolshark.Core;
 
 namespace Poolshark;
 
-internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel) : IDisposable
+internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel) : IDisposable
 {
     private readonly Practice practice = new();
     private readonly Match match = new();
@@ -19,6 +19,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
     private string url="wss://poolshark-relay.kaerlath.workers.dev", room="", token="";
     private readonly LobbyClient lobby=new();
     private string guestName="", title="Practice table", lobbyStatus="", pendingUrl="";
+    private string? selectedPublicTable;
     private LobbyTable[] listings=[];
     private Task<LobbyTable[]>? refreshing;
     private Task<GuestTicket>? joining;
@@ -115,15 +116,19 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
         var view=ImGui.GetMainViewport().WorkSize;
         ImGui.SetNextWindowSize(new(MathF.Min(1320*unit,view.X*.96f),MathF.Min(795*unit,view.Y*.92f)),ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSizeConstraints(new(MathF.Min(680*unit,view.X),MathF.Min(410*unit,view.Y)),new(float.MaxValue));
-        ImGui.PushStyleColor(ImGuiCol.WindowBg,0xff181c18);
-        ImGui.PushStyleColor(ImGuiCol.TitleBgActive,0xff263528);
-        ImGui.PushStyleColor(ImGuiCol.Button,0xff354733);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xff486344);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg,CircuitInk);
+        ImGui.PushStyleColor(ImGuiCol.TitleBgActive,CircuitPanel);
+        ImGui.PushStyleColor(ImGuiCol.Button,CircuitPanel);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xff705840);
+        ImGui.PushStyleColor(ImGuiCol.FrameBg,CircuitPanel);
+        ImGui.PushStyleColor(ImGuiCol.Header,0xff58452d);
+        ImGui.PushStyleColor(ImGuiCol.HeaderHovered,0xff705840);
+        ImGui.PushStyleColor(ImGuiCol.Separator,CircuitEdge);
         bool shown=ImGui.Begin("Poolshark###Poolshark",ref open,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
         try
         {
             if(!shown) return;
-            ImGui.TextColored(new Vector4(.86f,.75f,.46f,1),"P O O L S H A R K");
+            AccentText("POOLSHARK  /  AFTER HOURS");
             ImGui.SameLine(0,18*unit);
             ImGui.TextDisabled(onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}   /   {Options.SkillLabel}":"PRACTICE   /   9-FOOT TABLE");
             ImGui.SameLine(0,18*unit);
@@ -143,6 +148,10 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
                 else showConnect=!showConnect;
             }
             ImGui.EndDisabled();
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Cues")) OpenCollection(0);
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Tables")) OpenCollection(1,onlineMode?TableDestination.Public:matchMode&&!localStarted?TableDestination.Local:TableDestination.Practice);
             ImGui.SameLine();
             DrawSettings();
             ImGui.SameLine();
@@ -168,7 +177,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             {
                 var current=match.Options; PickOptions(ref current);
                 var localTable=current.Table;
-                if(PickStyle("Table style",ref localTable)) current=current with {Table=localTable};
+                if(ImGui.Button("Choose table · "+StyleName(localTable))) OpenCollection(1,TableDestination.Local);
                 if(current!=match.Options) { match.Configure(current); ResetAim(); }
                 if(ImGui.Button("Start rack")) { localStarted=true; lastUiClock=Environment.TickCount64; }
             }
@@ -358,7 +367,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
         finally
         {
             ImGui.End();
-            ImGui.PopStyleColor(4);
+            try { DrawCollections(unit,view); } finally { ImGui.PopStyleColor(8); }
         }
     }
 
@@ -412,22 +421,24 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             if(string.IsNullOrWhiteSpace(guestName)) guestName=characterLabel();
             refreshing??=lobby.List(url);
         }
-        ImGui.TextDisabled("PUBLIC TABLES  /  Set your display name, then create, join, or watch.");
+        AccentText("PUBLIC LOBBY");
+        ImGui.TextUnformatted("Tables tonight");
         ImGui.SetNextItemWidth(280*unit);
         ImGui.InputText("Guest display name",ref guestName,96);
-        ImGui.SetNextItemWidth(280*unit);
-        ImGui.InputText("New table title",ref title,80);
-        PickOptions(ref createOptions);
-        var theme=createOptions.Table;
-        if(PickStyle("Table style",ref theme)) createOptions=createOptions with {Table=theme};
-        ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(title));
-        if(ImGui.Button("Create public table"))
+        if(ImGui.CollapsingHeader("Set up a new room"))
         {
-            pendingUrl=url; lobbyStatus="Creating table…";
-            joining=lobby.Enter(url,null,new(guestName.Trim(),title.Trim(),Options:createOptions,Cue:settings.Cue));
+            ImGui.SetNextItemWidth(280*unit);
+            ImGui.InputText("New table title",ref title,80);
+            PickOptions(ref createOptions);
+            if(ImGui.Button("Choose table · "+StyleName(createOptions.Table))) OpenCollection(1,TableDestination.Public);
+            ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(title));
+            if(ImGui.Button("Create public table"))
+            {
+                pendingUrl=url; lobbyStatus="Creating table…";
+                joining=lobby.Enter(url,null,new(guestName.Trim(),title.Trim(),Options:createOptions,Cue:settings.Cue));
+            }
+            ImGui.EndDisabled();
         }
-        ImGui.EndDisabled();
-        ImGui.SameLine();
         ImGui.BeginDisabled(refreshing is not null);
         if(ImGui.Button("Refresh tables")) refreshing=lobby.List(url);
         ImGui.EndDisabled();
@@ -449,12 +460,37 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             ImGui.InputText("Access token",ref token,72,ImGuiInputTextFlags.Password);
             if(ImGui.Button("Connect with token")) ConnectSeat(new(url,room.Trim(),token.Trim(),-2),true);
         }
-        ImGui.TextUnformatted(lobbyStatus);
-        ImGui.BeginChild("##listing",new Vector2(0,0));
-        foreach(var table in listings)
+        if(lobbyStatus.Length!=0) ImGui.TextWrapped(lobbyStatus);
+        if(listings.Length==0) return;
+        float listWidth=ImGui.GetContentRegionAvail().X*.40f;
+        if(!listings.Any(t=>t.Code==selectedPublicTable)) selectedPublicTable=listings[0].Code;
+        if(ImGui.BeginChild("##listing",new Vector2(listWidth,0),true))
         {
-            ImGui.PushID(table.Code);
-            ImGui.TextUnformatted($"{table.Title}  /  {table.Options.GameLabel}  /  {table.Options.SkillLabel}  /  {StyleName(table.Options.Table)}  /  {(table.Options.Guides?"Guides":"No guides")}  /  {(table.Options.ShotClockSeconds>0?"60s clock":"Untimed")}  /  {table.Seats}/2 seats  /  {table.Viewers} watching");
+            AccentText("PUBLIC TABLES");
+            foreach(var entry in listings)
+            {
+                ImGui.PushID(entry.Code);
+                // Titles are user supplied. Do not let ImGui interpret them as widget IDs.
+                bool select=ImGui.Selectable($"##room",entry.Code==selectedPublicTable,ImGuiSelectableFlags.None,new(0,ImGui.GetTextLineHeightWithSpacing()*2.5f));
+                var min=ImGui.GetItemRectMin()+new Vector2(6*unit,3*unit);
+                var max=ImGui.GetItemRectMax();
+                var dl=ImGui.GetWindowDrawList();
+                dl.PushClipRect(min,max,true);
+                dl.AddText(min,0xfff8eddf,entry.Title);
+                dl.AddText(min+new Vector2(0,ImGui.GetTextLineHeightWithSpacing()),CircuitMuted,$"{entry.Options.GameLabel}  ·  {entry.Options.SkillLabel}  ·  {entry.Seats}/2 seats");
+                dl.PopClipRect();
+                if(select) selectedPublicTable=entry.Code;
+                ImGui.PopID();
+            }
+        }
+        ImGui.EndChild();
+        ImGui.SameLine();
+        if(ImGui.BeginChild("##roomInspection",new Vector2(0,0),true))
+        {
+            var table=listings.First(t=>t.Code==selectedPublicTable);
+            ImGui.TextUnformatted(table.Title);
+            ImGui.TextWrapped($"{table.Options.GameLabel}  ·  {table.Options.SkillLabel}  ·  {table.Seats}/2 seats  ·  {table.Viewers} watching");
+            ImGui.TextWrapped($"{StyleName(table.Options.Table)}  ·  {(table.Options.Guides?"Guides":"No guides")}  ·  {(table.Options.ShotClockSeconds>0?"60s clock":"Untimed")}");
             ImGui.BeginDisabled(joining is not null || online.Connecting);
             if(seats.Find(url,table.Code) is { } savedSeat)
             {
@@ -472,8 +508,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             if(ImGui.SmallButton("Spectate")) Enter(table,true);
             ImGui.EndDisabled();
             ImGui.EndDisabled();
-            ImGui.Separator();
-            ImGui.PopID();
+            DrawTablePreview(table.Options.Table,unit);
         }
         ImGui.EndChild();
         void Enter(LobbyTable table,bool spectate)
@@ -554,27 +589,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
         if(ImGui.Checkbox("Practice shot guides",ref guides))
         { settings.PracticeGuides=guides; preview=null; saveSettings(); }
         ImGui.EndDisabled();
-        var cue=settings.Cue;
-        if(PickStyle("My cue",ref cue)) { settings.Cue=cue; saveSettings(); nextAim=0; }
-        var theme=settings.PracticeTable;
-        if(PickStyle("Practice table",ref theme)) { settings.PracticeTable=theme; saveSettings(); }
         ImGui.EndPopup();
-    }
-
-    private static bool PickStyle<T>(string label,ref T style) where T:struct,Enum
-    {
-        bool changed=false;
-        ImGui.SetNextItemWidth(145);
-        if(ImGui.BeginCombo(label,style.ToString()))
-        {
-            foreach(var item in Enum.GetValues<T>())
-            {
-                var name=StyleName(item);
-                if(ImGui.Selectable(name,style.Equals(item))) {style=item;changed=true;}
-            }
-            ImGui.EndCombo();
-        }
-        return changed;
     }
 
     private static (uint Top,uint Bottom,uint Rail,uint Cushion,uint Nose) Palette(TableStyle style) => style switch
@@ -813,71 +828,6 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
     }
     private static void Diamond(ImDrawListPtr dl,Vector2 c,float r)
         => dl.AddQuadFilled(c-new Vector2(0,r),c+new Vector2(r,0),c+new Vector2(0,r),c-new Vector2(r,0),Gold);
-    private static void DrawCue(ImDrawListPtr dl, Vector2 tip, Vector2 direction, float scale,CueStyle style)
-    {
-        var side=new Vector2(-direction.Y,direction.X);
-        const float length=1.47f; // 58-inch cue
-        float HalfWidth(float along) => scale*(.0065f+.011f*along/length);
-        void Section(float from,float to,uint color)
-        {
-            var a=tip-direction*(scale*from);
-            var b=tip-direction*(scale*to);
-            var wa=side*HalfWidth(from); var wb=side*HalfWidth(to);
-            dl.AddQuadFilled(a-wa,b-wb,b+wb,a+wa,color);
-        }
-        var tail=tip-direction*(scale*length);
-        dl.AddLine(tip+new Vector2(1,2),tail+new Vector2(1,2),0x8020100e,scale*.032f);
-        Section(0,.012f,0xffa8c7b5);
-        Section(.012f,.038f,0xffdde5e2);
-        var (shaft,butt,wrap)=style switch
-        {
-            CueStyle.Ebony=>(0xffb1c2c8u,0xff24292fu,0xff434442u),
-            CueStyle.Rosewood=>(0xff96b6d3u,0xff34247bu,0xff3b4557u),
-            CueStyle.Azure=>(0xffb4d2e9u,0xff976030u,0xff805622u),
-            CueStyle.EmeraldBrass=>(0xff9ac7d6u,0xff456c18u,0xff384f25u),
-            CueStyle.VioletPearl=>(0xffe4d4e8u,0xff754281u,0xff654d58u),
-            CueStyle.EmberCopper=>(0xff9bbde4u,0xff295bb8u,0xff344159u),
-            CueStyle.IceSilver=>(0xfff4e9d3u,0xffb89572u,0xff83684du),
-            CueStyle.MidnightGold=>(0xffadc8e7u,0xff28211fu,0xff1b1918u),
-            CueStyle.CherryIvory=>(0xffd1dce9u,0xff37297du,0xffc4d1dau),
-            CueStyle.JadeLacquer=>(0xffd3e1d3u,0xff78852eu,0xff4d6322u),
-            CueStyle.Prism=>(0xffeaddf1u,0xff80599eu,0xff553c4au),
-            _=>(0xff8cbad9u,0xff4773a7u,0xff26342du)
-        };
-        Section(.038f,.74f,shaft);
-        Section(.74f,.76f,Gold);
-        Section(.76f,1.03f,butt);
-        Section(1.03f,1.32f,wrap);
-        Section(1.32f,1.45f,butt);
-        Section(1.45f,length,Gold);
-        if((int)style>=4)
-        {
-            uint trim=style switch
-            {
-                CueStyle.VioletPearl or CueStyle.IceSilver=>0xffe5e3e4,
-                CueStyle.EmberCopper=>0xff6393df,
-                CueStyle.CherryIvory=>0xffc8dce8,
-                CueStyle.JadeLacquer=>0xffb7d8a2,
-                _=>Gold
-            };
-            Section(.78f,.795f,trim);
-            Section(1.01f,1.023f,trim);
-            Section(1.323f,1.335f,trim);
-            Section(1.421f,1.435f,trim);
-            for(int i=0;i<3;i++)
-            {
-                float at=.84f+i*.06f;
-                uint accent=style==CueStyle.Prism?(i==0?0xff61cde3u:i==1?0xffd5ae60u:0xffbf75d9u):trim;
-                var point=tip-direction*(scale*at);
-                var longEdge=direction*(scale*.017f);
-                var wideEdge=side*(HalfWidth(at)*.58f);
-                dl.AddQuadFilled(point-longEdge,point+wideEdge,point+longEdge,point-wideEdge,accent);
-            }
-        }
-        dl.AddLine(tip-direction*(scale*.045f)-side*(scale*.002f),
-            tip-direction*(scale*.73f)-side*(scale*.007f),0x90e0f3ff,Math.Max(1,scale*.002f));
-    }
-
     private static void DrawBall(ImDrawListPtr dl,Vector2 p,float r,Ball ball)
     {
         int id=ball.Id;
