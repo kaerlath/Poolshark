@@ -4,6 +4,7 @@
   "compatibility_date": "2026-12-04",
   "workers_dev": true,
   "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "invocation_logs": false } },
   "vars": { "POOLSHARK_PUBLIC_LOBBY": "true" },
   "containers": [
     {
@@ -19,4 +20,5 @@
     "PoolsharkHost": { "type": "durable-object", "storage": "sqlite" }
   }
 }
+
 

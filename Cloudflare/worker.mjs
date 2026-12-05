@@ -7,6 +7,7 @@ const IDLE_MS = 10 * 60_000;
 export class PoolsharkHost extends DurableObject {
   starting;
   ready = false;
+  monitoring;
 
   async fetch(request) {
     const container = this.ctx.container;
@@ -16,14 +17,21 @@ export class PoolsharkHost extends DurableObject {
       const {pathname} = new URL(request.url);
       if (request.method === "GET" && pathname === "/lobby")
         return Response.json([], {headers:{"cache-control":"no-store"}});
-      if (request.method === "GET" || pathname.endsWith("/join"))
+      if (request.method === "GET" || pathname.endsWith("/join")) {
+        console.warn({ event: "poolshark.reconnect_host_stopped" });
         return new Response("Table expired.", { status: 404 });
+      }
+
     }
     if (!container.running) this.ready = false;
+    else this.observeExit();
     if (!this.ready) {
       this.starting ??= this.start().finally(() => { this.starting = undefined; });
       try { await this.starting; }
-      catch { return new Response("Poolshark host unavailable.", { status: 503 }); }
+      catch {
+        console.error({ event: "poolshark.container_start_failed" });
+        return new Response("Poolshark host unavailable.", { status: 503 });
+      }
     }
 
     const url = new URL(request.url);
@@ -35,8 +43,20 @@ export class PoolsharkHost extends DurableObject {
       return await container.getTcpPort(PORT).fetch(forwarded);
     } catch {
       this.ready = false;
+      console.warn({ event: "poolshark.container_forward_failed" });
       return new Response("Poolshark host unavailable.", { status: 503 });
     }
+  }
+
+  observeExit() {
+    if (this.monitoring) return;
+    this.monitoring = this.ctx.container.monitor()
+      .then(() => console.log({ event: "poolshark.container_exited" }))
+      .catch((error) => console.error({ event: "poolshark.container_exit_error",
+        // Cloudflare creates this error. Preserve only a numeric exit code, if provided.
+        ...(Number.isInteger(error?.exitCode) ? { exitCode: error.exitCode } : {}) }))
+      .finally(() => { this.ready = false; this.monitoring = undefined; });
+    this.ctx.waitUntil(this.monitoring);
   }
 
   async start() {
@@ -44,6 +64,7 @@ export class PoolsharkHost extends DurableObject {
     if (!container.running) {
       const admin = this.env.POOLSHARK_ADMIN_KEY;
       if (!admin || admin.length < 32) throw new Error("Host is not configured.");
+      console.log({ event: "poolshark.container_start_requested" });
       container.start({
         image: container.images.base,
         instance: "lite",
@@ -51,13 +72,14 @@ export class PoolsharkHost extends DurableObject {
         env: { POOLSHARK_ADMIN_KEY: admin },
       });
     }
+    this.observeExit();
     await container.setInactivityTimeout(IDLE_MS);
     const port = container.getTcpPort(PORT);
     for (let attempt = 0; attempt < 40; attempt++) {
       try {
         const response = await port.fetch("http://container/health", { signal: AbortSignal.timeout(650) });
         await response.body?.cancel();
-        if (response.ok) { this.ready = true; return; }
+        if (response.ok) { this.ready = true; console.log({ event: "poolshark.container_ready" }); return; }
       } catch {
         // Container process may not have bound the port yet.
       }
@@ -68,5 +90,7 @@ export class PoolsharkHost extends DurableObject {
 }
 
 export default { fetch: route };
+
+
 
 

@@ -28,10 +28,11 @@ static class RelayChecks
         }
         var tickets=await Create();
         var second=await Create();
-        async Task<ClientWebSocket> Connect(Tickets table,string ticket,int role)
+        async Task<ClientWebSocket> Connect(Tickets table,string ticket,int role,bool resume=false)
         {
             var socket=new ClientWebSocket();
             socket.Options.AddSubProtocol(TableWire.Protocol);
+            if(resume) socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
             socket.Options.SetRequestHeader("Authorization","Bearer "+ticket);
             await socket.ConnectAsync(new Uri(ws,$"/tables/{table.Table}/ws"),ct);
             var welcome=await Read(socket,ct);
@@ -60,15 +61,9 @@ static class RelayChecks
         using var reconnect=await Connect(tickets,tickets.Spectator,-1);
         var joined=(await Read(reconnect,ct)).Frame!;
         Check(joined.Seq>=start.Seq && joined.Moving,"late spectator snapshots in-flight shot");
-        // Disconnect seat two, then reclaim that seat using the same private token.
-        p2.Abort();
-        ClientWebSocket? restored=null;
-        for(int i=0;i<15&&restored is null;i++)
-        {
-            try { restored=await Connect(tickets,tickets.PlayerTwo,1); }
-            catch(WebSocketException) { await Task.Delay(30,ct); }
-        }
-        using var playerAgain=restored??throw new Exception("Rejoin failed");
+        // Leave player two's original socket open to simulate a stale connection.
+        // The same authenticated ticket must reclaim that seat without waiting.
+        using var playerAgain=await Connect(tickets,tickets.PlayerTwo,1,resume:true);
         Check((await Read(playerAgain,ct)).Frame is { Moving:true } resume && resume.Seq>=start.Seq,"player reconnects in-flight");
         async Task<TableFrame> Final(ClientWebSocket socket)
         {
@@ -101,3 +96,4 @@ static class RelayChecks
     static ValueTask Send(ClientWebSocket socket,RelayAction action,CancellationToken ct)
         => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(action,Json).AsMemory(),WebSocketMessageType.Text,true,ct);
 }
+

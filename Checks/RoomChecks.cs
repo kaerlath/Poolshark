@@ -81,12 +81,30 @@ static class RoomChecks
             styled.Aim is {Seat:0,Cue:CueStyle.Azure,Elevation:.6},"cue preview and live elevation reach spectator without changing physics revision");
         publicRoom.Act(hostPeer,new("shoot",styled.Seq,0,2,.2,0,Elevation:.6,Cue:CueStyle.Azure));
         Require((await viewerPeer.Out.Reader.ReadAsync(ct)).Frame is {Moving:true,Aim:null},"aim does not rate limit shot and accepted shot clears preview");
+        var retained=new SeatHistory();
+        const string endpoint="wss://poolshark-relay.invalid";
+        retained.Remember(new(endpoint,"first",host.Token,0));
+        retained.Remember(new(endpoint,"first",viewer.Token,-1));
+        retained.Remember(new(endpoint,"second",otherGuest.Token,1));
+        Require(retained.Find(endpoint+"/","first")?.Token==host.Token &&
+            retained.Latest?.Token==otherGuest.Token,"spectating cannot overwrite remembered player seat");
+        Require(publicRoom.Join(host.Seat,viewer.GuestId,true) is null && !hostPeer.Replaced.IsCancellationRequested,
+            "different guest cannot take over live seat");
+        var resumed=publicRoom.Join(host.Seat,host.GuestId,true)!;
+        Require(resumed is not null && hostPeer.Replaced.IsCancellationRequested,"same ticket replaces stale socket");
+        var newSeatFrame=(await resumed!.Out.Reader.ReadAsync(ct)).Frame!;
+        Require(newSeatFrame.Moving && newSeatFrame.Guests!.Any(g=>g.GuestId==host.GuestId&&g.Seat==0&&g.Connected),
+            "replacement receives live snapshot as the same player");
         publicRoom.Leave(hostPeer);
+        Require(publicRoom.Join(host.Seat,host.GuestId) is null,"stale socket cleanup cannot clear new seat");
+        publicRoom.Leave(resumed);
+        Console.WriteLine("PASS player-seat ticket retention, same-ticket stale socket takeover and mid-shot resume");
         Require(publicRoom.Join(host.Seat,host.GuestId) is not null,"host can reconnect");
         Console.WriteLine("PASS guest identities, duplicate-name seats, spectator role, safe public listings and reconnect");
         Console.WriteLine("PASS in-process relay authority: seats, stale/wrong-seat/spectator rejection, live shot, late join, seat reconnect, identical final snapshots, table isolation");
     }
 }
+
 
 
 

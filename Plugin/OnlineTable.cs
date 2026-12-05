@@ -28,10 +28,11 @@ internal sealed class OnlineTable : IDisposable
     public string Status { get; private set; }="Disconnected";
     public string ConnectionStatus => link?.Status ?? Status;
     public int Seat => link?.Seat ?? -2;
+    public bool Connecting => link?.Status=="Connecting…";
     public int Rejected => link?.Rejected??0;
     public bool Connected => link?.Socket.State==WebSocketState.Open && Seat!=-2;
 
-    public void Connect(string url,string table,string token)
+    public void Connect(string url,string table,string token,bool resume=false)
     {
         Dispose();
         if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out var root) ||
@@ -45,6 +46,8 @@ internal sealed class OnlineTable : IDisposable
         var endpoint=new Uri(root,root.AbsolutePath.TrimEnd('/')+"/tables/"+table.ToLowerInvariant()+"/ws");
         var current=new Link();
         link=current;
+        current.Socket.Options.CollectHttpResponseDetails=true;
+        if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         current.Socket.Options.AddSubProtocol(TableWire.Protocol);
         current.Socket.Options.SetRequestHeader("Authorization","Bearer "+token);
         _=Receive(current,endpoint);
@@ -85,7 +88,15 @@ internal sealed class OnlineTable : IDisposable
         }
         catch(OperationCanceledException) { if(!ct.IsCancellationRequested) c.Status="Connect timed out."; }
         catch(Exception e) when(e is WebSocketException or HttpRequestException or JsonException or IOException or InvalidOperationException)
-        { if(!ct.IsCancellationRequested) c.Status="Connection failed or closed. Check endpoint, table ID and token."; }
+        { if(!ct.IsCancellationRequested) c.Status=c.Socket.HttpStatusCode switch
+          {
+              System.Net.HttpStatusCode.NotFound=>"Table expired or no longer exists (404). Create a new table.",
+              System.Net.HttpStatusCode.Conflict=>"The seat is still connected or the table is full (409). Try Reconnect Player Seat.",
+              System.Net.HttpStatusCode.Unauthorized=>"The relay rejected this ticket (401). Reconnect with your original player seat.",
+              System.Net.HttpStatusCode.ServiceUnavailable=>"Relay host unavailable (503). Try again shortly.",
+              System.Net.HttpStatusCode.BadRequest=>"The relay rejected the WebSocket upgrade (400). Check the plugin and relay versions.",
+              _=>"Connection lost. Reconnect to your player seat."
+          }; }
         finally { c.Socket.Abort(); }
     }
 
@@ -116,5 +127,6 @@ internal sealed class OnlineTable : IDisposable
         Status="Disconnected";
     }
 }
+
 
 

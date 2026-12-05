@@ -22,6 +22,8 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
     private LobbyTable[] listings=[];
     private Task<LobbyTable[]>? refreshing;
     private Task<GuestTicket>? joining;
+    private readonly SeatHistory seats=new();
+    private SavedSeat? pendingSeatCheck;
     private bool advanced, lobbyOpened;
     private long shownSeq=-1;
     private Practice game => onlineMode?mirror:matchMode?match.Table:practice;
@@ -76,6 +78,8 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
         help.Draw();
         if(!open) return;
         PollLobby();
+        if(pendingSeatCheck is { } candidate && online.Seat!=-2)
+        { seats.Remember(candidate with {Seat=online.Seat}); pendingSeatCheck=null; }
         if(onlineMode && seenRejection!=online.Rejected) {seenRejection=online.Rejected;waitingForShot=false;}
         if(onlineMode && waitingForShot && !online.Connected) waitingForShot=false;
         var io=ImGui.GetIO();
@@ -321,7 +325,13 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
                 Send("aim",Math.IEEERemainder(angle,2*Math.PI),ShotSpeed,lift:Elevation);
             }
             DrawTray(unit);
-            if(onlineMode) ImGui.TextDisabled(OnlineStatus());
+            if(onlineMode)
+            {
+                ImGui.TextDisabled(OnlineStatus());
+                if(!online.Connecting && seats.Find(url,room) is { } saved && (!online.Connected || online.Seat<0) &&
+                    ImGui.SmallButton($"Reconnect Player {saved.Seat+1}##table"))
+                    ConnectSeat(saved,true);
+            }
             else if(matchMode) ImGui.TextDisabled(MatchStatus());
             else ImGui.TextDisabled(game.Active?"Shot in motion":game.TimedOut?"Shot stopped at the simulation time limit":
                 placing?"Click the cloth to place the cue ball":game.Cue.Pocketed?"Scratch  /  Place cue to continue":
@@ -349,8 +359,10 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             {
                 var ticket=entered.GetAwaiter().GetResult();
                 if(!onlineMode) return;
-                url=pendingUrl; room=ticket.Code; token=ticket.Token;
-                ResetAim(); shownSeq=-1; online.Connect(url,room,token);
+                var ticketSeat=new SavedSeat(pendingUrl,ticket.Code,ticket.Token,ticket.Seat);
+                seats.Remember(ticketSeat);
+                ConnectSeat(ticketSeat,false);
+
                 showConnect=false; lobbyStatus="";
             }
             catch(Exception e) { lobbyStatus=e.Message; }
@@ -384,11 +396,12 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
         ImGui.BeginDisabled(refreshing is not null);
         if(ImGui.Button("Refresh tables")) refreshing=lobby.List(url);
         ImGui.EndDisabled();
-        if(token.Length>0)
+        if(seats.Latest is { } lastSeat)
         {
             ImGui.SameLine();
-            if(ImGui.Button("Reconnect last seat"))
-            { shownSeq=-1; online.Connect(url,room,token); showConnect=false; }
+            ImGui.BeginDisabled(joining is not null || online.Connecting);
+            if(ImGui.Button($"Reconnect Player {lastSeat.Seat+1}")) ConnectSeat(lastSeat,true);
+            ImGui.EndDisabled();
         }
         ImGui.Checkbox("Custom relay or access token",ref advanced);
         if(advanced)
@@ -399,7 +412,7 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             ImGui.InputText("Table code",ref room,32);
             ImGui.SetNextItemWidth(250*unit);
             ImGui.InputText("Access token",ref token,72,ImGuiInputTextFlags.Password);
-            if(ImGui.Button("Connect with token")) { shownSeq=-1; online.Connect(url,room.Trim(),token.Trim()); showConnect=false; }
+            if(ImGui.Button("Connect with token")) ConnectSeat(new(url,room.Trim(),token.Trim(),-2),true);
         }
         ImGui.TextUnformatted(lobbyStatus);
         ImGui.BeginChild("##listing",new Vector2(0,0));
@@ -407,12 +420,22 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
         {
             ImGui.PushID(table.Code);
             ImGui.TextUnformatted($"{table.Title}  /  {table.Options.GameLabel}  /  {table.Options.SkillLabel}  /  {StyleName(table.Options.Table)}  /  {(table.Options.Guides?"Guides":"No guides")}  /  {(table.Options.ShotClockSeconds>0?"60s clock":"Untimed")}  /  {table.Seats}/2 seats  /  {table.Viewers} watching");
-            ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName));
-            ImGui.BeginDisabled(table.Seats>=2);
-            if(ImGui.SmallButton("Join as player")) Enter(table,false);
-            ImGui.EndDisabled();
+            ImGui.BeginDisabled(joining is not null || online.Connecting);
+            if(seats.Find(url,table.Code) is { } savedSeat)
+            {
+                if(ImGui.SmallButton($"Reconnect Player {savedSeat.Seat+1}")) ConnectSeat(savedSeat,true);
+            }
+            else
+            {
+                ImGui.BeginDisabled(table.Seats>=2 || string.IsNullOrWhiteSpace(guestName));
+                if(ImGui.SmallButton("Join as player")) Enter(table,false);
+                ImGui.EndDisabled();
+            }
+            ImGui.BeginDisabled(string.IsNullOrWhiteSpace(guestName));
+
             ImGui.SameLine();
             if(ImGui.SmallButton("Spectate")) Enter(table,true);
+            ImGui.EndDisabled();
             ImGui.EndDisabled();
             ImGui.Separator();
             ImGui.PopID();
@@ -424,6 +447,16 @@ internal sealed class TableWindow(PoolsharkConfig settings,Action saveSettings,F
             joining=lobby.Enter(url,table.Code,new(guestName.Trim(),Spectate:spectate,Cue:settings.Cue));
         }
     }
+    private void ConnectSeat(SavedSeat handle,bool resume)
+    {
+        url=handle.Url; room=handle.Table; token=handle.Token;
+        pendingSeatCheck=handle;
+        ResetAim(); shownSeq=-1; shownShooter=-1;
+        online.Connect(url,room,token,resume);
+        showConnect=false;
+        lobbyStatus="";
+    }
+
     private bool Send(string kind,double angle=0,double speed=0,double x=0,double y=0,bool call=false,int? ball=null,int? pocket=null,bool pushOut=false,double lift=0)
         => MyTurn && frame is { } f && online.Send(new(kind,f.Seq,angle,speed,x,y,call,ball,pocket,pushOut,lift,settings.Cue));
     private string OnlineStatus()
@@ -855,6 +888,7 @@ internal static class SpinLimit
 {
     public static V ClampSpin(this V v) => v.Length>.45?v.Unit*.45:v;
 }
+
 
 
 

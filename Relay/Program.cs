@@ -8,6 +8,9 @@ using System.Threading.RateLimiting;
 using Poolshark.Core;
 
 var builder=WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(o=>{o.TimestampFormat="yyyy-MM-ddTHH:mm:ss.fffZ";o.UseUtcTimestamp=true;});
+builder.Logging.AddFilter("Microsoft.AspNetCore",LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(o=>o.Limits.MaxRequestBodySize=4096);
 var secret=builder.Configuration["POOLSHARK_ADMIN_KEY"];
 if(string.IsNullOrWhiteSpace(secret) || secret.Length<32)
@@ -22,6 +25,12 @@ app.UseWebSockets(new WebSocketOptions { KeepAliveInterval=TimeSpan.FromSeconds(
 var rooms=new ConcurrentDictionary<string,Room>();
 var directoryLock=new object();
 var lobby=new Lobby(rooms,app.Lifetime.ApplicationStopping);
+var telemetry=app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Poolshark.Relay");
+var boot=Tokens.New(5);
+app.Lifetime.ApplicationStarted.Register(()=>telemetry.LogInformation(
+    "poolshark.relay_started boot={Boot} protocol={Protocol} diagnostics=1",boot,TableWire.Protocol));
+app.Lifetime.ApplicationStopping.Register(()=>telemetry.LogInformation(
+    "poolshark.relay_stopping boot={Boot} rooms={RoomCount}",boot,rooms.Count));
 app.MapGet("/health",()=>Results.Ok(new { protocol=TableWire.Protocol }));
 app.MapPost("/tables",(HttpContext ctx)=>
 {
@@ -43,19 +52,46 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
 {
     if(!ctx.WebSockets.IsWebSocketRequest || !ctx.WebSockets.WebSocketRequestedProtocols.Contains(TableWire.Protocol))
     { ctx.Response.StatusCode=400; return; }
-    if(!rooms.TryGetValue(id,out var room)) {ctx.Response.StatusCode=404;return;}
+    if(!rooms.TryGetValue(id,out var room))
+    {
+        telemetry.LogInformation("poolshark.join_missing_room boot={Boot}",boot);
+        ctx.Response.StatusCode=404; return;
+    }
     var guest=room.Lookup(ctx.Request.Headers.Authorization);
     var role=guest?.Seat??room.Role(ctx.Request.Headers.Authorization);
-    if(role==-2) {ctx.Response.StatusCode=401;return;}
-    var peer=room.Join(role,guest?.GuestId);
-    if(peer is null) {ctx.Response.StatusCode=409;return;}
+    if(role==-2)
+    {
+        telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} reason=invalid_ticket",boot,room.LogId);
+        ctx.Response.StatusCode=401; return;
+    }
+    bool resume=role>=0 && ctx.Request.Headers["X-Poolshark-Resume"]=="1";
+    var peer=room.Join(role,guest?.GuestId,resume);
+    if(peer is null)
+    {
+        telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} role={Role} reason=seat_busy_or_room_full",boot,room.LogId,role);
+        ctx.Response.StatusCode=409; return;
+    }
+    var socketId=Tokens.New(5);
+    var started=System.Diagnostics.Stopwatch.GetTimestamp();
+    string reason="upgrade_failed";
+    int? closeCode=null;
+    bool accepted=false;
     try
     {
         using var ws=await ctx.WebSockets.AcceptWebSocketAsync(TableWire.Protocol);
-        using var stop=CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted,app.Lifetime.ApplicationStopping);
+        accepted=true;
+        telemetry.LogInformation("poolshark.socket_open boot={Boot} room={Room} socket={Socket} role={Role}",boot,room.LogId,socketId,role);
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted,app.Lifetime.ApplicationStopping,peer.Replaced.Token);
         var send=Send();
         var receive=Receive();
-        await Task.WhenAny(send,receive);
+        var first=await Task.WhenAny(send,receive);
+        closeCode=ws.CloseStatus is { } code?(int)code:null;
+        reason=peer.Replaced.IsCancellationRequested?"seat_resumed":app.Lifetime.ApplicationStopping.IsCancellationRequested?"host_stopping":
+            first.Exception?.GetBaseException() is WebSocketException socketError?$"websocket_{socketError.WebSocketErrorCode}":
+            first.Exception?.GetBaseException() is JsonException?"bad_message":
+            first.IsCanceled||ctx.RequestAborted.IsCancellationRequested?"request_aborted":
+            closeCode.HasValue?"peer_close":first.IsFaulted?"unexpected_fault":
+            first==receive?"receive_ended":"send_ended";
         stop.Cancel();
         ws.Abort();
         try { await Task.WhenAll(send,receive); }
@@ -78,7 +114,14 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
             }
         }
     }
-    finally { room.Leave(peer); }
+    finally
+    {
+        room.Leave(peer);
+        peer.Replaced.Dispose();
+        telemetry.LogInformation(
+            "poolshark.socket_end boot={Boot} room={Room} socket={Socket} role={Role} accepted={Accepted} reason={Reason} code={CloseCode} durationMs={DurationMs}",
+            boot,room.LogId,socketId,role,accepted,reason,closeCode,(long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
 });
 await app.RunAsync();
 
@@ -100,6 +143,7 @@ sealed class Peer(int role,string? guestId)
 {
     public int Role { get; }=role;
     public string? GuestId { get; }=guestId;
+    public CancellationTokenSource Replaced { get; }=new();
     public long LastAction=long.MinValue;
     public long LastAim=long.MinValue;
     public Channel<RelayNotice> Out { get; }=Channel.CreateBounded<RelayNotice>(new BoundedChannelOptions(2)
@@ -118,6 +162,7 @@ sealed class Room
     private DateTimeOffset lastSeen=DateTimeOffset.UtcNow;
     private bool retired;
     public string? Title { get; }
+    public string LogId { get; }=Tokens.New(5);
     private long seq;
     private AimFrame? aim;
     private bool clockArmed;
@@ -165,12 +210,22 @@ sealed class Room
             return true;
         }
     }
-    public Peer? Join(int role,string? guestId=null)
+    public Peer? Join(int role,string? guestId=null,bool resume=false)
     {
         lock(gate)
         {
-            if(retired || peers.Count>=18 || role>=0 && peers.Any(p=>p.Role==role) ||
-                guestId is not null && peers.Any(p=>p.GuestId==guestId)) return null;
+            if(retired) return null;
+            if(role>=0 && peers.FirstOrDefault(p=>p.Role==role) is { } previous)
+            {
+                // The WebSocket route has already authenticated the ticket.
+                // Remove old command authority before signalling its socket.
+                if(!resume || previous.GuestId!=guestId) return null;
+                peers.Remove(previous);
+                if(aim?.Seat==role) aim=null;
+                previous.Out.Writer.TryComplete();
+                previous.Replaced.Cancel();
+            }
+            if(peers.Count>=18 || guestId is not null && peers.Any(p=>p.GuestId==guestId)) return null;
             var p=new Peer(role,guestId);
             peers.Add(p);
             if(peers.Any(x=>x.Role==0)&&peers.Any(x=>x.Role==1)) clockArmed=true;
@@ -180,7 +235,14 @@ sealed class Room
     }
     public void Leave(Peer p)
     {
-        lock(gate) {peers.Remove(p); if(aim?.Seat==p.Role) aim=null; p.Out.Writer.TryComplete(); lastSeen=DateTimeOffset.UtcNow; if(Title is not null) Publish();}
+        lock(gate)
+        {
+            if(!peers.Remove(p)) return; // A stale socket cannot clear the replacement seat.
+            if(aim?.Seat==p.Role) aim=null;
+            p.Out.Writer.TryComplete();
+            lastSeen=DateTimeOffset.UtcNow;
+            if(Title is not null) Publish();
+        }
     }
     public void Act(Peer p,RelayAction command)
     {
@@ -267,6 +329,8 @@ sealed class Room
         catch(OperationCanceledException) when(stop.IsCancellationRequested) {}
     }
 }
+
+
 
 
 
