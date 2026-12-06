@@ -120,9 +120,9 @@ public sealed class Match
         Rack();
     }
 
-    public void Rack()
+    public void Rack(int breaker=0)
     {
-        Table.Rack(Options.Game); State=EightBallState.New; LastRuling=null;
+        Table.Rack(Options.Game); State=EightBallState.New with {Shooter=breaker}; LastRuling=null;
         NeedsPlacement=Options.Game==GameKind.NineBall; Aborted=false; before=null; call=callPocket=null; pushed=false;
         if(NeedsPlacement) State=State with { BallInHand=true };
         Array.Clear(timeouts); LastTimedOutSeat=null; TimeLeft=Options.ShotClockSeconds;

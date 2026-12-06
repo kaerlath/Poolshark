@@ -207,6 +207,17 @@ sealed class Room
     private AimFrame? aim;
     private bool clockArmed;
     private bool awaitingReplacement;
+    private int rack=1, breaker, movingSeat;
+    private bool scored;
+    private readonly int[] wins=new int[2], nextSeats=[0,1];
+    private readonly HashSet<int> readySeats=[];
+    private int SeatCount=>match.Options.SeatsRequired;
+    private bool Finished=>match.Aborted||match.State.Phase==EightBallPhase.Finished;
+    private bool AllConnected=>Enumerable.Range(0,SeatCount).All(i=>peers.Any(p=>p.Role==i));
+    private bool Waiting=>match.Options.Doubles&&!AllConnected || awaitingReplacement;
+    private bool ClockRunning=>clockArmed&&!Waiting&&!match.Table.Active&&!Finished;
+    private int ShooterSeat=>match.Table.Active?movingSeat:nextSeats[match.State.Shooter];
+    private void AdvancePartner(int seat) { if(match.Options.Doubles) nextSeats[seat%2]=seat^2; }
     private TableFrame latest;
     public Room(string[] seats,string watch,CancellationToken cancellation,string? title=null,MatchOptions options=default)
     {
@@ -221,13 +232,15 @@ sealed class Room
     {
         lock(gate) return guests.FirstOrDefault(g=>Tokens.Equal(authorization,"Bearer "+g.Token));
     }
-    public Guest? Claim(string name,bool spectate,CueStyle cue=CueStyle.Maple,bool owner=false)
+    public Guest? Claim(string name,bool spectate,CueStyle cue=CueStyle.Maple,bool owner=false,int? team=null)
     {
         lock(gate)
         {
             if(Title is null || retired) return null;
-            int seat=spectate?-1:!guests.Any(g=>g.Seat==0)?0:!guests.Any(g=>g.Seat==1)?1:-2;
-            if(seat==-2 || guests.Count>=18) return null;
+            if(!spectate&&!owner&&match.Options.Doubles&&team is not (0 or 1)) return null;
+            int seat=spectate?-1:Enumerable.Range(0,SeatCount).Where(i=>!match.Options.Doubles||team is null||i%2==team)
+                .FirstOrDefault(i=>!guests.Any(g=>g.Seat==i),-2);
+            if(seat==-2 || (spectate?guests.Count(g=>g.Seat<0)>=18-SeatCount:false)) return null;
             var guest=new Guest(Guid.NewGuid().ToString("N"),name,Tokens.New(),seat,cue,owner && seat==0 && guests.Count==0);
             guests.Add(guest);
             lastSeen=DateTimeOffset.UtcNow;
@@ -238,7 +251,8 @@ sealed class Room
     public LobbyTable? Listing(string code)
     {
         lock(gate) return Title is null||retired?null:new(code,Title,
-            guests.Count(g=>g.Seat>=0),peers.Count(p=>p.Role<0),match.Options);
+            guests.Count(g=>g.Seat>=0),peers.Count(p=>p.Role<0),match.Options,
+            match.Options.Doubles?[guests.Count(g=>g.Seat is 0 or 2),guests.Count(g=>g.Seat is 1 or 3)]:null);
     }
     public bool TryRetire()
     {
@@ -256,7 +270,7 @@ sealed class Room
         lock(gate)
         {
             if(retired) return null;
-            var players=Enumerable.Range(0,2).Select(seat=>
+            var players=Enumerable.Range(0,SeatCount).Select(seat=>
             {
                 var person=guests.FirstOrDefault(g=>g.Seat==seat);
                 return new AdminSeat(seat,person?.Name,Title is null || person is not null,peers.Any(p=>p.Role==seat));
@@ -270,13 +284,14 @@ sealed class Room
     {
         lock(gate)
         {
-            if(retired || seat is not (0 or 1)) return SeatRelease.Missing;
+            if(retired || seat<0 || seat>=SeatCount) return SeatRelease.Missing;
             if(Title is null) return SeatRelease.PrivateRoom;
             var index=guests.FindIndex(g=>g.Seat==seat);
             if(index<0) return SeatRelease.Missing;
             var socket=peers.FirstOrDefault(p=>p.Role==seat);
             if(socket is not null && !force) return SeatRelease.Busy;
             guests.RemoveAt(index);
+            readySeats.Remove(seat);
             if(socket is not null) RemoveSocket(socket,"admin_seat_removed");
             if(aim?.Seat==seat) aim=null;
             clockArmed=false; awaitingReplacement=true;
@@ -334,7 +349,7 @@ sealed class Room
             if(peers.Count>=18 || guestId is not null && peers.Any(p=>p.GuestId==guestId)) return null;
             var p=new Peer(role,guestId);
             peers.Add(p);
-            if(peers.Any(x=>x.Role==0)&&peers.Any(x=>x.Role==1)) {clockArmed=true;awaitingReplacement=false;}
+            if(AllConnected) {clockArmed=true;awaitingReplacement=false;}
             if(Title is null) p.Out.Writer.TryWrite(new("frame",Frame:latest)); else Publish();
             return p;
         }
@@ -344,6 +359,7 @@ sealed class Room
         lock(gate)
         {
             if(!peers.Remove(p)) return; // A stale socket cannot clear the replacement seat.
+            readySeats.Remove(p.Role);
             if(aim?.Seat==p.Role) aim=null;
             p.Out.Writer.TryComplete();
             lastSeen=DateTimeOffset.UtcNow;
@@ -357,7 +373,7 @@ sealed class Room
             long now=Environment.TickCount64;
             if(command.Kind=="aim")
             {
-                if(!peers.Contains(p)||p.Role<0||p.Role!=match.State.Shooter||command.Seq!=seq||!match.CanShoot||
+                if(!peers.Contains(p)||p.Role<0||p.Role!=ShooterSeat||command.Seq!=seq||!match.CanShoot||Waiting||
                     !double.IsFinite(command.Angle)||command.Angle is <-Math.PI or >Math.PI||
                     !double.IsFinite(command.Speed)||command.Speed is <.05 or >5||
                     !double.IsFinite(command.Elevation)||command.Elevation is <0 or >Physics.MaxElevation||
@@ -372,7 +388,19 @@ sealed class Room
             }
             if(p.LastAction!=long.MinValue && now-p.LastAction<75) return;
             p.LastAction=now;
-            if(!peers.Contains(p) || p.Role<0 || p.Role!=match.State.Shooter || command.Seq!=seq || match.Table.Active || awaitingReplacement ||
+            if(command.Kind is "ready-rack" or "unready-rack")
+            {
+                // Presence changes the frame sequence, but not the completed rack being accepted.
+                if(peers.Contains(p)&&p.Role>=0&&p.Role<SeatCount&&Finished&&command.Seq==rack)
+                {
+                    if(command.Kind=="ready-rack") readySeats.Add(p.Role); else readySeats.Remove(p.Role);
+                    if(readySeats.Count==SeatCount&&AllConnected) Rerack();
+                    Publish();
+                }
+                else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Ready up after the current rack ends."));
+                return;
+            }
+            if(!peers.Contains(p) || p.Role<0 || p.Role!=ShooterSeat || command.Seq!=seq || match.Table.Active || Waiting ||
                 match.Options.ShotClockSeconds>0&&!clockArmed)
             { p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Spectator, wrong turn, active shot or stale frame.")); return; }
             bool accepted=command.Kind switch
@@ -381,25 +409,47 @@ sealed class Room
                 "take-push"=>match.DecidePush(false),
                 "return-push"=>match.DecidePush(true),
                 "place"=>match.PlaceCue(new(command.X,command.Y)),
-                "rack" when match.State.Phase==EightBallPhase.Finished || match.Aborted=>Rerack(),
+                "rack" when Title is null && Finished=>Rerack(),
                 _=>false
             };
-            if(accepted) { aim=null; Publish(); }
+            if(accepted)
+            {
+                if(command.Kind=="shoot") { movingSeat=p.Role; AdvancePartner(p.Role); }
+                aim=null; Publish();
+            }
             else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Action not legal on this board."));
         }
     }
-    private bool Rerack() { match.Rack();return true; }
+    private bool Rerack()
+    {
+        ++rack; breaker=1-breaker; scored=false; readySeats.Clear();
+        aim=null; match.Rack(breaker);
+        return true;
+    }
     private void Publish(bool increment=true)
     {
         if(increment) ++seq;
+        if(!scored&&match.State.Winner is int winner) { wins[winner]++; scored=true; }
         latest=TableWire.Capture(match,seq) with { Aim=aim,
+            Session=Title is null?null:new(rack,wins[0],wins[1],ShooterSeat,[..nextSeats],[..readySeats.Order()],Waiting),
             Clock=match.Options.ShotClockSeconds==0?null:new((int)Math.Ceiling(match.TimeLeft),
                 match.Timeouts(0),match.Timeouts(1),match.LastTimedOutSeat,
-                clockArmed&&!match.Table.Active&&!match.Aborted&&match.State.Phase!=EightBallPhase.Finished),
+                ClockRunning),
             Guests=Title is null?null:guests.Select(g=>
             new GuestPresence(g.GuestId,g.Name,g.Seat,peers.Any(p=>p.GuestId==g.GuestId),g.Cue)).ToArray() };
         var notice=new RelayNotice("frame",Frame:latest);
         foreach(var p in peers) p.Out.Writer.TryWrite(notice);
+    }
+    internal void TickClock(double elapsed)
+    {
+        lock(gate)
+        {
+            if(!ClockRunning || match.Options.ShotClockSeconds==0) return;
+            int previous=(int)Math.Ceiling(match.TimeLeft);
+            int expired=ShooterSeat;
+            if(match.AdvanceClock(elapsed)) { AdvancePartner(expired); aim=null; Publish(); }
+            else if(previous!=(int)Math.Ceiling(match.TimeLeft)) Publish(false);
+        }
     }
     private async Task Run(CancellationToken stop)
     {
@@ -422,12 +472,7 @@ sealed class Room
                         { match.Step();carry-=Practice.StepSeconds; }
                         Publish();
                     }
-                    else if(clockArmed && match.Options.ShotClockSeconds>0)
-                    {
-                        int previous=(int)Math.Ceiling(match.TimeLeft);
-                        if(match.AdvanceClock(elapsed)) { aim=null; Publish(); }
-                        else if(previous!=(int)Math.Ceiling(match.TimeLeft)) Publish(false);
-                    }
+                    else TickClock(elapsed);
                     if(!match.Table.Active) carry=0;
                 }
             }

@@ -11,7 +11,7 @@ public sealed class SeatHistory
     public void Forget(string url,string table)=>saved.RemoveAll(s=>Same(s,url,table));
     public void Remember(SavedSeat seat)
     {
-        if(seat.Seat is not (0 or 1)) return;
+        if(seat.Seat is <0 or >3) return;
         saved.RemoveAll(s=>Same(s,seat.Url,seat.Table));
         saved.Insert(0,seat);
         if(saved.Count>16) saved.RemoveAt(16);

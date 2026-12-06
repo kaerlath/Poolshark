@@ -134,8 +134,63 @@ static class RoomChecks
         Console.WriteLine("PASS operator seat release, force guard, ticket revocation, reassignment and table closure");
         Console.WriteLine("PASS player-seat ticket retention, same-ticket stale socket takeover and mid-shot resume");
         Require(publicRoom.Join(host.Seat,host.GuestId) is null,"closed table rejects previous player");
+        await PersistentDoubles(ct);
         Console.WriteLine("PASS guest identities, duplicate-name seats, spectator role, safe public listings and reconnect");
         Console.WriteLine("PASS in-process relay authority: seats, stale/wrong-seat/spectator rejection, live shot, late join, seat reconnect, identical final snapshots, table isolation");
+    }
+
+    private static async Task PersistentDoubles(CancellationToken ct)
+    {
+        var room=new Room(["one","two"],"watch",ct,"Doubles",new(ShotClockSeconds:60,Doubles:true));
+        var bob=room.Claim("Bob",false,owner:true)!;
+        var tom=room.Claim("Tom",false,team:0)!;
+        var bill=room.Claim("Bill",false,team:1)!;
+        var mike=room.Claim("Mike",false,team:1)!;
+        var guest=room.Claim("Pat",true)!;
+        Require(bob.Seat==0&&bill.Seat==1&&tom.Seat==2&&mike.Seat==3,"partners share team, not seat");
+        Require(room.Claim("Extra",false,team:0) is null&&room.Listing("test")!.TeamSeats!.SequenceEqual([2,2]),"doubles team capacities");
+        var observer=room.Join(-1,guest.GuestId)!;
+        var players=new[]{bob,bill,tom,mike};
+        var peers=players.Take(3).Select(g=>room.Join(g.Seat,g.GuestId)!).ToList();
+        TableFrame Latest()
+        {
+            TableFrame? result=null;
+            while(observer.Out.Reader.TryRead(out var notice)) result=notice.Frame??result;
+            return result??throw new Exception("Missing observer frame");
+        }
+        Require(Latest().Session is { WaitingForPlayers:true },"wait for all four players");
+        peers.Add(room.Join(mike.Seat,mike.GuestId)!);
+        var started=Latest();
+        Require(started.Session is { WaitingForPlayers:false,ShooterSeat:0 } &&
+            started.Guests!.Any(g=>g.Name=="Pat"&&g.Seat==-1&&g.Connected),"roster names and first doubles shooter");
+        foreach(int seat in new[]{1,2,3,0})
+        {
+            room.TickClock(60);
+            Require(Latest().Session?.ShooterSeat==seat,"timeout advances team and remembers partner");
+        }
+        room.TickClock(60);
+        Require(Latest().Session is { Rack:1,HomeWins:0,AwayWins:1 },"score counted once");
+        room.Act(observer,new("ready-rack",1));
+        Require((await observer.Out.Reader.ReadAsync(ct)).Kind=="rejected","watcher cannot ready");
+        room.Act(peers[0],new("ready-rack",1));
+        Require(Latest().Session!.ReadySeats.SequenceEqual([0]),"finished rack can be accepted");
+        room.Leave(peers[0]);
+        Require(Latest().Session is { ReadySeats.Length:0,WaitingForPlayers:true },"disconnect clears ready without losing seat");
+        peers[0]=room.Join(0,bob.GuestId,true)!;
+        Require(Latest().Session is { Rack:1,WaitingForPlayers:false },"same ticket resumes completed rack");
+        await Task.Delay(85,ct);
+        foreach(var peer in peers) room.Act(peer,new("ready-rack",1));
+        var next=Latest();
+        Require(next.Session is { Rack:2,HomeWins:0,AwayWins:1,ShooterSeat:1,ReadySeats.Length:0 } &&
+            next.State.Phase==EightBallPhase.Break&&next.Guests!.Length==5,"next rack keeps roster, score and options and alternates break");
+        room.Act(peers[1],new("shoot",next.Seq,0,.05));
+        // If the previous ready click is still in the rate-limit window, retry after it expires.
+        await Task.Delay(90,ct);
+        room.Act(peers[1],new("shoot",next.Seq,0,.05));
+        var moving=Latest();
+        Require(moving.Moving&&moving.Session is {ShooterSeat:1}&&moving.Session.NextSeats[1]==3,"shooter retains display during shot, partner is next");
+        room.Close();
+        Console.WriteLine("PASS doubles seats, rotation and timeout, spectator roster, unanimous rematch, reconnect and session score");
     }
 }
 

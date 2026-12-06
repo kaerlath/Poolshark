@@ -1,5 +1,5 @@
 const AUTH = /^Bearer [0-9a-f]{48}$/;
-const ADMIN_DELETE = /^\/admin\/tables\/[0-9a-f]{16}(?:\/seats\/[01])?$/;
+const ADMIN_DELETE = /^\/admin\/tables\/[0-9a-f]{16}(?:\/seats\/[0-3])?$/;
 const TABLE = /^\/tables\/[0-9a-f]{16}\/ws$/;
 
 function reply(body, status = 200) {

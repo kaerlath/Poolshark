@@ -32,7 +32,9 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private long shownSeq=-1;
     private Practice game => onlineMode?mirror:matchMode?match.Table:practice;
     private TableFrame? frame => online.Frame;
-    private bool MyTurn => online.Connected && frame is { } f && online.Seat==f.State.Shooter && !f.Moving;
+    private static int ShooterSeat(TableFrame f)=>f.Session?.ShooterSeat??f.State.Shooter;
+    private bool MyTurn => online.Connected && frame is { } f && online.Seat==ShooterSeat(f) &&
+        f.Session?.WaitingForPlayers!=true && !f.Moving;
     private bool ClockReady => Options.ShotClockSeconds==0 || frame?.Clock?.Running==true;
     private bool CanPlace => onlineMode?MyTurn && ClockReady && frame?.NeedsPlacement==true:!matchMode||localStarted&&match.NeedsPlacement;
     private bool CanShoot => onlineMode?MyTurn && ClockReady && frame is { NeedsPlacement:false,Aborted:false } f &&
@@ -99,7 +101,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         if(onlineMode && frame is { } latest && latest.Seq!=shownSeq)
         {
             shownSeq=latest.Seq;
-            if(shownShooter!=latest.State.Shooter) {shownShooter=latest.State.Shooter;ResetAim();}
+            if(shownShooter!=ShooterSeat(latest)) {shownShooter=ShooterSeat(latest);ResetAim();}
             if(waitingForShot && latest.Moving) { ResetShot(); waitingForShot=false; }
             mirror.ShowFrame(latest);
             if(!CanPlace) placing=false;
@@ -167,12 +169,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 DrawLobby(unit);
                 return;
             }
-            if(onlineMode && frame?.Guests is { } roster)
-            {
-                string SeatLabel(int seat) => roster.FirstOrDefault(g=>g.Seat==seat) is { } person?
-                    person.Name+(person.Connected?"":" (away)"):"Open seat";
-                ImGui.TextUnformatted($"{SeatLabel(0)}   vs   {SeatLabel(1)}   /   {roster.Count(g=>g.Seat<0&&g.Connected)} watching");
-            }
+            if(onlineMode && frame is { Guests:not null } statusFrame) DrawSession(statusFrame);
             if(matchMode && !onlineMode && !localStarted)
             {
                 var current=match.Options; PickOptions(ref current);
@@ -245,7 +242,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 if(NeedsCall && i==callPocket) dl.AddCircle(p,r+4*unit,Gold,32,2.2f*unit);
             }
             float ballRadius=(float)Practice.Radius*scale;
-            var remote=onlineMode&&!game.Active&&!ready&&frame?.Aim is { } remoteAim&&!game.Cue.Pocketed&&remoteAim.Seat==RulesState.Shooter?
+            var remote=onlineMode&&!game.Active&&!ready&&frame is { Aim: { } remoteAim } af&&!game.Cue.Pocketed&&remoteAim.Seat==ShooterSeat(af)?
                 remoteAim:null;
             if(ready || remote is not null)
             {
@@ -288,10 +285,16 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 dl.AddCircle(io.MousePos,ballRadius,Gold,24,1.5f*unit);
             dl.PopClipRect();
 
-            ImGui.BeginDisabled(onlineMode && !(MyTurn && (frame?.State.Phase==EightBallPhase.Finished || frame?.Aborted==true)));
-            if(ImGui.Button("Rack"))
+            var readyFrame=onlineMode?frame:null;
+            var session=readyFrame?.Session;
+            bool canReady=online.Connected&&online.Seat>=0&&session is not null&&
+                (readyFrame?.State.Phase==EightBallPhase.Finished||readyFrame?.Aborted==true);
+            bool isReady=session?.ReadySeats.Contains(online.Seat)==true;
+            ImGui.BeginDisabled(onlineMode && !(canReady || session is null&&MyTurn&&(frame?.State.Phase==EightBallPhase.Finished||frame?.Aborted==true)));
+            if(ImGui.Button(session is not null?(isReady?"Cancel ready":"Ready for rematch"):"Rack"))
             {
-                if(onlineMode) Send("rack"); else if(matchMode) {match.Rack();localStarted=false;} else practice.Rack();
+                if(canReady && session is not null) online.Send(new(isReady?"unready-rack":"ready-rack",session.Rack));
+                else if(onlineMode) Send("rack"); else if(matchMode) {match.Rack();localStarted=false;} else practice.Rack();
                 ResetAim();
             }
             ImGui.EndDisabled();
@@ -430,6 +433,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             ImGui.SetNextItemWidth(280*unit);
             ImGui.InputText("New table title",ref title,80);
             PickOptions(ref createOptions);
+            var doubles=createOptions.Doubles;
+            if(ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles)) createOptions=createOptions with {Doubles=doubles};
             if(ImGui.Button("Choose table · "+StyleName(createOptions.Table))) OpenCollection(1,TableDestination.Public);
             ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(title));
             if(ImGui.Button("Create public table"))
@@ -477,7 +482,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 var dl=ImGui.GetWindowDrawList();
                 dl.PushClipRect(min,max,true);
                 dl.AddText(min,0xfff8eddf,entry.Title);
-                dl.AddText(min+new Vector2(0,ImGui.GetTextLineHeightWithSpacing()),CircuitMuted,$"{entry.Options.GameLabel}  ·  {entry.Options.SkillLabel}  ·  {entry.Seats}/2 seats");
+                dl.AddText(min+new Vector2(0,ImGui.GetTextLineHeightWithSpacing()),CircuitMuted,$"{entry.Options.GameLabel}  ·  {(entry.Options.Doubles?"2v2  ·  ":"")}{entry.Options.SkillLabel}  ·  {entry.Seats}/{entry.Options.SeatsRequired} seats");
                 dl.PopClipRect();
                 if(select) selectedPublicTable=entry.Code;
                 ImGui.PopID();
@@ -489,7 +494,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         {
             var table=listings.First(t=>t.Code==selectedPublicTable);
             ImGui.TextUnformatted(table.Title);
-            ImGui.TextWrapped($"{table.Options.GameLabel}  ·  {table.Options.SkillLabel}  ·  {table.Seats}/2 seats  ·  {table.Viewers} watching");
+            ImGui.TextWrapped($"{table.Options.GameLabel}  ·  {table.Options.SkillLabel}  ·  {(table.Options.Doubles?"Scotch doubles  ·  ":"")}{table.Seats}/{table.Options.SeatsRequired} seats  ·  {table.Viewers} watching");
             ImGui.TextWrapped($"{StyleName(table.Options.Table)}  ·  {(table.Options.Guides?"Guides":"No guides")}  ·  {(table.Options.ShotClockSeconds>0?"60s clock":"Untimed")}");
             ImGui.BeginDisabled(joining is not null || online.Connecting);
             if(seats.Find(url,table.Code) is { } savedSeat)
@@ -498,8 +503,18 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
             else
             {
-                ImGui.BeginDisabled(table.Seats>=2 || string.IsNullOrWhiteSpace(guestName));
-                if(ImGui.SmallButton("Join as player")) Enter(table,false);
+                ImGui.BeginDisabled(table.Seats>=table.Options.SeatsRequired || string.IsNullOrWhiteSpace(guestName));
+                if(table.Options.Doubles)
+                {
+                    for(int team=0;team<2;team++)
+                    {
+                        if(team>0) ImGui.SameLine();
+                        ImGui.BeginDisabled(table.TeamSeats?.ElementAtOrDefault(team)>=2);
+                        if(ImGui.SmallButton($"Join Team {team+1}")) Enter(table,false,team);
+                        ImGui.EndDisabled();
+                    }
+                }
+                else if(ImGui.SmallButton("Join as player")) Enter(table,false);
                 ImGui.EndDisabled();
             }
             ImGui.BeginDisabled(string.IsNullOrWhiteSpace(guestName));
@@ -511,10 +526,10 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             DrawTablePreview(table.Options.Table,unit);
         }
         ImGui.EndChild();
-        void Enter(LobbyTable table,bool spectate)
+        void Enter(LobbyTable table,bool spectate,int? team=null)
         {
             pendingUrl=url; lobbyStatus="Joining table…";
-            joining=lobby.Enter(url,table.Code,new(guestName.Trim(),Spectate:spectate,Cue:settings.Cue));
+            joining=lobby.Enter(url,table.Code,new(guestName.Trim(),Spectate:spectate,Cue:settings.Cue,Team:team));
         }
     }
     private void DrawEndTable()
@@ -553,13 +568,52 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
     private bool Send(string kind,double angle=0,double speed=0,double x=0,double y=0,bool call=false,int? ball=null,int? pocket=null,bool pushOut=false,double lift=0)
         => MyTurn && frame is { } f && online.Send(new(kind,f.Seq,angle,speed,x,y,call,ball,pocket,pushOut,lift,settings.Cue));
+    private static string SeatName(TableFrame f,int seat,bool showAway=false)
+        => f.Guests?.FirstOrDefault(g=>g.Seat==seat) is { } guest
+            ?guest.Name+(showAway&&!guest.Connected?" (away)":""):f.Guests is null?$"Player {seat+1}":"Open seat";
+
+    private void DrawSession(TableFrame f)
+    {
+        var watchers=f.Guests!.Where(g=>g.Seat<0&&g.Connected).OrderBy(g=>g.Name,StringComparer.OrdinalIgnoreCase).ToArray();
+        if(ImGui.SmallButton($"{watchers.Length} watching###spectators")) ImGui.OpenPopup("Spectators");
+        if(ImGui.BeginPopup("Spectators"))
+        {
+            AccentText("WATCHING THIS TABLE");
+            if(watchers.Length==0) ImGui.TextDisabled("No spectators connected");
+            foreach(var guest in watchers) ImGui.TextUnformatted(guest.Name);
+            ImGui.EndPopup();
+        }
+        if(f.Session is { } session)
+        {
+            ImGui.SameLine();
+            ImGui.TextUnformatted($"Rack {session.Rack}  ·  Session {session.HomeWins}–{session.AwayWins}");
+            if(f.Aborted||f.State.Phase==EightBallPhase.Finished)
+            {
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"Ready {session.ReadySeats.Length}/{f.Options.SeatsRequired}");
+            }
+        }
+        ImGui.TextWrapped(f.Options.Doubles
+            ?$"Team 1  {SeatName(f,0,true)} + {SeatName(f,2,true)}   vs   Team 2  {SeatName(f,1,true)} + {SeatName(f,3,true)}"
+            :$"{SeatName(f,0,true)}   vs   {SeatName(f,1,true)}");
+        if(f.Options.Doubles && online.Seat>=0 && f.Session is { NextSeats.Length:2 } rotation &&
+            f.State.Phase!=EightBallPhase.Finished&&!f.Aborted)
+        {
+            int team=online.Seat%2, shooter=ShooterSeat(f);
+            int next=rotation.NextSeats[team];
+            if(!f.Moving && shooter%2==team) next^=2;
+            ImGui.TextWrapped($"Shooting now  ·  {SeatName(f,shooter)}   /   Next for your team  ·  {SeatName(f,next)}");
+        }
+    }
+
     private string OnlineStatus()
     {
         if(!online.Connected || frame is not { } f) return online.ConnectionStatus;
         var prefix=online.ConnectionStatus+"  /  ";
         if(f.Aborted) return prefix+"Match stopped";
-        if(f.State.Winner is int winner) return prefix+$"Player {winner+1} wins";
-        var turn=$"Player {f.State.Shooter+1}";
+        if(f.State.Winner is int winner) return prefix+(f.Options.Doubles?$"Team {winner+1} wins":$"{SeatName(f,winner)} wins");
+        if(f.Session?.WaitingForPlayers==true) return prefix+"Waiting for seats";
+        var turn=SeatName(f,ShooterSeat(f));
         var status=f.Moving?" shooting":f.State.PushDecision?" / Take shot or pass back":
             f.NeedsPlacement?(f.State.Phase==EightBallPhase.Break?" / Place behind the head string":$" / Ball in hand ({f.Foul})"):
             f.State.Phase==EightBallPhase.Break?" / Break":f.Options.Game==GameKind.NineBall?
