@@ -9,4 +9,7 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     public CueStyle Cue { get; set; }
     public TableStyle PracticeTable { get; set; }
     public bool PracticeGuides { get; set; }=true;
+    public List<SavedTournament> TournamentAccess { get; set; }=[];
 }
+
+public sealed record SavedTournament(string Relay,TournamentTicket Ticket);

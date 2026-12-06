@@ -19,6 +19,33 @@ internal sealed class LobbyClient : IDisposable
 
     public async Task<LobbyTable[]> List(string root) =>
         await http.GetFromJsonAsync<LobbyTable[]>(Address(root,"/lobby")) ?? [];
+    public async Task<TournamentListing[]> Tournaments(string root) =>
+        await http.GetFromJsonAsync<TournamentListing[]>(Address(root,"/tournaments")) ?? [];
+    private static string EventPath(string code)
+        => code.Length==16&&code.All(Uri.IsHexDigit)?"/tournaments/"+code:throw new ArgumentException("Invalid tournament code.");
+    public async Task<TournamentTicket> EnterTournament(string root,string? code,TournamentRequest input)
+    {
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input);
+        if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("The tournament is full or that display name is already registered.");
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<TournamentTicket>()??throw new InvalidOperationException("No tournament ticket received.");
+    }
+    public async Task<TournamentView> Tournament(string root,string code,string? token)
+    {
+        using var request=new HttpRequestMessage(HttpMethod.Get,Address(root,EventPath(code)));
+        if(token is not null) request.Headers.Authorization=new("Bearer",token);
+        request.Headers.CacheControl=new() {NoStore=true};
+        using var response=await http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<TournamentView>()??throw new InvalidOperationException("No bracket received.");
+    }
+    public async Task CancelTournament(string root,TournamentTicket ticket)
+    {
+        using var request=new HttpRequestMessage(HttpMethod.Post,Address(root,EventPath(ticket.Code)+"/cancel"));
+        request.Headers.Authorization=new("Bearer",ticket.Token);
+        using var response=await http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+    }
 
     public async Task<GuestTicket> Enter(string root,string? code,LobbyRequest input)
     {

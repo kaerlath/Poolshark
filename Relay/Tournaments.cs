@@ -1,0 +1,172 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using Poolshark.Core;
+
+internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,CancellationToken stop)
+{
+    private sealed record Entrant(string Name,string Token);
+    private sealed class Event(string code,string title,TournamentRequest request)
+    {
+        public readonly List<Entrant> Players=[];
+        public string Code { get; }=code;
+        public string Title { get; }=title;
+        public TournamentRequest Request { get; }=request;
+        public Bracket? Bracket;
+        public DateTimeOffset Expires=DateTimeOffset.UtcNow.AddHours(4);
+        public bool Cancelled;
+        public string Organizer="";
+    }
+    private readonly object gate=new();
+    private readonly Dictionary<string,Event> events=new(StringComparer.Ordinal);
+    private static string? Clean(string? input,int limit)
+    {
+        var value=input?.Trim();
+        return value is { Length:>0 }&&value.Length<=limit &&
+            !value.Any(c=>char.IsControl(c)||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format)?value:null;
+    }
+    private static TournamentListing Summary(Event e)=>new(e.Code,e.Title,e.Players.Count,e.Request.Size,e.Request.Format,
+        e.Request.Options.GameLabel,e.Bracket is not null,e.Bracket?.Champion is not null||e.Cancelled);
+    public TournamentListing[] List()
+    {
+        lock(gate)
+        {
+            Advance();
+            return events.Values.Where(e=>!e.Cancelled).OrderBy(e=>Summary(e).Finished).ThenBy(e=>e.Title).Select(Summary).ToArray();
+        }
+    }
+    public IResult Create(TournamentRequest input)
+    {
+        var name=Clean(input.Name,64);
+        var title=Clean(input.Title,48);
+        if(name is null||title is null||input.Size is not (4 or 8)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles)
+            return Results.BadRequest();
+        lock(gate)
+        {
+            Advance();
+            if(events.Count>=12) return Results.StatusCode(503);
+            var e=new Event(Tokens.New(8),title,input with {Options=input.Options with {Break=BreakChoice.Random}});
+            var player=new Entrant(name,Tokens.New());
+            e.Organizer=player.Token;
+            e.Players.Add(player);
+            events.Add(e.Code,e);
+            return Results.Ok(new TournamentTicket(e.Code,player.Token,true));
+        }
+    }
+    public IResult Enter(string code,TournamentRequest input)
+    {
+        var name=Clean(input.Name,64);
+        if(name is null) return Results.BadRequest();
+        lock(gate)
+        {
+            Advance();
+            if(!events.TryGetValue(code,out var e)||e.Cancelled) return Results.NotFound();
+            if(e.Bracket is not null||e.Players.Any(p=>string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase))) return Results.Conflict();
+            var entrant=new Entrant(name,Tokens.New());
+            e.Players.Add(entrant);
+            if(e.Players.Count==e.Request.Size)
+            {
+                for(int i=e.Players.Count-1;i>0;i--)
+                {
+                    int j=RandomNumberGenerator.GetInt32(i+1);
+                    (e.Players[i],e.Players[j])=(e.Players[j],e.Players[i]);
+                }
+                e.Bracket=new(e.Request.Size,e.Request.Format);
+                Advance();
+            }
+            return Results.Ok(new TournamentTicket(e.Code,entrant.Token,false));
+        }
+    }
+    public IResult Get(string code,string? auth)
+    {
+        lock(gate)
+        {
+            Advance();
+            if(!events.TryGetValue(code,out var e)) return Results.NotFound();
+            GuestTicket? seat=null;
+            int entrant=e.Players.FindIndex(p=>Tokens.Equal(auth,"Bearer "+p.Token));
+            var bracket=e.Bracket;
+            var matches=new List<BracketMatch>();
+            if(bracket is not null)
+            {
+                string Display(Bracket.Source source)=>bracket.Player(source) is int i?e.Players[i].Name:
+                    $"{(source.Lose?"Loser":"Winner")} of M{source.Index+1}";
+                for(int i=0;i<bracket.Pairs.Count;i++)
+                {
+                    var pair=bracket.Pairs[i];
+                    matches.Add(new(i+1,pair.Label,Display(pair.Left),Display(pair.Right),pair.Code,
+                        pair.Winner is int w?e.Players[w].Name:null,pair.Winner is not null));
+                    if(!e.Cancelled&&entrant>=0&&pair.Winner is null&&pair.Tickets is { } issued)
+                    {
+                        if(bracket.Player(pair.Left)==entrant) seat=issued[0];
+                        else if(bracket.Player(pair.Right)==entrant) seat=issued[1];
+                    }
+                }
+            }
+            return Results.Ok(new TournamentView(Summary(e),e.Players.Select(p=>p.Name).ToArray(),[..matches],
+                bracket?.Champion is int champion?e.Players[champion].Name:null,seat,e.Cancelled));
+        }
+    }
+    public IResult Cancel(string code,string? auth)
+    {
+        lock(gate)
+        {
+            Advance();
+            if(!events.TryGetValue(code,out var e)||e.Cancelled||e.Bracket?.Champion is not null) return Results.NotFound();
+            if(!Tokens.Equal(auth,"Bearer "+e.Organizer)) return Results.Unauthorized();
+            e.Cancelled=true;
+            Retire(e);
+            e.Expires=DateTimeOffset.UtcNow.AddMinutes(15);
+            return Results.Ok();
+        }
+    }
+    private void Retire(Event e)
+    {
+        if(e.Bracket is null) return;
+        foreach(var pair in e.Bracket.Pairs)
+            if(pair.Code is { } code && rooms.TryRemove(code,out var room)) room.Close();
+    }
+    // Only the relay's result advances the bracket. No participant submits a winner.
+    private void Advance()
+    {
+        foreach(var e in events.Values.ToArray())
+        {
+            if(e.Expires<=DateTimeOffset.UtcNow) { Retire(e); events.Remove(e.Code); continue; }
+            if(e.Cancelled||e.Bracket is not { Champion:null } b) continue;
+            for(int i=0;i<b.Pairs.Count;i++)
+            {
+                var p=b.Pairs[i];
+                if(p.Winner is not null) continue;
+                if(p.Room is { } live)
+                {
+                    var (winner,retry)=live.TournamentOutcome;
+                    if(winner is int seat)
+                    {
+                        if(b.Resolve(i,seat))
+                        {
+                            e.Expires=DateTimeOffset.UtcNow.AddHours(4);
+                            if(b.Champion is not null) break;
+                        }
+                        continue;
+                    }
+                    if(!retry) continue;
+                    live.Close();
+                    if(p.Code is { } previous) rooms.TryRemove(previous,out _);
+                    p.Room=null; p.Tickets=null; p.Code=null;
+                }
+                if(rooms.Count>=32||b.Player(p.Left) is not int a||b.Player(p.Right) is not int z) continue;
+                var code=Tokens.New(8);
+                var room=new Room([Tokens.New(),Tokens.New()],Tokens.New(),stop,$"{e.Title} · M{i+1}",e.Request.Options,tournament:true);
+                var left=room.ReserveTournamentSeat(e.Players[a].Name,0);
+                var right=room.ReserveTournamentSeat(e.Players[z].Name,1);
+                if(!rooms.TryAdd(code,room)) { room.Close(); continue; }
+                p.Room=room; p.Code=code; p.Tickets=[left.Ticket(code),right.Ticket(code)];
+            }
+        }
+    }
+    public async Task Run()
+    {
+        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try { while(await timer.WaitForNextTickAsync(stop)) lock(gate) Advance(); }
+        catch(OperationCanceledException) when(stop.IsCancellationRequested) {}
+    }
+}

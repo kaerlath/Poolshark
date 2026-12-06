@@ -85,3 +85,16 @@ test("owner table-end requests are scoped to an authenticated guest ticket", asy
   assert.equal(forwarded[0].headers.get("Authorization"),"Bearer "+validTicket);
   assert.equal(forwarded[0].body,null);
 });
+
+test("tournament routes are allowlisted and organizer cancellation requires a ticket", async () => {
+  const { env, forwarded, response }=setup();
+  const publicEnv={...env,POOLSHARK_PUBLIC_LOBBY:"true"};
+  const event="/tournaments/0123456789abcdef";
+  assert.equal((await route(incoming("/tournaments"),env)).status,404);
+  assert.equal(await route(incoming(event),publicEnv),response);
+  assert.equal(await route(incoming(event+"/join",{method:"POST",headers:{"content-type":"application/json"},body:'{"name":"Player"}'}),publicEnv),response);
+  assert.equal((await route(incoming(event+"/cancel",{method:"POST"}),publicEnv)).status,401);
+  assert.equal((await route(incoming(event+"/other",{method:"POST"}),publicEnv)).status,404);
+  assert.equal(await route(incoming(event+"/cancel",{method:"POST",headers:{Authorization:"Bearer "+validTicket},body:"not forwarded"}),publicEnv),response);
+  assert.equal(forwarded.at(-1).body,null);
+});

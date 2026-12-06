@@ -4,10 +4,17 @@ public enum GameKind { EightBall, NineBall }
 public enum Skill { Slop, CallEightPocket, CallBallAndPocket }
 public enum TableStyle { Graphite, TournamentBlue, Walnut, ArtDeco, Heritage, Carbon }
 public enum CueStyle { Maple, Ebony, Rosewood, Azure, EmeraldBrass, VioletPearl, EmberCopper, IceSilver, MidnightGold, CherryIvory, JadeLacquer, Prism }
-public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false)
+public enum BreakChoice { Alternate, First, Second, Random }
+public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate)
 {
     public int SeatsRequired => Doubles?4:2;
-    public bool Valid => Enum.IsDefined(Game) && Enum.IsDefined(Skill) && Enum.IsDefined(Table) && ShotClockSeconds is (0 or 60) && (Game!=GameKind.NineBall || Skill==Skill.Slop);
+    public bool Valid => Enum.IsDefined(Game) && Enum.IsDefined(Skill) && Enum.IsDefined(Table) && Enum.IsDefined(Break) && ShotClockSeconds is (0 or 60) && (Game!=GameKind.NineBall || Skill==Skill.Slop);
+    public int Breaker(int rack) => Break switch
+    {
+        BreakChoice.First=>0,BreakChoice.Second=>1,
+        BreakChoice.Random=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(2),
+        _=>(rack-1)%2
+    };
     public string GameLabel => Game==GameKind.NineBall?"9-ball":"8-ball";
     public string SkillLabel => Game==GameKind.NineBall?"Standard":Skill switch
         { Skill.CallEightPocket=>"Call the 8 pocket",Skill.CallBallAndPocket=>"Call ball + pocket",_=>"Slop" };

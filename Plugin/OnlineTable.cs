@@ -63,7 +63,7 @@ internal sealed class OnlineTable : IDisposable
         try
         {
             await c.Socket.ConnectAsync(endpoint,connectionTimeout.Token);
-            byte[] buffer=new byte[16384];
+            byte[] buffer=new byte[65536];
             while(!ct.IsCancellationRequested)
             {
                 int count=0;

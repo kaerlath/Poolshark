@@ -17,7 +17,8 @@
 | English | Open the large cue-ball picker. Click or drag to place the cue tip, use **Center** to clear the offset, then click **Done**. Vertical offset controls draw/follow and horizontal offset controls side spin. |
 | Lift | Elevate the cue. Try moderate power, side English and 45–55° of lift for a massé-style curve. The current model keeps the ball on the cloth and does not simulate jumps. |
 | Shoot | Take the shot. Accepted shots reset power to 60%, English to center, and Lift to zero. |
-| Rack | Reset practice or return the local table to setup. On an online table, rerack is available after the match ends. |
+| Rack / Ready for rematch | Reset practice, return a local match to setup, or vote to play another rack at the same public table. |
+| Match feed | Review recent shots, rule events, turns and winners. |
 | Place cue | In Practice, reposition the cue ball. In matches, available only when the rules grant placement. |
 | Ball Return | Shows object balls in potting order. Respotted balls leave the tray, and scratches do not add the cue ball. |
 
@@ -27,7 +28,9 @@
 - **Local Match** is two seats on one client. Choose a game, skill level, table style, guides, and clock before clicking **Start rack**.
 - **Public lobby** lists tables, game and skill, occupied seats, and whether guides and a clock are enabled. Pick an editable guest name and table title to create a room. **Join as player** takes an available seat. **Spectate** is read-only. Reconnect with the same ticket while your room still exists. Don’t share a seat ticket except with its intended player. A relay restart can expire rooms.
 - **Eight-ball Slop** allows eligible legal pots without a call. **Call the 8 pocket** requires selecting the pocket for the eight. **Call Ball + Pocket** requires the ball and pocket on ordinary shots. Missing a call passes the turn without awarding ball in hand. The break in this mode is free; a dry break does not give ball in hand, but a scratch does.
-- **Nine-ball Standard** requires first contact with the lowest ball. A legal nine wins, including a combination. An eligible push-out lets the other player take the shot or pass it back. Nine-ball is a single-rack ruleset, not a full tournament simulation.
+- **Nine-ball Standard** requires first contact with the lowest ball. A legal nine wins, including a combination. An eligible push-out lets the other player take the shot or pass it back.
+- **Break order** lets regular matches alternate, pick a fixed breaker, or randomize each rack. For doubles the choice is by team. Tournament matches always randomize the breaker.
+- **Tournaments** offers four- or eight-player singles events with single or double elimination. Registration closes automatically when full. Reopen the bracket to follow results, spectate, or take your next assigned seat. Each bracket match is one rack.
 - **60-second shot clock** starts when both seats connect in a timed online room. It pauses while balls roll and includes placement time. Timeout passes the turn without granting new ball in hand. Three missed clocks in a row on your own turns lose the rack. An accepted shot resets your own streak.
 - **Shot guides** apply to both seats if enabled when starting the match. They show the first part of a shot, not a guarantee of later rebounds or a pot.
 

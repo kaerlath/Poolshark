@@ -1,6 +1,9 @@
 const AUTH = /^Bearer [0-9a-f]{48}$/;
 const ADMIN_DELETE = /^\/admin\/tables\/[0-9a-f]{16}(?:\/seats\/[0-3])?$/;
 const TABLE = /^\/tables\/[0-9a-f]{16}\/ws$/;
+const EVENT = /^\/tournaments\/[0-9a-f]{16}$/;
+const EVENT_JOIN = /^\/tournaments\/[0-9a-f]{16}\/join$/;
+const EVENT_CANCEL = /^\/tournaments\/[0-9a-f]{16}\/cancel$/;
 
 function reply(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -48,8 +51,18 @@ export async function route(request, env) {
     return env.POOLSHARK_HOST.getByName("private-relay-v1").fetch(clean);
   }
 
-  if ((pathname === "/lobby" && ["GET","POST"].includes(request.method)) ||
-      (request.method === "POST" && /^\/lobby\/[0-9a-f]{16}\/join$/.test(pathname))) {
+  if (request.method === "POST" && EVENT_CANCEL.test(pathname)) {
+    if (env.POOLSHARK_PUBLIC_LOBBY !== "true") return reply({ error: "Public lobby disabled." },404);
+    const ticket=request.headers.get("Authorization") ?? "";
+    if (!AUTH.test(ticket)) return reply({ error: "An organizer ticket is required." },401);
+    return env.POOLSHARK_HOST.getByName("private-relay-v1").fetch(new Request(request.url,{
+      method:"POST",headers:{Authorization:ticket,"CF-Connecting-IP":request.headers.get("CF-Connecting-IP") ?? "local"}
+    }));
+  }
+
+  if ((["/lobby","/tournaments"].includes(pathname) && ["GET","POST"].includes(request.method)) ||
+      (request.method === "GET" && EVENT.test(pathname)) ||
+      (request.method === "POST" && (EVENT_JOIN.test(pathname)||/^\/lobby\/[0-9a-f]{16}\/join$/.test(pathname)))) {
     if (env.POOLSHARK_PUBLIC_LOBBY !== "true") return reply({ error: "Public lobby disabled." },404);
     if (request.method === "POST" && (!request.headers.get("content-type")?.startsWith("application/json") ||
         Number(request.headers.get("content-length")) > 4096)) return reply({ error: "Invalid lobby request." },400);

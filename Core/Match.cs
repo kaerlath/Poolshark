@@ -88,6 +88,13 @@ public sealed class Match
         TimeLeft=Options.ShotClockSeconds;
         return true;
     }
+    public bool Forfeit(int side)
+    {
+        if(side is not (0 or 1)||Table.Active||Aborted||State.Phase==EightBallPhase.Finished) return false;
+        State=State with { Phase=EightBallPhase.Finished,Winner=1-side,BallInHand=false,PushAvailable=false,PushDecision=false };
+        NeedsPlacement=false;
+        return true;
+    }
 
     // The host supplies elapsed time. Physics ticks, aim updates and cue placement
     // never reset a running clock; only a new shot opportunity does.

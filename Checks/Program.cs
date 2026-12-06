@@ -4,6 +4,7 @@ using Poolshark.Core;
 
 if(args is ["relay",var address,var admin]) { await RelayChecks.Run(address,admin); return; }
 if(args is ["room"]) { await RoomChecks.Run(); return; }
+if(args is ["tournament"]) { TournamentChecks.Run(); return; }
 
 static void Require(bool condition,string msg)
 {

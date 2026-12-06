@@ -9,6 +9,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private readonly Practice practice = new();
     private readonly Match match = new();
     private bool matchMode, localStarted;
+    private int localRack;
     private long lastUiClock=Environment.TickCount64;
     private int shownShooter=-1;
     private float fineDegrees;
@@ -89,7 +90,15 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         long stamp=Environment.TickCount64;
         double elapsed=(stamp-lastUiClock)/1000d;
         lastUiClock=stamp;
-        if(!onlineMode && matchMode && localStarted && match.AdvanceClock(elapsed)) ResetAim();
+        if(!onlineMode && matchMode && localStarted)
+        {
+            int expired=match.State.Shooter;
+            if(match.AdvanceClock(elapsed))
+            {
+                LocalNote($"Player {expired+1} ran out of time.");
+                EndLocalTurn(); ResetAim();
+            }
+        }
         help.Draw();
         if(!open) return;
         PollLobby();
@@ -110,7 +119,22 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         carry+=Math.Clamp(io.DeltaTime,0,.1f);
         while(carry>=Practice.StepSeconds)
         {
-            if(!onlineMode) { if(matchMode) match.Step(); else game.Step(); }
+            if(!onlineMode)
+            {
+                if(matchMode)
+                {
+                    bool moving=match.Table.Active; int shotBy=match.State.Shooter;
+                    match.Step();
+                    if(moving&&!match.Table.Active)
+                    {
+                        var pots=match.Table.Events.Where(e=>e.Kind==ShotEventKind.Pocket&&e.Ball!=0).Select(e=>e.Ball).ToArray();
+                        if(pots.Length>0) LocalNote($"Player {shotBy+1} pocketed {string.Join(", ",pots)}.");
+                        if(match.LastRuling?.Foul is { } foul && foul!=Foul.None) LocalNote($"Player {shotBy+1} — {FeedText.FoulLabel(foul)}.");
+                        EndLocalTurn();
+                    }
+                }
+                else game.Step();
+            }
             carry-=Practice.StepSeconds;
         }
 
@@ -138,7 +162,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             if(ImGui.SmallButton(onlineMode?"Practice":matchMode?"Practice":"Local Match"))
             {
                 if(onlineMode) {onlineMode=false;showConnect=false;lobbyOpened=false;online.Dispose();matchMode=false;}
-                else { matchMode=!matchMode; localStarted=false; match.Rack(); }
+                else { matchMode=!matchMode; localStarted=false; localRack=0; localFeed.Clear(); match.Rack(); }
                 ResetAim();
             }
             ImGui.EndDisabled();
@@ -158,6 +182,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             DrawSettings();
             ImGui.SameLine();
             if(ImGui.SmallButton("Help")) help.Visible=true;
+            ImGui.SameLine();
+            if(ImGui.SmallButton("Tournaments")) OpenTournamentWindow();
             if(onlineMode && seats.Find(url,room)?.Owner==true)
             {
                 ImGui.SameLine();
@@ -170,13 +196,21 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 return;
             }
             if(onlineMode && frame is { Guests:not null } statusFrame) DrawSession(statusFrame);
+            if(IsMatch) DrawMatchFeed();
+            if(onlineMode&&frame?.Tournament==true) DrawForfeit();
             if(matchMode && !onlineMode && !localStarted)
             {
                 var current=match.Options; PickOptions(ref current);
+                PickBreaker(ref current,false);
                 var localTable=current.Table;
                 if(ImGui.Button("Choose table · "+StyleName(localTable))) OpenCollection(1,TableDestination.Local);
-                if(current!=match.Options) { match.Configure(current); ResetAim(); }
-                if(ImGui.Button("Start rack")) { localStarted=true; lastUiClock=Environment.TickCount64; }
+                if(current!=match.Options) { match.Configure(current); localRack=0; localFeed.Clear(); ResetAim(); }
+                if(ImGui.Button("Start rack"))
+                {
+                    match.Rack(current.Breaker(++localRack));
+                    LocalNote($"New rack. Player {match.State.Shooter+1} to break.");
+                    localStarted=true; lastUiClock=Environment.TickCount64;
+                }
             }
             DrawClock();
             var avail=ImGui.GetContentRegionAvail();
@@ -283,15 +317,16 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 }
             if(placing && hover && !game.Active)
                 dl.AddCircle(io.MousePos,ballRadius,Gold,24,1.5f*unit);
+            DrawWinnerBanner(dl,origin,far,unit);
             dl.PopClipRect();
 
             var readyFrame=onlineMode?frame:null;
             var session=readyFrame?.Session;
-            bool canReady=online.Connected&&online.Seat>=0&&session is not null&&
+            bool canReady=online.Connected&&online.Seat>=0&&session is not null&&readyFrame?.Tournament!=true&&
                 (readyFrame?.State.Phase==EightBallPhase.Finished||readyFrame?.Aborted==true);
             bool isReady=session?.ReadySeats.Contains(online.Seat)==true;
             ImGui.BeginDisabled(onlineMode && !(canReady || session is null&&MyTurn&&(frame?.State.Phase==EightBallPhase.Finished||frame?.Aborted==true)));
-            if(ImGui.Button(session is not null?(isReady?"Cancel ready":"Ready for rematch"):"Rack"))
+            if(ImGui.Button(readyFrame?.Tournament==true?"Tournament rack":session is not null?(isReady?"Cancel ready":"Ready for rematch"):"Rack"))
             {
                 if(canReady && session is not null) online.Send(new(isReady?"unready-rack":"ready-rack",session.Rack));
                 else if(onlineMode) Send("rack"); else if(matchMode) {match.Rack();localStarted=false;} else practice.Rack();
@@ -370,7 +405,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         finally
         {
             ImGui.End();
-            try { DrawCollections(unit,view); } finally { ImGui.PopStyleColor(8); }
+            try { DrawCollections(unit,view); DrawTournaments(unit,view); } finally { ImGui.PopStyleColor(8); }
         }
     }
 
@@ -435,6 +470,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             PickOptions(ref createOptions);
             var doubles=createOptions.Doubles;
             if(ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles)) createOptions=createOptions with {Doubles=doubles};
+            PickBreaker(ref createOptions,createOptions.Doubles);
             if(ImGui.Button("Choose table · "+StyleName(createOptions.Table))) OpenCollection(1,TableDestination.Public);
             ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(title));
             if(ImGui.Button("Create public table"))
@@ -501,7 +537,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             {
                 if(ImGui.SmallButton($"Reconnect Player {savedSeat.Seat+1}")) ConnectSeat(savedSeat,true);
             }
-            else
+            else if(!table.Tournament)
             {
                 ImGui.BeginDisabled(table.Seats>=table.Options.SeatsRequired || string.IsNullOrWhiteSpace(guestName));
                 if(table.Options.Doubles)
@@ -519,7 +555,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
             ImGui.BeginDisabled(string.IsNullOrWhiteSpace(guestName));
 
-            ImGui.SameLine();
+            if(!table.Tournament||seats.Find(url,table.Code) is not null) ImGui.SameLine();
             if(ImGui.SmallButton("Spectate")) Enter(table,true);
             ImGui.EndDisabled();
             ImGui.EndDisabled();
@@ -587,7 +623,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         {
             ImGui.SameLine();
             ImGui.TextUnformatted($"Rack {session.Rack}  ·  Session {session.HomeWins}–{session.AwayWins}");
-            if(f.Aborted||f.State.Phase==EightBallPhase.Finished)
+            if(!f.Tournament&&(f.Aborted||f.State.Phase==EightBallPhase.Finished))
             {
                 ImGui.SameLine();
                 ImGui.TextUnformatted($"Ready {session.ReadySeats.Length}/{f.Options.SeatsRequired}");

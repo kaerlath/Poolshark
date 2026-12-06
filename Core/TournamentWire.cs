@@ -1,0 +1,8 @@
+namespace Poolshark.Core;
+
+public enum Elimination { Single, Double }
+public sealed record TournamentRequest(string Name,string? Title=null,int Size=4,Elimination Format=Elimination.Single,MatchOptions Options=default);
+public sealed record TournamentTicket(string Code,string Token,bool Organizer);
+public sealed record TournamentListing(string Code,string Title,int Entrants,int Size,Elimination Format,string Game,bool Started,bool Finished);
+public sealed record BracketMatch(int Number,string Label,string Left,string Right,string? Table,string? Winner,bool Complete);
+public sealed record TournamentView(TournamentListing Summary,string[] Players,BracketMatch[] Matches,string? Champion,GuestTicket? Seat=null,bool Cancelled=false);
