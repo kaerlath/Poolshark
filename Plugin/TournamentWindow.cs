@@ -24,14 +24,14 @@ internal sealed partial class TableWindow
 
     private static bool SameRelay(string left,string right)=>string.Equals(left.TrimEnd('/'),right.TrimEnd('/'),StringComparison.OrdinalIgnoreCase);
     private TournamentTicket? EventTicket(string code)=>settings.TournamentAccess
-        ?.FirstOrDefault(x=>x.Ticket.Code==code&&SameRelay(x.Relay,url))?.Ticket;
+        ?.FirstOrDefault(x=>x.Ticket.Code==code&&SameRelay(x.Relay,LobbyUrl))?.Ticket;
     private void OpenTournamentWindow()
     {
         showTournaments=true;
         if(string.IsNullOrWhiteSpace(guestName)) guestName=characterLabel();
-        if(eventDirectoryRoot!=url) { activeBracket=null; bracket=null; eventList=[]; eventError=""; }
-        eventDirectoryRoot=url;
-        eventListLoad=lobby.Tournaments(url);
+        if(eventDirectoryRoot!=LobbyUrl) { activeBracket=null; bracket=null; eventList=[]; eventError=""; }
+        eventDirectoryRoot=LobbyUrl;
+        eventListLoad=lobby.Tournaments(LobbyUrl);
         bracketRefresh=0;
     }
     private void DrawTournaments(float unit,Vector2 view)
@@ -42,14 +42,14 @@ internal sealed partial class TableWindow
         try
         {
             if(!shown) return;
-            if(eventDirectoryRoot!=url)
+            if(eventDirectoryRoot!=LobbyUrl)
             {
-                eventDirectoryRoot=url; activeBracket=null; bracket=null; eventList=[]; eventError="";
-                eventListLoad=lobby.Tournaments(url);
+                eventDirectoryRoot=LobbyUrl; activeBracket=null; bracket=null; eventList=[]; eventError="";
+                eventListLoad=lobby.Tournaments(LobbyUrl);
             }
             PollEvents();
             AccentText("AFTER HOURS  /  TOURNAMENTS");
-            if(ImGui.Button("Refresh tournaments")) eventListLoad=lobby.Tournaments(url);
+            if(ImGui.Button("Refresh tournaments")) eventListLoad=lobby.Tournaments(LobbyUrl);
             if(eventError.Length>0) ImGui.TextWrapped(eventError);
             ImGui.SetNextItemWidth(250*unit);
             ImGui.InputText("Guest display name##tournament",ref guestName,96);
@@ -118,10 +118,10 @@ internal sealed partial class TableWindow
                 saved.Insert(0,new(eventRequestRoot!,ticket));
                 if(saved.Count>16) saved.RemoveRange(16,saved.Count-16);
                 saveSettings();
-                if(eventRequestRoot==url)
+                if(eventRequestRoot==LobbyUrl)
                 {
                     activeBracket=ticket.Code; bracket=null; bracketRefresh=0;
-                    eventListLoad=lobby.Tournaments(url);
+                    eventListLoad=lobby.Tournaments(LobbyUrl);
                     eventError="";
                 }
             }
@@ -130,7 +130,7 @@ internal sealed partial class TableWindow
         if(eventCancel is {IsCompleted:true} cancel)
         {
             eventCancel=null;
-            try { cancel.GetAwaiter().GetResult(); bracketRefresh=0; confirmCancel=false; eventListLoad=lobby.Tournaments(url); }
+            try { cancel.GetAwaiter().GetResult(); bracketRefresh=0; confirmCancel=false; eventListLoad=lobby.Tournaments(LobbyUrl); }
             catch(Exception e) { eventError=e.Message; }
         }
         if(bracketLoad is {IsCompleted:true} finished)
@@ -139,22 +139,22 @@ internal sealed partial class TableWindow
             try
             {
                 var result=finished.GetAwaiter().GetResult();
-                if(bracketRequestRoot==url&&bracketRequestCode==activeBracket) { bracket=result; eventError=""; }
+                if(bracketRequestRoot==LobbyUrl&&bracketRequestCode==activeBracket) { bracket=result; eventError=""; }
             }
-            catch(Exception e) { if(bracketRequestRoot==url&&bracketRequestCode==activeBracket) eventError=e.Message; }
+            catch(Exception e) { if(bracketRequestRoot==LobbyUrl&&bracketRequestCode==activeBracket) eventError=e.Message; }
         }
         long now=Environment.TickCount64;
         if(bracketLoad is null&&activeBracket is { } code&&now>=bracketRefresh)
         {
             bracketRefresh=now+12000;
-            bracketRequestRoot=url; bracketRequestCode=code;
-            bracketLoad=lobby.Tournament(url,code,EventTicket(code)?.Token);
+            bracketRequestRoot=LobbyUrl; bracketRequestCode=code;
+            bracketLoad=lobby.Tournament(LobbyUrl,code,EventTicket(code)?.Token);
         }
     }
     private void EnterEvent(string? code)
     {
-        eventRequestRoot=url;
-        eventEntry=lobby.EnterTournament(url,code,new(guestName.Trim(),eventTitle.Trim(),eventSize,eventFormat,eventOptions));
+        eventRequestRoot=LobbyUrl;
+        eventEntry=lobby.EnterTournament(LobbyUrl,code,new(guestName.Trim(),eventTitle.Trim(),eventSize,eventFormat,eventOptions));
     }
     private void DrawBracket(TournamentView b)
     {
@@ -174,12 +174,12 @@ internal sealed partial class TableWindow
         }
         if(b.Seat is { } reserved)
         {
-            bool atTable=room==reserved.Code&&online.Connected&&online.Seat==reserved.Seat;
+            bool atTable=SameRelay(url,LobbyUrl)&&room==reserved.Code&&online.Connected&&online.Seat==reserved.Seat;
             ImGui.BeginDisabled(atTable||online.Connecting||game.Active&&!onlineMode);
             if(ImGui.Button(atTable?"At your assigned table":"Take your assigned seat"))
             {
                 onlineMode=true; showConnect=false;
-                ConnectSeat(new(url,reserved.Code,reserved.Token,reserved.Seat),true);
+                ConnectSeat(new(LobbyUrl,reserved.Code,reserved.Token,reserved.Seat),true);
             }
             ImGui.EndDisabled();
         }
@@ -189,7 +189,7 @@ internal sealed partial class TableWindow
             if(ImGui.SmallButton(confirmCancel?"Confirm cancel tournament":"Cancel tournament"))
             {
                 if(!confirmCancel) confirmCancel=true;
-                else if(eventCancel is null) eventCancel=lobby.CancelTournament(url,ticket);
+                else if(eventCancel is null) eventCancel=lobby.CancelTournament(LobbyUrl,ticket);
             }
             if(confirmCancel) { ImGui.SameLine(); if(ImGui.SmallButton("Keep tournament")) confirmCancel=false; }
         }
@@ -203,11 +203,11 @@ internal sealed partial class TableWindow
             else if(match.Table is { } code)
             {
                 ImGui.BeginDisabled(joining is not null||online.Connecting||game.Active&&!onlineMode||string.IsNullOrWhiteSpace(guestName)||
-                    room==code&&online.Connected||b.Seat?.Code==code);
+                    SameRelay(url,LobbyUrl)&&room==code&&online.Connected||b.Seat?.Code==code);
                 if(ImGui.SmallButton("Watch match"))
                 {
-                    onlineMode=true; pendingUrl=url; lobbyStatus="Joining tournament table…";
-                    joining=lobby.Enter(url,code,new(guestName.Trim(),Spectate:true,Cue:settings.Cue));
+                    onlineMode=true; pendingUrl=LobbyUrl; lobbyStatus="Joining tournament table…";
+                    joining=lobby.Enter(LobbyUrl,code,new(guestName.Trim(),Spectate:true,Cue:settings.Cue));
                 }
                 ImGui.EndDisabled();
             }

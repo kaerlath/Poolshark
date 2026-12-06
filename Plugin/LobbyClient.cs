@@ -6,6 +6,11 @@ namespace Poolshark;
 internal sealed class LobbyClient : IDisposable
 {
     private readonly HttpClient http=new() {Timeout=TimeSpan.FromSeconds(50)};
+    public static bool ValidRelay(string root)
+    {
+        try { _=Address(root,"/lobby"); return true; }
+        catch(InvalidOperationException) { return false; }
+    }
     private static Uri Address(string root,string path)
     {
         if(!Uri.TryCreate(root,UriKind.Absolute,out var uri) ||

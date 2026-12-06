@@ -17,7 +17,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private readonly OnlineTable online=new();
     private readonly Practice mirror=new();
     private bool onlineMode, showConnect;
-    private string url="wss://poolshark-relay.kaerlath.workers.dev", room="", token="";
+    private string url=DefaultRelay, room="", token="";
     private readonly LobbyClient lobby=new();
     private string guestName="", title="Practice table", lobbyStatus="", pendingUrl="";
     private string? selectedPublicTable;
@@ -29,7 +29,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private Task? ending;
     private bool showEnd;
     private string endNotice="";
-    private bool advanced, lobbyOpened;
+    private bool lobbyOpened;
     private long shownSeq=-1;
     private Practice game => onlineMode?mirror:matchMode?match.Table:practice;
     private TableFrame? frame => online.Frame;
@@ -168,7 +168,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             ImGui.EndDisabled();
             ImGui.SameLine();
             ImGui.BeginDisabled(!onlineMode && game.Active);
-            if(ImGui.SmallButton(onlineMode?"Connection":"Public lobby"))
+            if(ImGui.SmallButton(onlineMode?"Tables tonight":"Public lobby"))
             {
                 if(!onlineMode) {ResetAim();onlineMode=true;mirror.Rack();shownSeq=-1;showConnect=true;}
                 else showConnect=!showConnect;
@@ -422,7 +422,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 if(target?.Table==room && target.Url==url)
                 {
                     online.Dispose(); pendingSeatCheck=null; room=token=""; showConnect=true;
-                    refreshing??=lobby.List(url);
+                    RefreshLobby();
                 }
                 endNotice="Table ended and removed from the lobby.";
             }
@@ -431,8 +431,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         if(refreshing is {IsCompleted:true} updated)
         {
             refreshing=null;
-            try { listings=updated.GetAwaiter().GetResult(); lobbyStatus=listings.Length==0?"No active public tables. Create one below.":""; }
-            catch(Exception e) { lobbyStatus=e.Message; }
+            try { listings=updated.GetAwaiter().GetResult(); lobbyAvailable=true; lobbyStatus=""; }
+            catch(Exception e) { lobbyAvailable=false; lobbyStatus=e.Message; }
         }
         if(joining is {IsCompleted:true} entered)
         {
@@ -451,123 +451,6 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         }
     }
 
-    private void DrawLobby(float unit)
-    {
-        if(!lobbyOpened)
-        {
-            lobbyOpened=true;
-            if(string.IsNullOrWhiteSpace(guestName)) guestName=characterLabel();
-            refreshing??=lobby.List(url);
-        }
-        AccentText("PUBLIC LOBBY");
-        ImGui.TextUnformatted("Tables tonight");
-        ImGui.SetNextItemWidth(280*unit);
-        ImGui.InputText("Guest display name",ref guestName,96);
-        if(ImGui.CollapsingHeader("Set up a new room"))
-        {
-            ImGui.SetNextItemWidth(280*unit);
-            ImGui.InputText("New table title",ref title,80);
-            PickOptions(ref createOptions);
-            var doubles=createOptions.Doubles;
-            if(ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles)) createOptions=createOptions with {Doubles=doubles};
-            PickBreaker(ref createOptions,createOptions.Doubles);
-            if(ImGui.Button("Choose table · "+StyleName(createOptions.Table))) OpenCollection(1,TableDestination.Public);
-            ImGui.BeginDisabled(joining is not null || string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(title));
-            if(ImGui.Button("Create public table"))
-            {
-                pendingUrl=url; lobbyStatus="Creating table…";
-                joining=lobby.Enter(url,null,new(guestName.Trim(),title.Trim(),Options:createOptions,Cue:settings.Cue));
-            }
-            ImGui.EndDisabled();
-        }
-        ImGui.BeginDisabled(refreshing is not null);
-        if(ImGui.Button("Refresh tables")) refreshing=lobby.List(url);
-        ImGui.EndDisabled();
-        if(seats.Latest is { } lastSeat)
-        {
-            ImGui.SameLine();
-            ImGui.BeginDisabled(joining is not null || online.Connecting);
-            if(ImGui.Button($"Reconnect Player {lastSeat.Seat+1}")) ConnectSeat(lastSeat,true);
-            ImGui.EndDisabled();
-        }
-        ImGui.Checkbox("Custom relay or access token",ref advanced);
-        if(advanced)
-        {
-            ImGui.SetNextItemWidth(350*unit);
-            ImGui.InputText("Relay URL",ref url,256);
-            ImGui.SetNextItemWidth(250*unit);
-            ImGui.InputText("Table code",ref room,32);
-            ImGui.SetNextItemWidth(250*unit);
-            ImGui.InputText("Access token",ref token,72,ImGuiInputTextFlags.Password);
-            if(ImGui.Button("Connect with token")) ConnectSeat(new(url,room.Trim(),token.Trim(),-2),true);
-        }
-        if(lobbyStatus.Length!=0) ImGui.TextWrapped(lobbyStatus);
-        if(listings.Length==0) return;
-        float listWidth=ImGui.GetContentRegionAvail().X*.40f;
-        if(!listings.Any(t=>t.Code==selectedPublicTable)) selectedPublicTable=listings[0].Code;
-        if(ImGui.BeginChild("##listing",new Vector2(listWidth,0),true))
-        {
-            AccentText("PUBLIC TABLES");
-            foreach(var entry in listings)
-            {
-                ImGui.PushID(entry.Code);
-                // Titles are user supplied. Do not let ImGui interpret them as widget IDs.
-                bool select=ImGui.Selectable($"##room",entry.Code==selectedPublicTable,ImGuiSelectableFlags.None,new(0,ImGui.GetTextLineHeightWithSpacing()*2.5f));
-                var min=ImGui.GetItemRectMin()+new Vector2(6*unit,3*unit);
-                var max=ImGui.GetItemRectMax();
-                var dl=ImGui.GetWindowDrawList();
-                dl.PushClipRect(min,max,true);
-                dl.AddText(min,0xfff8eddf,entry.Title);
-                dl.AddText(min+new Vector2(0,ImGui.GetTextLineHeightWithSpacing()),CircuitMuted,$"{entry.Options.GameLabel}  ·  {(entry.Options.Doubles?"2v2  ·  ":"")}{entry.Options.SkillLabel}  ·  {entry.Seats}/{entry.Options.SeatsRequired} seats");
-                dl.PopClipRect();
-                if(select) selectedPublicTable=entry.Code;
-                ImGui.PopID();
-            }
-        }
-        ImGui.EndChild();
-        ImGui.SameLine();
-        if(ImGui.BeginChild("##roomInspection",new Vector2(0,0),true))
-        {
-            var table=listings.First(t=>t.Code==selectedPublicTable);
-            ImGui.TextUnformatted(table.Title);
-            ImGui.TextWrapped($"{table.Options.GameLabel}  ·  {table.Options.SkillLabel}  ·  {(table.Options.Doubles?"Scotch doubles  ·  ":"")}{table.Seats}/{table.Options.SeatsRequired} seats  ·  {table.Viewers} watching");
-            ImGui.TextWrapped($"{StyleName(table.Options.Table)}  ·  {(table.Options.Guides?"Guides":"No guides")}  ·  {(table.Options.ShotClockSeconds>0?"60s clock":"Untimed")}");
-            ImGui.BeginDisabled(joining is not null || online.Connecting);
-            if(seats.Find(url,table.Code) is { } savedSeat)
-            {
-                if(ImGui.SmallButton($"Reconnect Player {savedSeat.Seat+1}")) ConnectSeat(savedSeat,true);
-            }
-            else if(!table.Tournament)
-            {
-                ImGui.BeginDisabled(table.Seats>=table.Options.SeatsRequired || string.IsNullOrWhiteSpace(guestName));
-                if(table.Options.Doubles)
-                {
-                    for(int team=0;team<2;team++)
-                    {
-                        if(team>0) ImGui.SameLine();
-                        ImGui.BeginDisabled(table.TeamSeats?.ElementAtOrDefault(team)>=2);
-                        if(ImGui.SmallButton($"Join Team {team+1}")) Enter(table,false,team);
-                        ImGui.EndDisabled();
-                    }
-                }
-                else if(ImGui.SmallButton("Join as player")) Enter(table,false);
-                ImGui.EndDisabled();
-            }
-            ImGui.BeginDisabled(string.IsNullOrWhiteSpace(guestName));
-
-            if(!table.Tournament||seats.Find(url,table.Code) is not null) ImGui.SameLine();
-            if(ImGui.SmallButton("Spectate")) Enter(table,true);
-            ImGui.EndDisabled();
-            ImGui.EndDisabled();
-            DrawTablePreview(table.Options.Table,unit);
-        }
-        ImGui.EndChild();
-        void Enter(LobbyTable table,bool spectate,int? team=null)
-        {
-            pendingUrl=url; lobbyStatus="Joining table…";
-            joining=lobby.Enter(url,table.Code,new(guestName.Trim(),Spectate:spectate,Cue:settings.Cue,Team:team));
-        }
-    }
     private void DrawEndTable()
     {
         if(showEnd) { ImGui.OpenPopup("End online table?"); showEnd=false; }
