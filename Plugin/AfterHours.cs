@@ -40,10 +40,10 @@ internal sealed partial class TableWindow
         try
         {
             if(!shown) return;
-            AccentText("POOLSHARK   /   AFTER HOURS");
-            if(ImGui.Button("Cues")) collectionTab=0;
+            DisplayHeading("POOLSHARK   /   AFTER HOURS");
+            if(NavTab("Cues",collectionTab==0,unit)) collectionTab=0;
             ImGui.SameLine();
-            if(ImGui.Button("Tables")) collectionTab=1;
+            if(NavTab("Tables",collectionTab==1,unit)) collectionTab=1;
             ImGui.Separator();
             bool cues=collectionTab==0;
             ImGui.TextUnformatted(cues?"The cue collection":"The table collection");

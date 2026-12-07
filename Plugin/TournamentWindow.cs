@@ -48,7 +48,7 @@ internal sealed partial class TableWindow
                 eventListLoad=lobby.Tournaments(LobbyUrl);
             }
             PollEvents();
-            AccentText("AFTER HOURS  /  TOURNAMENTS");
+            DisplayHeading("AFTER HOURS  /  TOURNAMENTS");
             if(ImGui.Button("Refresh tournaments")) eventListLoad=lobby.Tournaments(LobbyUrl);
             if(eventError.Length>0) ImGui.TextWrapped(eventError);
             ImGui.SetNextItemWidth(250*unit);

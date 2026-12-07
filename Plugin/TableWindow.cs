@@ -4,7 +4,7 @@ using Poolshark.Core;
 
 namespace Poolshark;
 
-internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel) : IDisposable
+internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel,PoolFonts fonts) : IDisposable
 {
     private readonly Practice practice = new();
     private readonly Match match = new();
@@ -53,7 +53,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private int callBall=-1,callPocket=-1;
     private bool push, waitingForShot;
     private static readonly string[] PocketNames=["Top left","Top side","Top right","Bottom left","Bottom side","Bottom right"];
-    public void Dispose() { online.Dispose(); lobby.Dispose(); }
+    public void Dispose() { online.Dispose(); lobby.Dispose(); fonts.Dispose(); }
     private bool open, locked, placing;
     private double angle, carry;
     private float elevation;
@@ -87,6 +87,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
     public void Draw()
     {
+        using var bodyFont=fonts.Body?.Push();
         long stamp=Environment.TickCount64;
         double elapsed=(stamp-lastUiClock)/1000d;
         lastUiClock=stamp;
@@ -154,41 +155,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         try
         {
             if(!shown) return;
-            AccentText("POOLSHARK  /  AFTER HOURS");
-            ImGui.SameLine(0,18*unit);
-            ImGui.TextDisabled(onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}   /   {Options.SkillLabel}":"PRACTICE   /   9-FOOT TABLE");
-            ImGui.SameLine(0,18*unit);
-            ImGui.BeginDisabled(game.Active && !onlineMode);
-            if(ImGui.SmallButton(onlineMode?"Practice":matchMode?"Practice":"Local Match"))
-            {
-                if(onlineMode) {onlineMode=false;showConnect=false;lobbyOpened=false;online.Dispose();matchMode=false;}
-                else { matchMode=!matchMode; localStarted=false; localRack=0; localFeed.Clear(); match.Rack(); }
-                ResetAim();
-            }
-            ImGui.EndDisabled();
-            ImGui.SameLine();
-            ImGui.BeginDisabled(!onlineMode && game.Active);
-            if(ImGui.SmallButton(onlineMode?"Tables tonight":"Public lobby"))
-            {
-                if(!onlineMode) {ResetAim();onlineMode=true;mirror.Rack();shownSeq=-1;showConnect=true;}
-                else showConnect=!showConnect;
-            }
-            ImGui.EndDisabled();
-            ImGui.SameLine();
-            if(ImGui.SmallButton("Cues")) OpenCollection(0);
-            ImGui.SameLine();
-            if(ImGui.SmallButton("Tables")) OpenCollection(1,onlineMode?TableDestination.Public:matchMode&&!localStarted?TableDestination.Local:TableDestination.Practice);
-            ImGui.SameLine();
-            DrawSettings();
-            ImGui.SameLine();
-            if(ImGui.SmallButton("Help")) help.Visible=true;
-            ImGui.SameLine();
-            if(ImGui.SmallButton("Tournaments")) OpenTournamentWindow();
-            if(onlineMode && seats.Find(url,room)?.Owner==true)
-            {
-                ImGui.SameLine();
-                if(ImGui.SmallButton("End Table")) RequestEndTable();
-            }
+            DrawNavigation(unit);
             DrawEndTable();
             if(onlineMode && showConnect)
             {

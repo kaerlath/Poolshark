@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.10.1.0</Version>
+    <Version>0.10.2.0</Version>
     <Author>Lynnaes Krasikaz</Author>
     <Name>Poolshark</Name>
     <Punchline>A full-size pool table in a native Dalamud window.</Punchline>
@@ -13,6 +13,7 @@
     <Content Include="../LICENSE" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../NOTICE" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../HELP.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
 

@@ -1,0 +1,124 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.GameFonts;
+using Dalamud.Interface.ManagedFontAtlas;
+
+namespace Poolshark;
+
+internal sealed class PoolFonts : IDisposable
+{
+    public IFontHandle? Body { get; }
+    public IFontHandle? Display { get; }
+    public IFontHandle? Heading { get; }
+
+    public PoolFonts(IUiBuilder ui,string root)
+    {
+        Body=Load("SpaceGrotesk-Regular.ttf",UiBuilder.DefaultFontSizePx,true);
+        Display=Load("Oxanium-SemiBold.ttf",UiBuilder.DefaultFontSizePx);
+        Heading=Load("Oxanium-SemiBold.ttf",UiBuilder.DefaultFontSizePx*1.26f);
+        IFontHandle? Load(string file,float size,bool gameText=false)
+        {
+            var path=Path.Combine(root,"Fonts",file);
+            if(!File.Exists(path)) return null;
+            return ui.FontAtlas.NewDelegateFontHandle(step=>step.OnPreBuild(toolkit=>
+            {
+                var config=new SafeFontConfig { SizePx=size, GlyphRanges=[0x0020,0x024f,0x2000,0x206f,0] };
+                config.MergeFont=toolkit.AddFontFromFile(path,config);
+                toolkit.AddGameSymbol(config);
+                toolkit.AttachExtraGlyphsForDalamudLanguage(config);
+                if(gameText) toolkit.AddGameGlyphs(new GameFontStyle(GameFontFamily.Axis,size*0.75f),
+                    [0x3000,0x30ff,0x3400,0x9fff,0xff00,0xffef,0],config.MergeFont);
+                toolkit.Font=config.MergeFont;
+            }));
+        }
+    }
+
+    public void Dispose() { Heading?.Dispose(); Display?.Dispose(); Body?.Dispose(); }
+}
+
+internal sealed partial class TableWindow
+{
+    private void DisplayHeading(string text)
+    {
+        using var scope=fonts.Heading?.Push();
+        ImGui.TextColored(CircuitCyan,text);
+    }
+    private static bool DisplaySupports(string text)=>text.All(c=>c<=0x024f||c>=0x2000&&c<=0x206f);
+
+    private bool NavTab(string label,bool selected,float unit)
+    {
+        using var face=fonts.Display?.Push();
+        ImGui.PushStyleColor(ImGuiCol.Text,selected?CircuitCyan:0xffe6d9cb);
+        ImGui.PushStyleColor(ImGuiCol.Button,selected?0xff423320:0xff211810);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xff51402b);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive,0xff5c4930);
+        try
+        {
+            bool pressed=ImGui.Button(label,new(0,ImGui.GetFrameHeight()+5*unit));
+            if(selected)
+            {
+                var p=ImGui.GetItemRectMin(); var q=ImGui.GetItemRectMax();
+                ImGui.GetWindowDrawList().AddLine(new(p.X+5*unit,q.Y-2*unit),new(q.X-5*unit,q.Y-2*unit),CircuitCyan,2*unit);
+            }
+            return pressed;
+        }
+        finally { ImGui.PopStyleColor(4); }
+    }
+
+    private void DrawNavigation(float unit)
+    {
+        DisplayHeading("POOLSHARK  /  AFTER HOURS");
+        ImGui.SameLine(0,14*unit);
+        ImGui.TextDisabled(onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}":"9-FOOT TABLE");
+        ImGui.SameLine(0,14*unit);
+        DrawSettings();
+        ImGui.SameLine();
+        if(ImGui.SmallButton("Help")) help.Visible=true;
+        if(onlineMode && seats.Find(url,room)?.Owner==true)
+        {
+            ImGui.SameLine();
+            if(ImGui.SmallButton("End Table")) RequestEndTable();
+        }
+        bool main=!collections&&!showTournaments;
+        bool lockedMode=game.Active&&!onlineMode;
+        bool first=true;
+        bool Tab(string name,bool active,bool disabled=false)
+        {
+            if(!first)
+            {
+                var end=ImGui.GetItemRectMax().X;
+                float right=ImGui.GetCursorScreenPos().X+ImGui.GetContentRegionAvail().X;
+                using (fonts.Display?.Push())
+                    if(end+ImGui.CalcTextSize(name).X+2*ImGui.GetStyle().FramePadding.X+ImGui.GetStyle().ItemSpacing.X<=right)
+                        ImGui.SameLine();
+            }
+            first=false;
+            ImGui.BeginDisabled(disabled);
+            bool pressed=NavTab(name,active,unit);
+            ImGui.EndDisabled();
+            return pressed;
+        }
+        void Play(bool local)
+        {
+            collections=showTournaments=false;
+            if(!onlineMode&&matchMode==local) return;
+            if(onlineMode) { onlineMode=false; showConnect=false; lobbyOpened=false; online.Dispose(); pendingSeatCheck=null; }
+            matchMode=local; localStarted=false; localRack=0; localFeed.Clear(); match.Rack(); ResetAim();
+        }
+        if(Tab("Practice",main&&!onlineMode&&!matchMode,lockedMode&&matchMode)) Play(false);
+        if(Tab("Local Match",main&&!onlineMode&&matchMode,lockedMode&&!matchMode)) Play(true);
+        if(Tab("Public Lobby",main&&onlineMode&&showConnect,lockedMode))
+        {
+            collections=showTournaments=false;
+            if(!onlineMode) { ResetAim(); onlineMode=true; mirror.Rack(); shownSeq=-1; }
+            showConnect=true;
+        }
+        if(onlineMode&&!string.IsNullOrEmpty(room)&&Tab("Match Table",main&&!showConnect))
+        { collections=showTournaments=false; showConnect=false; }
+        if(Tab("Cues",collections&&collectionTab==0)) { showTournaments=false; OpenCollection(0); }
+        if(Tab("Tables",collections&&collectionTab==1))
+        { showTournaments=false; OpenCollection(1,onlineMode?TableDestination.Public:matchMode&&!localStarted?TableDestination.Local:TableDestination.Practice); }
+        if(Tab("Tournaments",showTournaments)) { collections=false; if(!showTournaments) OpenTournamentWindow(); }
+    }
+}

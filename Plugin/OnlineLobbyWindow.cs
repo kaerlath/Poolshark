@@ -39,7 +39,7 @@ internal sealed partial class TableWindow
         AccentText("AFTER HOURS   /   ONLINE PLAY");
         ImGui.SameLine(0,18*unit);
         ImGui.TextDisabled(refreshing is not null?"Refreshing…":lobbyAvailable?"Relay online":"Relay not verified");
-        ImGui.TextUnformatted("Tables tonight");
+        DisplayHeading("Tables Tonight");
         ImGui.SameLine(0,18*unit);
         if(ImGui.Button("Private tables")) { privateToken=privateError=""; ImGui.OpenPopup("Join a private table"); }
         ImGui.SameLine();

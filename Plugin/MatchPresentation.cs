@@ -87,6 +87,7 @@ internal sealed partial class TableWindow
         dl.AddRectFilled(a,b,Color(0xf91a1923),7*unit);
         dl.AddRect(a,b,Color(0xff78cbf4),7*unit,2*unit);
         var label=f?.Tournament==true?"TOURNAMENT MATCH WON":"RACK WINNER";
+        using var bannerFont=DisplaySupports(name)?fonts.Display?.Push():null;
         var labelSize=ImGui.CalcTextSize(label);
         dl.AddText(new(center.X-labelSize.X*.5f,a.Y+height*.13f),Color(0xff85d9ff),label);
         float baseSize=ImGui.GetFontSize();
