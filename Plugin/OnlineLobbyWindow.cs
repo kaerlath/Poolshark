@@ -137,7 +137,8 @@ internal sealed partial class TableWindow
         AccentText(table.Title);
         var o=table.Options;
         ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.Doubles?"Scotch doubles":o.WinnerStays?"Winner stays":"Singles")} · {o.SkillLabel}");
-        ImGui.TextWrapped($"{StyleName(o.Table)} · Guides: {o.EffectiveGuide} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
+        ImGui.TextWrapped(o.Darts is DartDistance d?$"{d} · {DartFlick.Metres(d):0.00} m":
+            $"{StyleName(o.Table)} · Guides: {o.EffectiveGuide} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
         ImGui.TextWrapped($"{table.Seats}/{o.SeatsRequired} seated · {table.Viewers} watching");
         ImGui.BeginDisabled(LobbyBusy);
         bool playerAction=false;
@@ -171,7 +172,7 @@ internal sealed partial class TableWindow
         if(playerAction?ImGui.Button("Watch table"):CyanButton("Watch table")) OpenPublicTable(table,true);
         ImGui.EndDisabled();
         ImGui.EndDisabled();
-        DrawTablePreview(table.Options.Table,unit);
+        if(o.Darts is null) DrawTablePreview(table.Options.Table,unit);
     }
     private void OpenPublicTable(LobbyTable? table,bool watch=false,int? team=null)
     {
@@ -191,9 +192,9 @@ internal sealed partial class TableWindow
             ImGui.InputText("Display name",ref guestName,96);
             ImGui.SetNextItemWidth(240*unit);
             ImGui.InputText("Table name",ref title,80);
-            PickOptions(ref createOptions);
+            PickCompetitionGame(ref createOptions);
             var doubles=createOptions.Doubles;
-            if(ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
+            if(createOptions.Darts is null&&ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
                 createOptions=createOptions with {Doubles=doubles,WinnerStays=!doubles&&createOptions.WinnerStays};
             if(!doubles)
             {
@@ -202,7 +203,7 @@ internal sealed partial class TableWindow
                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("A queued spectator takes the losing seat after the rack. Scores follow players, not seats.");
             }
             PickBreaker(ref createOptions,createOptions.Doubles);
-            if(ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
+            if(createOptions.Darts is null&&ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
             { OpenCollection(1,TableDestination.Public); reopenCreate=true; ImGui.CloseCurrentPopup(); }
             ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(title));
             if(CyanButton("Create public table")) { OpenPublicTable(null); ImGui.CloseCurrentPopup(); }

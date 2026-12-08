@@ -173,6 +173,11 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 DrawLobby(unit);
                 return;
             }
+            if(onlineMode&&frame is {Darts:not null} dartFrame)
+            {
+                DrawDarts(unit,dartFrame);
+                return;
+            }
             if(onlineMode && frame is { Guests:not null } statusFrame) DrawSession(statusFrame);
             if(onlineMode&&frame?.Tournament==true) DrawForfeit();
             DrawComputerSetup();
@@ -480,6 +485,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         lastObservedSeat=-2;
         ResetAim(); shownSeq=-1; shownShooter=-1;
         string name=string.IsNullOrWhiteSpace(guestName)?characterLabel():guestName;
+        dartsMode=false; dartSeenThrow=-1; CancelDartGesture();
         online.Connect(url,room,token,resume,name);
         showConnect=false;
         lobbyStatus="";
@@ -495,8 +501,9 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     {
         if(f.Session is { } session)
         {
-            ImGui.TextUnformatted(f.Options.WinnerStays?$"Rack {session.Rack}  ·  Winner stays":
-                $"Rack {session.Rack}  ·  Session {session.HomeWins}–{session.AwayWins}");
+            string round=f.Darts is null?"Rack":"Leg";
+            ImGui.TextUnformatted(f.Options.WinnerStays?$"{round} {session.Rack}  ·  Winner stays":
+                $"{round} {session.Rack}  ·  Session {session.HomeWins}–{session.AwayWins}");
             if(f.Options.WinnerStays)
             {
                 ImGui.SameLine();

@@ -89,7 +89,33 @@ static class TournamentChecks
         Require(tickets.Select(t=>View(t).Seat).Count(t=>t is not null)==2,"eliminated players lose assignments");
         foreach(var room in rooms.Values) room.Close();
         ParallelSixteen(life.Token);
+        DartsBracket(life.Token);
         Console.WriteLine("PASS 4/8/16 single and double brackets, reset, parallel assignments, table reuse, private seats and forfeit");
+    }
+
+    private static void DartsBracket(CancellationToken stop)
+    {
+        var rooms=new ConcurrentDictionary<string,Room>();
+        var events=new Tournaments(rooms,stop);
+        var organizer=Read<TournamentTicket>(events.Create(new("Organizer","Darts Cup",
+            Options:new(Darts:DartDistance.Long),SupportsDarts:true)));
+        var code=organizer.Code;
+        Require(events.Enter(code,new("Older client")) is IStatusCodeHttpResult {StatusCode:409},"legacy entrant cannot register for darts");
+        var tickets=new[]{organizer,Read<TournamentTicket>(events.Enter(code,new("A",SupportsDarts:true))),
+            Read<TournamentTicket>(events.Enter(code,new("B",SupportsDarts:true))),Read<TournamentTicket>(events.Enter(code,new("C",SupportsDarts:true)))};
+        TournamentView View(TournamentTicket t)=>Read<TournamentView>(events.Get(code,"Bearer "+t.Token));
+        foreach(var ticket in tickets.Select(t=>View(t).Seat).OfType<GuestTicket>().Where(x=>x.Seat==1).ToArray())
+        {
+            var room=rooms[ticket.Code];
+            var peer=room.Join(1,ticket.GuestId,dartsAware:true)!;
+            Require(peer.Out.Reader.TryRead(out var msg)&&msg?.Frame is {Darts.Home:501,Options.Darts:DartDistance.Long,Tournament:true},
+                "tournament assigns darts board and distance");
+            room.Act(peer,new("forfeit",msg!.Frame!.Seq));
+        }
+        var final=View(organizer);
+        Require(final.Summary.Game=="Darts 501"&&final.Matches.Count(m=>m.Complete)==2&&final.Matches.Last().Table is not null,
+            "darts results advance the existing bracket");
+        foreach(var room in rooms.Values) room.Close();
     }
 
     private sealed class TestClock : TimeProvider

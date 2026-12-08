@@ -13,15 +13,16 @@ internal sealed partial class TableWindow
     private static void PickBreaker(ref MatchOptions options,bool doubles)
     {
         ImGui.SetNextItemWidth(215);
-        if(!ImGui.BeginCombo("Break order",Label(options.Break))) return;
+        bool darts=options.Darts is not null;
+        if(!ImGui.BeginCombo(darts?"First throw":"Break order",Label(options.Break))) return;
         foreach(var choice in Enum.GetValues<BreakChoice>())
             if(ImGui.Selectable(Label(choice),choice==options.Break)) options=options with {Break=choice};
         ImGui.EndCombo();
         string Label(BreakChoice choice)=>choice switch
         {
-            BreakChoice.First=>doubles?"Team 1 breaks":"Player 1 breaks",
-            BreakChoice.Second=>doubles?"Team 2 breaks":"Player 2 breaks",
-            BreakChoice.Random=>"Random each rack",
+            BreakChoice.First=>darts?"Player 1 starts":doubles?"Team 1 breaks":"Player 1 breaks",
+            BreakChoice.Second=>darts?"Player 2 starts":doubles?"Team 2 breaks":"Player 2 breaks",
+            BreakChoice.Random=>darts?"Random each leg":"Random each rack",
             _=>"Alternate (side 1 starts)"
         };
     }

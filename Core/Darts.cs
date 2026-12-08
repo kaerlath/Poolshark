@@ -41,6 +41,7 @@ public static class DartBoard
 }
 
 public readonly record struct DartSample(double Time,V Point);
+public readonly record struct DartInput(V Aim,double Forward,double Lateral,double Seconds,double Sensitivity);
 public readonly record struct DartThrow(V Aim,V Landing,double Pace,double Drift,DartDistance Distance,string Feedback)
 {
     public DartHit Hit=>DartBoard.Score(Landing);
@@ -57,8 +58,13 @@ public static class DartFlick
     public static bool TryRelease(V aim,IReadOnlyList<DartSample> motion,DartDistance distance,double sensitivity,ulong seed,out DartThrow dart)
     {
         dart=default;
+        return TryMeasure(aim,motion,sensitivity,out var input)&&TryThrow(input,distance,seed,out dart);
+    }
+    public static bool TryMeasure(V aim,IReadOnlyList<DartSample> motion,double sensitivity,out DartInput input)
+    {
+        input=default;
         if(motion.Count<2||!double.IsFinite(aim.X)||!double.IsFinite(aim.Y)||
-            !double.IsFinite(sensitivity)||sensitivity is <.5 or >2||!Enum.IsDefined(distance)) return false;
+            !double.IsFinite(sensitivity)||sensitivity is <.5 or >2) return false;
         var last=motion[^1];
         if(!double.IsFinite(last.Time)||!double.IsFinite(last.Point.X)||!double.IsFinite(last.Point.Y)) return false;
         int first=motion.Count-2;
@@ -71,11 +77,20 @@ public static class DartFlick
         }
         var delta=last.Point-start.Point;
         double elapsed=last.Time-start.Time;
-        if(!double.IsFinite(elapsed)||elapsed<.008||!double.IsFinite(delta.X)||!double.IsFinite(delta.Y)) return false;
-        double forward=-delta.Y;
-        double pace=forward/elapsed*sensitivity;
-        if(forward<.07||pace<1.0) return false;
-        double drift=Math.Clamp(delta.X/forward,-2,2);
+        input=new(aim,-delta.Y,delta.X,elapsed,sensitivity);
+        return Valid(input);
+    }
+    private static bool Valid(DartInput i)=>
+        double.IsFinite(i.Aim.X)&&Math.Abs(i.Aim.X)<=1.5&&double.IsFinite(i.Aim.Y)&&Math.Abs(i.Aim.Y)<=1.5&&i.Aim.Z==0&&
+        double.IsFinite(i.Forward)&&i.Forward is >=.07 and <=8&&double.IsFinite(i.Lateral)&&Math.Abs(i.Lateral)<=8&&
+        double.IsFinite(i.Seconds)&&i.Seconds is >=.008 and <=.116&&double.IsFinite(i.Sensitivity)&&i.Sensitivity is >=.5 and <=2&&
+        i.Forward/i.Seconds*i.Sensitivity>=1;
+    public static bool TryThrow(DartInput input,DartDistance distance,ulong seed,out DartThrow dart)
+    {
+        dart=default;
+        if(!Valid(input)||!Enum.IsDefined(distance)) return false;
+        double pace=input.Forward/input.Seconds*input.Sensitivity;
+        double drift=Math.Clamp(input.Lateral/input.Forward,-2,2);
         double paceError=(Math.Clamp(pace,1,11)-IdealPace)/IdealPace;
         double scale=distance switch { DartDistance.Short=>.73,DartDistance.Long=>1.35,_=>1 };
         // Timing affects both drop/lift and spread. Clean flicks still have a
@@ -84,10 +99,10 @@ public static class DartFlick
         double spoke=Next(ref seed)*2*Math.PI;
         double scatter=Math.Sqrt(Next(ref seed))*spread;
         var bias=new V(.105*drift,-.118*paceError)*scale;
-        var landing=aim+bias+new V(Math.Cos(spoke),Math.Sin(spoke))*scatter;
+        var landing=input.Aim+bias+new V(Math.Cos(spoke),Math.Sin(spoke))*scatter;
         string feedback=Math.Abs(drift)>.24?(drift>0?"Pulled right":"Pulled left"):
             paceError<-.23?"Soft release":paceError>.26?"Fast release":"Clean release";
-        dart=new(aim,landing,pace,drift,distance,feedback);
+        dart=new(input.Aim,landing,pace,drift,distance,feedback);
         return true;
     }
     private static double Next(ref ulong state)
@@ -145,6 +160,12 @@ public sealed class DartLeg
             return new(hit,player,DartVisitResult.TurnEnded,next);
         }
         return new(hit,player,DartVisitResult.InProgress,next);
+    }
+    public bool Forfeit(int player)
+    {
+        if(player is not (0 or 1)||Winner is not null) return false;
+        Winner=1-player;
+        return true;
     }
     private void NextVisit()
     {

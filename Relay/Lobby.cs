@@ -38,7 +38,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
             var room=new Room([Tokens.New(),Tokens.New()],Tokens.New(),stop,title,input.Options);
             var host=room.Claim(name,false,input.Cue,owner:true)!;
             if(!rooms.TryAdd(code,room)) return Results.StatusCode(503);
-            return Results.Ok(host.Ticket(code));
+            return Results.Ok(host.Ticket(code) with {Darts=room.IsDarts});
         }
     }
     public IResult Enter(string id,LobbyRequest input)
@@ -46,9 +46,10 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         var name=Clean(input.Name,64);
         if(name is null||!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1)) return Results.BadRequest(new { error="Enter a guest name and valid team." });
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        if(room.IsDarts&&!input.SupportsDarts) return Results.Conflict(new {error="Update Poolshark to join darts."});
         var guest=room.Claim(name,input.Spectate,input.Cue,team:input.Team,rotationAware:input.SupportsRotation);
         if(guest is null) return Results.Conflict(new { error="No places are available for that role." });
-        return Results.Ok(guest.Ticket(id));
+        return Results.Ok(guest.Ticket(id) with {Darts=room.IsDarts});
     }
 }
 

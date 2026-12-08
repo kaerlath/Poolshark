@@ -116,7 +116,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
     }
     bool resume=ctx.Request.Headers["X-Poolshark-Resume"]=="1";
     var peer=room.Join(role,guest?.GuestId,resume,Room.DisplayName(ctx.Request.Headers["X-Poolshark-Display"]),
-        ctx.Request.Headers["X-Poolshark-Rotation"]=="1");
+        ctx.Request.Headers["X-Poolshark-Rotation"]=="1",ctx.Request.Headers["X-Poolshark-Darts"]=="1");
     if(peer is null)
     {
         telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} role={Role} reason=seat_busy_or_room_full",boot,room.LogId,role);
@@ -208,6 +208,13 @@ sealed class Peer(int role,string? guestId)
 sealed class Room
 {
     private readonly Match match;
+    private readonly DartLeg? darts;
+    private readonly List<DartThrow> dartVisit=[];
+    private ScoredDart? lastDart;
+    private bool nextDartVisit;
+    private long dartNumber, lastDartAt;
+    private string? dartResultHome,dartResultAway;
+    public bool IsDarts=>darts is not null;
     private readonly List<Peer> peers=new();
     private readonly object gate=new();
     private readonly string[] seats;
@@ -236,20 +243,22 @@ sealed class Room
     private string? rotatedFrom, rotatedTo;
     private bool WinnerStays=>Title is not null&&!tournament&&match.Options.WinnerStays;
     private int SeatCount=>match.Options.SeatsRequired;
-    private bool Finished=>match.Aborted||match.State.Phase==EightBallPhase.Finished;
+    private int? Winner=>darts is null?match.State.Winner:darts.Winner;
+    private bool Finished=>darts is null?match.Aborted||match.State.Phase==EightBallPhase.Finished:darts.Winner is not null;
     private bool AllConnected=>Enumerable.Range(0,SeatCount).All(i=>peers.Any(p=>p.Role==i));
-    private bool Waiting=>(match.Options.Doubles||tournament||WinnerStays)&&!AllConnected || awaitingReplacement;
+    private bool Waiting=>(match.Options.Doubles||tournament||WinnerStays||IsDarts)&&!AllConnected || awaitingReplacement;
     private bool ClockRunning=>clockArmed&&!Waiting&&!match.Table.Active&&!Finished;
-    private int ShooterSeat=>match.Table.Active?movingSeat:nextSeats[match.State.Shooter];
+    private int ShooterSeat=>darts?.Shooter??(match.Table.Active?movingSeat:nextSeats[match.State.Shooter]);
     private void AdvancePartner(int seat) { if(match.Options.Doubles) nextSeats[seat%2]=seat^2; }
     private TableFrame latest;
     public Room(string[] seats,string watch,CancellationToken cancellation,string? title=null,MatchOptions options=default,bool tournament=false)
     {
         this.seats=seats;this.watch=watch;Title=title; this.tournament=tournament; match=new(options);
         breaker=options.Breaker(rack); match.Rack(breaker);
+        if(options.Darts is not null) { darts=new(); darts.Reset(breaker); }
         life=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         latest=TableWire.Capture(match,seq);
-        _=Run(life.Token);
+        if(!IsDarts) _=Run(life.Token);
     }
     public int Role(string? authorization) => Tokens.Equal(authorization,"Bearer "+seats[0])?0:
         Tokens.Equal(authorization,"Bearer "+seats[1])?1:Tokens.Equal(authorization,"Bearer "+watch)?-1:-2;
@@ -259,7 +268,7 @@ sealed class Room
     }
     public (int? Winner,bool Retry) TournamentOutcome
     {
-        get { lock(gate) return (match.State.Winner,retired||match.Aborted); }
+        get { lock(gate) return (Winner,retired||match.Aborted); }
     }
     public Guest ReserveTournamentSeat(string name,int seat)
     {
@@ -305,7 +314,7 @@ sealed class Room
     {
         lock(gate)
         {
-            if(Title is null || tournament&&match.State.Winner is null || peers.Count>0 || match.Table.Active ||
+            if(Title is null || tournament&&Winner is null || peers.Count>0 || match.Table.Active ||
                 DateTimeOffset.UtcNow-lastSeen<TimeSpan.FromMinutes(15)) return false;
             retired=true;
             life.Cancel();
@@ -322,7 +331,7 @@ sealed class Room
                 var person=guests.FirstOrDefault(g=>g.Seat==seat);
                 return new AdminSeat(seat,person?.Name,Title is null || person is not null,peers.Any(p=>p.Role==seat));
             }).ToArray();
-            return new(code,Title??"Private table",Title is not null,match.Options,match.State.Phase.ToString(),match.Table.Active,
+            return new(code,Title??"Private table",Title is not null,match.Options,IsDarts?(Finished?"Finished":"501"):match.State.Phase.ToString(),match.Table.Active,
                 players,peers.Count(p=>p.Role<0));
         }
     }
@@ -391,11 +400,11 @@ sealed class Room
         catch(ArgumentException) { return null; }
         catch(FormatException) { return null; }
     }
-    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null,bool rotationAware=false)
+    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null,bool rotationAware=false,bool dartsAware=false)
     {
         lock(gate)
         {
-            if(retired || WinnerStays&&role>=0&&(guestId is null||!rotationAware) ||
+            if(retired || IsDarts&&!dartsAware || WinnerStays&&role>=0&&(guestId is null||!rotationAware) ||
                 guestId is not null && !guests.Any(g=>g.GuestId==guestId && g.Seat==role)) return null;
             if(role>=0 && peers.FirstOrDefault(p=>p.Role==role) is { } previous)
             {
@@ -440,7 +449,7 @@ sealed class Room
             long now=Environment.TickCount64;
             if(command.Kind=="aim")
             {
-                if(!peers.Contains(p)||p.Role<0||p.Role!=ShooterSeat||command.Seq!=seq||!match.CanShoot||Waiting||
+                if(IsDarts||!peers.Contains(p)||p.Role<0||p.Role!=ShooterSeat||command.Seq!=seq||!match.CanShoot||Waiting||
                     !double.IsFinite(command.Angle)||command.Angle is <-Math.PI or >Math.PI||
                     !double.IsFinite(command.Speed)||command.Speed is <.05 or >5||
                     !double.IsFinite(command.Elevation)||command.Elevation is <0 or >Physics.MaxElevation||
@@ -492,9 +501,28 @@ sealed class Room
             }
             if(command.Kind=="forfeit"&&tournament)
             {
-                if(peers.Contains(p)&&p.Role is 0 or 1&&command.Seq==seq&&match.Forfeit(p.Role))
+                if(peers.Contains(p)&&p.Role is 0 or 1&&command.Seq==seq&&(darts?.Forfeit(p.Role)??match.Forfeit(p.Role)))
                 { aim=null; Note($"{Name(p.Role)} forfeited."); Publish(); }
                 else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Forfeit is only available between shots."));
+                return;
+            }
+            if(darts is not null)
+            {
+                if(command.Kind=="dart-throw"&&peers.Contains(p)&&p.Role>=0&&p.Role==darts.Shooter&&!Waiting&&!Finished&&command.Seq==seq&&
+                    (dartNumber==0||now-lastDartAt>=180)&&command.Dart is { } input&&
+                    DartFlick.TryThrow(input,match.Options.Darts!.Value,(ulong)Random.Shared.NextInt64(),out var thrown))
+                {
+                    if(nextDartVisit) { dartVisit.Clear(); nextDartVisit=false; }
+                    dartVisit.Add(thrown); lastDart=darts.Throw(thrown.Landing);
+                    ++dartNumber; lastDartAt=now;
+                    if(lastDart is { } scored)
+                    {
+                        Note($"{Name(p.Role)} threw {scored.Hit.Label} ({scored.Hit.Points})."+(scored.Result==DartVisitResult.Bust?" Bust.":""));
+                        nextDartVisit=scored.Result is DartVisitResult.Bust or DartVisitResult.TurnEnded;
+                    }
+                    Publish();
+                }
+                else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Throw rejected. Wait for your turn or check the flick."));
                 return;
             }
             if(!peers.Contains(p) || p.Role<0 || p.Role!=ShooterSeat || command.Seq!=seq || match.Table.Active || Waiting ||
@@ -530,7 +558,13 @@ sealed class Room
     {
         ++rack; breaker=match.Options.Breaker(rack); scored=rotated=false; rotatedFrom=rotatedTo=null; readySeats.Clear();
         aim=null; match.Rack(breaker);
-        Note($"New rack. {Name(ShooterSeat)} to break.");
+        if(darts is not null)
+        {
+            darts.Reset(breaker); dartVisit.Clear(); lastDart=null; nextDartVisit=false;
+            dartResultHome=dartResultAway=null;
+            Note($"New leg. {Name(ShooterSeat)} to throw.");
+        }
+        else Note($"New rack. {Name(ShooterSeat)} to break.");
         return true;
     }
     private string Name(int seat)=>guests.FirstOrDefault(g=>g.Seat==seat)?.Name??
@@ -606,14 +640,18 @@ sealed class Room
     private void Publish(bool increment=true)
     {
         if(increment) ++seq;
-        if(!scored&&match.State.Winner is int winner)
+        if(!scored&&Winner is int winner)
         {
             wins[winner]++; scored=true;
+            if(IsDarts) { dartResultHome=Name(0); dartResultAway=Name(1); }
             if(WinnerStays) RecordResult(winner);
-            Note($"{SideName(winner)} won the rack.");
+            Note($"{SideName(winner)} won the {(IsDarts?"leg":"rack")}.");
         }
-        if(WinnerStays&&match.State.Winner is int retainedWinner) RotateChallenger(retainedWinner);
+        if(WinnerStays&&Winner is int retainedWinner) RotateChallenger(retainedWinner);
         latest=TableWire.Capture(match,seq) with { Aim=aim,
+            State=darts is null?match.State:new(darts.Winner is null?EightBallPhase.Assigned:EightBallPhase.Finished,darts.Shooter,BallGroup.Open,Winner:darts.Winner),
+            Darts=darts is null?null:new(darts.Remaining(0),darts.Remaining(1),darts.Shooter,darts.DartsUsed,darts.Winner,dartNumber,
+                [..dartVisit],lastDart,dartResultHome,dartResultAway),
             Feed=[..feed], Tournament=tournament,
             Session=Title is null?null:new(rack,wins[0],wins[1],ShooterSeat,[..nextSeats],[..readySeats.Order()],Waiting,
                 WinnerStays?[..standings.Values.OrderByDescending(s=>s.Wins).ThenBy(s=>s.Losses).ThenBy(s=>s.Name)]:null,

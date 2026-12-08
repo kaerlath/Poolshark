@@ -7,6 +7,7 @@ if(args is ["room"]) { await RoomChecks.Run(); return; }
 if(args is ["tournament"]) { TournamentChecks.Run(); return; }
 if(args is ["computer"]) { ComputerChecks.Run(); return; }
 if(args is ["darts"]) { DartChecks.Run(); return; }
+if(args is ["online-darts"]) { await OnlineDartChecks.Run(); return; }
 
 static void Require(bool condition,string msg)
 {

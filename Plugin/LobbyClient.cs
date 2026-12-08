@@ -30,10 +30,16 @@ internal sealed class LobbyClient : IDisposable
         => code.Length==16&&code.All(Uri.IsHexDigit)?"/tournaments/"+code:throw new ArgumentException("Invalid tournament code.");
     public async Task<TournamentTicket> EnterTournament(string root,string? code,TournamentRequest input)
     {
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input);
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input with {SupportsDarts=true});
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("The tournament is full or that display name is already registered.");
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<TournamentTicket>()??throw new InvalidOperationException("No tournament ticket received.");
+        var ticket=await response.Content.ReadFromJsonAsync<TournamentTicket>()??throw new InvalidOperationException("No tournament ticket received.");
+        if(code is null&&input.Options.Darts is not null&&!ticket.Darts)
+        {
+            await CancelTournament(root,ticket);
+            throw new InvalidOperationException("This relay is not yet serving darts tournaments. Deploy the 0.12.0 relay first.");
+        }
+        return ticket;
     }
     public async Task<TournamentView> Tournament(string root,string code,string? token)
     {
@@ -56,11 +62,17 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input);
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true});
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("This role is full. Try spectating.");
         if(response.StatusCode==System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("Table expired or public lobby is not enabled on this relay.");
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<GuestTicket>() ?? throw new InvalidOperationException("No guest ticket received.");
+        var ticket=await response.Content.ReadFromJsonAsync<GuestTicket>() ?? throw new InvalidOperationException("No guest ticket received.");
+        if(code is null&&input.Options.Darts is not null&&!ticket.Darts)
+        {
+            if(ticket.Owner) await End(new(root,ticket.Code,ticket.Token,ticket.Seat,true));
+            throw new InvalidOperationException("This relay is not yet serving online darts. Deploy the 0.12.0 relay before creating a darts table.");
+        }
+        return ticket;
     }
     public async Task End(SavedSeat owner)
     {
