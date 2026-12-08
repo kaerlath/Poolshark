@@ -10,7 +10,7 @@ static class TournamentChecks
     public static void Run()
     {
         var random=new Random(117);
-        foreach(int size in new[]{4,8})
+        foreach(int size in new[]{4,8,16})
         foreach(var format in Enum.GetValues<Elimination>())
         {
             bool reset=false,noReset=false;
@@ -88,6 +88,61 @@ static class TournamentChecks
         Require(final.Matches.Count(m=>m.Complete)==2&&final.Matches.Last().Table is not null,"semifinal winners assigned to final");
         Require(tickets.Select(t=>View(t).Seat).Count(t=>t is not null)==2,"eliminated players lose assignments");
         foreach(var room in rooms.Values) room.Close();
-        Console.WriteLine("PASS 4/8 single and double brackets, reset, authoritative advancement, private seat tickets, forfeit and feed");
+        ParallelSixteen(life.Token);
+        Console.WriteLine("PASS 4/8/16 single and double brackets, reset, parallel assignments, table reuse, private seats and forfeit");
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        private DateTimeOffset now=DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow()=>now;
+        public void Advance(TimeSpan duration)=>now+=duration;
+    }
+
+    private static void ParallelSixteen(CancellationToken stop)
+    {
+        var rooms=new ConcurrentDictionary<string,Room>();
+        var clock=new TestClock();
+        var events=new Tournaments(rooms,stop,clock);
+        var tickets=new List<TournamentTicket>{Read<TournamentTicket>(events.Create(new("Host","16-player Cup",16,Elimination.Double)))};
+        var code=tickets[0].Code;
+        for(int i=1;i<16;i++) tickets.Add(Read<TournamentTicket>(events.Enter(code,new($"Player {i+1}"))));
+        TournamentView View(TournamentTicket player)=>Read<TournamentView>(events.Get(code,"Bearer "+player.Token));
+        var firstRound=tickets.Select(t=>View(t).Seat!).ToArray();
+        Require(firstRound.All(t=>t is not null)&&firstRound.GroupBy(t=>t.Code).Count()==8&&
+            firstRound.GroupBy(t=>t.Code).All(g=>g.Count()==2),"all eight first-round tables open together");
+        var first=firstRound.First(t=>t.Seat==1);
+        Finish(first);
+        var firstTable=first.Code;
+        Require(rooms.ContainsKey(firstTable),"finished table retains a short result window");
+        foreach(var t in firstRound.Where(t=>t.Seat==1&&t.Code!=firstTable)) Finish(t);
+        var progress=View(tickets[0]);
+        Require(progress.Matches.Count(m=>m.Complete)==8&&progress.Matches.Count(m=>!m.Complete&&m.Table is not null)==8,
+            "four winners and four losers matches can proceed in parallel");
+        clock.Advance(TimeSpan.FromSeconds(46));
+        var retained=View(tickets[0]);
+        Require(!rooms.ContainsKey(firstTable)&&rooms.Count==8&&retained.Matches.Take(8).All(m=>m.Complete&&m.Winner is not null),
+            "completed tables release room capacity without losing bracket results");
+        while(!retained.Summary.Finished)
+        {
+            var seats=tickets.Select(t=>View(t).Seat).OfType<GuestTicket>().Where(t=>t.Seat==1).ToArray();
+            Require(seats.Length>0,"16-player tournament can keep advancing");
+            foreach(var seat in seats) Finish(seat);
+            clock.Advance(TimeSpan.FromSeconds(46));
+            retained=View(tickets[0]);
+        }
+        Require(retained.Champion is not null&&retained.Matches.Count(m=>m.Complete)==30,"16-player double elimination awards one champion");
+        clock.Advance(TimeSpan.FromSeconds(46));
+        _=View(tickets[0]);
+        Require(rooms.IsEmpty,"champion results remain after the last rooms retire");
+
+        void Finish(GuestTicket ticket)
+        {
+            var room=rooms[ticket.Code];
+            var p=room.Join(ticket.Seat,ticket.GuestId)!;
+            Require(p.Out.Reader.TryRead(out var msg)&&msg?.Frame is not null,"reserved tournament seat receives a frame");
+            room.Act(p,new("forfeit",msg!.Frame!.Seq));
+            Require(room.TournamentOutcome.Winner==0,"assigned opponent receives the result");
+        }
     }
 }

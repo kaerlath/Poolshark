@@ -2,8 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Poolshark.Core;
 
-internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,CancellationToken stop)
+internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,CancellationToken stop,TimeProvider? time=null)
 {
+    private DateTimeOffset Now=> (time??TimeProvider.System).GetUtcNow();
     private sealed record Entrant(string Name,string Token);
     private sealed class Event(string code,string title,TournamentRequest request)
     {
@@ -12,7 +13,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
         public string Title { get; }=title;
         public TournamentRequest Request { get; }=request;
         public Bracket? Bracket;
-        public DateTimeOffset Expires=DateTimeOffset.UtcNow.AddHours(4);
+        public DateTimeOffset Expires;
         public bool Cancelled;
         public string Organizer="";
     }
@@ -38,13 +39,13 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
-        if(name is null||title is null||input.Size is not (4 or 8)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.WinnerStays)
+        if(name is null||title is null||input.Size is not (4 or 8 or 16)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.WinnerStays)
             return Results.BadRequest();
         lock(gate)
         {
             Advance();
             if(events.Count>=12) return Results.StatusCode(503);
-            var e=new Event(Tokens.New(8),title,input with {Options=input.Options with {Break=BreakChoice.Random}});
+            var e=new Event(Tokens.New(8),title,input with {Options=input.Options with {Break=BreakChoice.Random}}){Expires=Now.AddHours(4)};
             var player=new Entrant(name,Tokens.New());
             e.Organizer=player.Token;
             e.Players.Add(player);
@@ -115,7 +116,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
             if(!Tokens.Equal(auth,"Bearer "+e.Organizer)) return Results.Unauthorized();
             e.Cancelled=true;
             Retire(e);
-            e.Expires=DateTimeOffset.UtcNow.AddMinutes(15);
+            e.Expires=Now.AddMinutes(15);
             return Results.Ok();
         }
     }
@@ -128,9 +129,18 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
     // Only the relay's result advances the bracket. No participant submits a winner.
     private void Advance()
     {
+        var now=Now;
+        foreach(var e in events.Values)
+            if(e.Bracket is { } bracket)
+                foreach(var p in bracket.Pairs)
+                    if(p.CompletedAt is { } ended&&now-ended>=TimeSpan.FromSeconds(45)&&p.Code is { } code)
+                    {
+                        if(rooms.TryRemove(code,out var finished)) finished.Close();
+                        p.Room=null; p.Code=null; p.Tickets=null;
+                    }
         foreach(var e in events.Values.ToArray())
         {
-            if(e.Expires<=DateTimeOffset.UtcNow) { Retire(e); events.Remove(e.Code); continue; }
+            if(e.Expires<=now) { Retire(e); events.Remove(e.Code); continue; }
             if(e.Cancelled||e.Bracket is not { Champion:null } b) continue;
             for(int i=0;i<b.Pairs.Count;i++)
             {
@@ -143,7 +153,8 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
                     {
                         if(b.Resolve(i,seat))
                         {
-                            e.Expires=DateTimeOffset.UtcNow.AddHours(4);
+                            p.CompletedAt=now;
+                            e.Expires=now.AddHours(4);
                             if(b.Champion is not null) break;
                         }
                         continue;

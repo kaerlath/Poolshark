@@ -60,6 +60,8 @@ internal sealed partial class TableWindow
                 if(ImGui.RadioButton("4 players",eventSize==4)) eventSize=4;
                 ImGui.SameLine();
                 if(ImGui.RadioButton("8 players",eventSize==8)) eventSize=8;
+                ImGui.SameLine();
+                if(ImGui.RadioButton("16 players",eventSize==16)) eventSize=16;
                 if(ImGui.RadioButton("Single elimination",eventFormat==Elimination.Single)) eventFormat=Elimination.Single;
                 ImGui.SameLine();
                 if(ImGui.RadioButton("Double elimination",eventFormat==Elimination.Double)) eventFormat=Elimination.Double;

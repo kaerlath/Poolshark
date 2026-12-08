@@ -12,6 +12,7 @@ internal sealed class Bracket
         public string? Code;
         public Room? Room;
         public GuestTicket[]? Tickets;
+        public DateTimeOffset? CompletedAt;
     }
 
     public readonly List<Pair> Pairs=[];
@@ -21,28 +22,41 @@ internal sealed class Bracket
     private readonly int winnersFinal, grandFinal;
     public Bracket(int size,Elimination format)
     {
-        if(size is not (4 or 8)||!Enum.IsDefined(format)) throw new ArgumentOutOfRangeException();
+        if(size is not (4 or 8 or 16)||!Enum.IsDefined(format)) throw new ArgumentOutOfRangeException();
         this.size=size; this.format=format;
         Source S(int i)=>new(i,true);
         Source W(int i)=>new(i);
         Source L(int i)=>new(i,Lose:true);
         int Add(string label,Source a,Source b) { Pairs.Add(new(label,a,b)); return Pairs.Count-1; }
-        int[] first=new int[size/2];
-        for(int i=0;i<first.Length;i++) first[i]=Add($"Winners R1 · {i+1}",S(i*2),S(i*2+1));
-        int top=Add(size==4?"Winners final":"Winners semifinal · 1",W(first[0]),W(first[1]));
-        int bottom=size==8?Add("Winners semifinal · 2",W(first[2]),W(first[3])):-1;
-        winnersFinal=size==8?Add("Winners final",W(top),W(bottom)):top;
-        if(format==Elimination.Single) { grandFinal=-1;return; }
-        int lower=Add("Losers R1 · 1",L(first[0]),L(first[1]));
-        if(size==8)
+        var winners=new List<int[]>();
+        winners.Add(Enumerable.Range(0,size/2).Select(i=>Add($"Winners R1 · {i+1}",S(i*2),S(i*2+1))).ToArray());
+        while(winners[^1].Length>1)
         {
-            int second=Add("Losers R1 · 2",L(first[2]),L(first[3]));
-            int cross1=Add("Losers R2 · 1",W(lower),L(bottom));
-            int cross2=Add("Losers R2 · 2",W(second),L(top));
-            lower=Add("Losers R3",W(cross1),W(cross2));
+            var previous=winners[^1];
+            int round=winners.Count+1;
+            winners.Add(Enumerable.Range(0,previous.Length/2).Select(i=>
+                Add(previous.Length==2?"Winners final":$"Winners R{round} · {i+1}",W(previous[i*2]),W(previous[i*2+1]))).ToArray());
         }
-        int lowerFinal=Add("Losers final",W(lower),L(winnersFinal));
-        grandFinal=Add("Grand final",W(winnersFinal),W(lowerFinal));
+        winnersFinal=winners[^1][0];
+        if(format==Elimination.Single) { grandFinal=-1;return; }
+        var first=winners[0];
+        var lower=Enumerable.Range(0,first.Length/2).Select(i=>Add($"Losers R1 · {i+1}",L(first[i*2]),L(first[i*2+1]))).ToArray();
+        int lowerRound=2;
+        for(int round=1;round<winners.Count;round++)
+        {
+            var previous=lower;
+            var drops=winners[round];
+            bool final=round==winners.Count-1;
+            lower=Enumerable.Range(0,drops.Length).Select(i=>
+                Add(final?"Losers final":$"Losers R{lowerRound} · {i+1}",W(previous[i]),L(drops.Length>1?drops[i^1]:drops[i]))).ToArray();
+            lowerRound++;
+            if(final) break;
+            previous=lower;
+            lower=Enumerable.Range(0,previous.Length/2).Select(i=>
+                Add($"Losers R{lowerRound} · {i+1}",W(previous[i*2]),W(previous[i*2+1]))).ToArray();
+            lowerRound++;
+        }
+        grandFinal=Add("Grand final",W(winnersFinal),W(lower[0]));
     }
     public int? Player(Source source)=>source.Seed?source.Index:source.Lose?Pairs[source.Index].Loser:Pairs[source.Index].Winner;
     public bool Resolve(int index,int seat)
