@@ -181,7 +181,7 @@ internal sealed partial class TableWindow
         for(int i=0;i<dartMarks.Count;i++)
         {
             var hit=dartMarks[i].Hit;
-            ImGui.TextUnformatted($"{i+1}.  {hit.Label}  ·  {hit.Points} pts");
+            ImGui.TextColored(DartInk(i),$"{i+1}.  {hit.Label}  ·  {hit.Points} pts");
         }
         if(dartLast is { } last)
         {
@@ -231,19 +231,22 @@ internal sealed partial class TableWindow
                 float t=newest?Math.Clamp((Environment.TickCount64-dartFlightStart)/255f,0,1):1;
                 var hit=Point(dart.Landing);
                 var tip=t>=1?hit:Vector2.Lerp(top+new Vector2(size.X*.51f,size.Y*.99f),hit,t*t*(3-2*t));
-                var butt=tip+new Vector2(-13,22)*unit;
-                dl.AddLine(tip,butt,0xff818a97,3*unit);
-                dl.AddTriangleFilled(butt+new Vector2(-4,4)*unit,butt+new Vector2(6,-2)*unit,butt+new Vector2(-2,-8)*unit,
-                    newest?CircuitCyan:Gold);
-                if(t>=1)
+                DrawLodgedDart(dl,tip,radius,unit,i,t>=1);
+                if(t>=1&&newest&&!darts501)
                 {
-                    dl.AddCircleFilled(hit,2.8f*unit,newest?CircuitCyan:Gold,12);
-                    if(newest&&!darts501)
-                    {
-                        dl.AddLine(Point(dart.Aim),hit,0xa0ffea94,1.2f*unit);
-                        dl.AddCircle(Point(dart.Aim),5*unit,0xb0ffea94,16);
-                    }
+                    dl.AddLine(Point(dart.Aim),hit,0xa0ffea94,1.2f*unit);
+                    dl.AddCircle(Point(dart.Aim),5*unit,0xb0ffea94,16);
                 }
+            }
+            // Keep the actual scoring point visible even when clustered shafts cross.
+            for(int i=0;i<dartMarks.Count;i++)
+            {
+                if(i==dartMarks.Count-1&&Environment.TickCount64-dartFlightStart<255) continue;
+                var hit=Point(dartMarks[i].Landing);
+                float marker=Math.Clamp(radius*.013f,2.8f*unit,5.5f*unit);
+                dl.AddCircleFilled(hit,marker+1.6f*unit,0xff15131b,20);
+                dl.AddCircleFilled(hit,marker,DartInk(i),20);
+                dl.AddCircleFilled(hit,Math.Max(1,marker*.32f),0xfff8f1df,12);
             }
             if((dartHeld||hover)&&!(darts501&&dartLeg.Winner is not null))
             {
@@ -263,5 +266,47 @@ internal sealed partial class TableWindow
                 dl.AddQuadFilled(At(left,r0),At(left,r1),At(right,r1),At(right,r0),color);
             }
         }
+    }
+
+    private static uint DartInk(int index)=>index switch {0=>0xff6b83ff,1=>0xff86e2ff,_=>CircuitCyan};
+
+    private static void DrawLodgedDart(ImDrawListPtr dl,Vector2 tip,float radius,float unit,int index,bool embedded)
+    {
+        float length=Math.Clamp(radius*.36f,36*unit,145*unit);
+        float angle=index switch {0=>-.84f,1=>-.40f,_=>-1.22f};
+        var d=new Vector2(MathF.Cos(angle),MathF.Sin(angle));
+        var side=new Vector2(-d.Y,d.X);
+        var shadow=new Vector2(2.4f,3.5f)*unit;
+        Vector2 At(float along,float across=0)=>tip+(d*along+side*across)*length;
+        void Bar(float a,float b,float r0,float r1,uint ink)
+            =>dl.AddQuadFilled(At(a,-r0),At(b,-r1),At(b,r1),At(a,r0),ink);
+
+        if(embedded)
+        {
+            dl.AddLine(tip+shadow,At(.99f)+shadow,0x860a0911,length*.07f);
+            dl.AddTriangleFilled(At(.65f)+shadow,At(.98f,-.14f)+shadow,At(1.02f,.085f)+shadow,0x860a0911);
+        }
+        // Anchor the steel point at the hit. Volume comes from the dark rim
+        // and a bright edge on the knurled barrel.
+        Bar(0,.20f,.008f,.025f,0xff232129);
+        dl.AddLine(At(.018f,-.005f),At(.20f,-.013f),0xffd1dbe3,Math.Max(1,length*.015f));
+        Bar(.16f,.25f,.025f,.060f,0xff312c2a);
+        Bar(.24f,.51f,.060f,.046f,0xff332921);
+        Bar(.245f,.502f,.048f,.035f,0xff8ebbd5);
+        for(int i=0;i<6;i++)
+        {
+            float x=.271f+i*.036f;
+            dl.AddLine(At(x,-.037f),At(x+.018f,.034f),0xff655846,Math.Max(1,length*.009f));
+        }
+        dl.AddLine(At(.248f,-.037f),At(.495f,-.027f),0xffcbe5f1,Math.Max(1,length*.011f));
+        Bar(.49f,.78f,.034f,.026f,0xff2b292e);
+        dl.AddLine(At(.52f,-.017f),At(.78f,-.013f),0xffb0bac8,Math.Max(1,length*.012f));
+
+        uint flight=DartInk(index);
+        dl.AddQuadFilled(At(.67f,0),At(.87f,-.15f),At(1.025f,-.095f),At(1.02f,0),0xff221a21);
+        dl.AddQuadFilled(At(.67f,0),At(1.02f,0),At(1.025f,.11f),At(.85f,.095f),0xff221a21);
+        dl.AddQuadFilled(At(.72f,0),At(.879f,-.125f),At(1.00f,-.075f),At(.995f,0),flight);
+        dl.AddQuadFilled(At(.72f,0),At(.995f,0),At(1.00f,.091f),At(.858f,.075f),0xff597184);
+        dl.AddLine(At(.73f),At(.996f),0xffe9f1fa,Math.Max(1,length*.010f));
     }
 }
