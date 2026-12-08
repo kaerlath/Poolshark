@@ -9,12 +9,10 @@ internal sealed partial class TableWindow
     private void DrawMatchSidebars(Vector2 origin,float available,float left,float right,float height,float unit)
     {
         var next=ImGui.GetCursorScreenPos();
-        ImGui.SetCursorScreenPos(origin);
+        DrawFixedBallGuide(origin,left-8*unit,Math.Min(height,580*unit),unit);
         ImGui.PushStyleColor(ImGuiCol.ChildBg,CircuitPanel);
         try
         {
-            if(ImGui.BeginChild("##ballGuide",new(left-8*unit,Math.Min(height,580*unit)),true)) DrawBallGuide(unit,2,height);
-            ImGui.EndChild();
             if(right>0)
             {
                 ImGui.SetCursorScreenPos(origin+new Vector2(available-right+8*unit,0));
@@ -35,6 +33,36 @@ internal sealed partial class TableWindow
             ImGui.PopStyleColor();
             ImGui.SetCursorScreenPos(next);
         }
+    }
+
+    private void DrawFixedBallGuide(Vector2 start,float width,float height,float unit)
+    {
+        // A read-only panel doesn't need a scrollable child. Size all rows from
+        // the reserved gutter, not the child viewport's scrollbar-dependent width.
+        var dl=ImGui.GetWindowDrawList();
+        var end=start+new Vector2(width,height);
+        float pad=8*unit, line=ImGui.GetTextLineHeight();
+        bool nineBall=IsMatch&&Options.Game==GameKind.NineBall;
+        float top=pad+line+10*unit, bottom=pad+(nineBall?line+4*unit:0);
+        float row=Math.Max(0,Math.Min(66*unit,(height-top-bottom)/8));
+        float radius=Math.Max(0,Math.Min(28*unit,Math.Min((width-2*pad)*.22f,row*.43f)));
+        dl.PushClipRect(start,end,true);
+        try
+        {
+            dl.AddRectFilled(start,end,CircuitPanel,4*unit);
+            dl.AddRect(start,end,CircuitEdge,4*unit);
+            dl.AddText(start+new Vector2(pad,pad),CircuitCyan,"BALL GUIDE");
+            dl.AddLine(start+new Vector2(pad,top-5*unit),start+new Vector2(width-pad,top-5*unit),CircuitEdge);
+            if(radius>=4*unit)
+                for(int i=0;i<15;i++)
+                {
+                    int id=(i%2==0?1:9)+i/2;
+                    var center=start+new Vector2(width*(i%2==0?.27f:.73f),top+(i/2+.5f)*row);
+                    DrawGuideBall(dl,center,radius,id);
+                }
+            if(nineBall) dl.AddText(start+new Vector2(pad,height-pad-line),CircuitMuted,"9-ball uses 1–9");
+        }
+        finally { dl.PopClipRect(); }
     }
 
     private void DrawCompactMatchPanels(float unit)
@@ -58,13 +86,13 @@ internal sealed partial class TableWindow
         if(IsMatch) { ImGui.SameLine(); DrawMatchFeed(); }
     }
 
-    private void DrawBallGuide(float unit,int columns=2,float availableHeight=255)
+    private void DrawBallGuide(float unit,int columns)
     {
         AccentText("BALL GUIDE");
         ImGui.Separator();
         var p=ImGui.GetCursorScreenPos();
         float width=ImGui.GetContentRegionAvail().X;
-        float r=columns==2?Math.Clamp(Math.Min(width*.185f,(availableHeight-118*unit)/16),20*unit,28*unit):20*unit;
+        float r=20*unit;
         float step=2*r+10*unit;
         var dl=ImGui.GetWindowDrawList();
         for(int i=0;i<15;i++)
