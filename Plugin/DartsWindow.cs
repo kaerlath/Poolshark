@@ -1,0 +1,267 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Poolshark.Core;
+
+namespace Poolshark;
+
+internal sealed partial class TableWindow
+{
+    private bool dartsMode, darts501, dartHeld, dartNewVisit;
+    private readonly DartLeg dartLeg=new();
+    private DartDistance dartDistance=DartDistance.Regulation;
+    private float dartSensitivity=1;
+    private bool dartTuningLoaded;
+    private readonly List<DartSample> dartSamples=[];
+    private readonly List<DartThrow> dartMarks=[];
+    private DartThrow? dartLast;
+    private ScoredDart? dartLastScore;
+    private V dartAim;
+    private Vector2 dartPress;
+    private float dartPressRadius;
+    private long dartFlightStart;
+    private int dartStarter, practiceTotal, practiceThrows;
+    private string dartNotice="";
+    private readonly System.Diagnostics.Stopwatch dartClock=System.Diagnostics.Stopwatch.StartNew();
+
+    private void CancelDartGesture() { dartHeld=false; dartSamples.Clear(); }
+    private void ResetDarts(bool switchStarter=false)
+    {
+        if(switchStarter) dartStarter=1-dartStarter;
+        dartLeg.Reset(dartStarter);
+        dartMarks.Clear(); dartLast=null; dartLastScore=null; dartFlightStart=0;
+        practiceTotal=practiceThrows=0; dartNotice=""; dartNewVisit=false;
+        CancelDartGesture();
+    }
+    private void DrawDarts(float unit)
+    {
+        if(!dartTuningLoaded)
+        {
+            dartSensitivity=float.IsFinite(settings.DartSensitivity)?Math.Clamp(settings.DartSensitivity,.5f,2):1;
+            dartTuningLoaded=true;
+        }
+        DisplayHeading("DARTS  /  AFTER HOURS");
+        if(NavTab("Practice##darts",!darts501,unit)&&darts501)
+        { darts501=false; ResetDarts(); }
+        ImGui.SameLine();
+        if(NavTab("Local 501##darts",darts501,unit)&&!darts501)
+        { darts501=true; ResetDarts(); }
+        ImGui.SameLine();
+        if(ImGui.Button(!darts501?"Clear darts":dartLeg.Winner is null?"Restart 501":"Play another leg"))
+            ResetDarts(darts501&&dartLeg.Winner is not null);
+        bool locked=darts501&&dartLast is not null&&dartLeg.Winner is null;
+        ImGui.BeginDisabled(locked||dartHeld);
+        ImGui.SetNextItemWidth(150*unit);
+        if(ImGui.BeginCombo("Distance##darts",$"{dartDistance} · {DartFlick.Metres(dartDistance):0.00} m"))
+        {
+            foreach(var distance in Enum.GetValues<DartDistance>())
+                if(ImGui.Selectable($"{distance} · {DartFlick.Metres(distance):0.00} m",dartDistance==distance)) dartDistance=distance;
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if(ImGui.SmallButton("Mouse tuning")) ImGui.OpenPopup("Dart mouse tuning");
+        if(ImGui.BeginPopup("Dart mouse tuning"))
+        {
+            ImGui.SetNextItemWidth(200*unit);
+            ImGui.SliderFloat("Flick sensitivity",ref dartSensitivity,.5f,2f,"%.2fx");
+            if(ImGui.IsItemDeactivatedAfterEdit()) SaveSensitivity();
+            if(ImGui.Button("Reset to 1.00x")) { dartSensitivity=1; SaveSensitivity(); }
+            ImGui.TextWrapped("Adjust this if clean flicks consistently read soft or fast.");
+            ImGui.EndPopup();
+        }
+        ImGui.TextWrapped("Aim at the board, hold left mouse, flick upward, then release.");
+
+        var avail=ImGui.GetContentRegionAvail();
+        bool aside=avail.X>=650*unit;
+        float rail=aside?205*unit:0;
+        float board=Math.Max(105*unit,Math.Min(avail.X-rail-8*unit,avail.Y-(aside?12:100)*unit));
+        var panel=ImGui.GetCursorScreenPos();
+        if(!aside) DrawDartCompactScores();
+        float room=ImGui.GetContentRegionAvail().X-rail;
+        float inset=Math.Max(0,(room-board)*.5f);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX()+inset);
+        var start=ImGui.GetCursorScreenPos();
+        var center=start+new Vector2(board*.5f);
+        float radius=board*.341f;
+        ImGui.InvisibleButton("##Dartboard",new(board),ImGuiButtonFlags.MouseButtonLeft);
+        bool hovered=ImGui.IsItemHovered();
+        ReadDartInput(center,radius,hovered);
+        DrawDartboard(ImGui.GetWindowDrawList(),center,radius,start,new Vector2(board),unit,hovered);
+        if(aside)
+        {
+            var next=ImGui.GetCursorScreenPos();
+            ImGui.SetCursorScreenPos(panel+new Vector2(avail.X-rail,0));
+            ImGui.PushStyleColor(ImGuiCol.ChildBg,CircuitPanel);
+            if(ImGui.BeginChild("##DartScoreboard",new(rail-3*unit,Math.Min(board,355*unit)),true)) DrawDartScores(unit);
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
+            ImGui.SetCursorScreenPos(next);
+        }
+        else if(dartLast is { } last)
+            ImGui.TextWrapped($"{last.Hit.Label}  ·  {last.Feedback}  ·  Pace {last.Pace:0.0} / {DartFlick.IdealPace:0.0}");
+        if(dartNotice.Length>0) ImGui.TextWrapped(dartNotice);
+    }
+    private void SaveSensitivity() { settings.DartSensitivity=dartSensitivity; saveSettings(); }
+
+    private void ReadDartInput(Vector2 center,float radius,bool hovered)
+    {
+        var mouse=ImGui.GetIO().MousePos;
+        long stamp=Environment.TickCount64;
+        bool flying=dartLast is not null&&stamp-dartFlightStart<255;
+        bool valid=float.IsFinite(mouse.X)&&float.IsFinite(mouse.Y)&&Math.Abs(mouse.X)<1_000_000&&Math.Abs(mouse.Y)<1_000_000;
+        if(dartHeld&&(!valid||!ImGui.IsWindowFocused()||Math.Abs(dartPressRadius-radius)>2))
+        { CancelDartGesture(); dartNotice="Throw cancelled."; return; }
+        if(!dartHeld)
+        {
+            if(!valid||!hovered||flying||darts501&&dartLeg.Winner is not null||
+                !ImGui.IsItemClicked(ImGuiMouseButton.Left)) return;
+            dartHeld=true; dartPress=mouse; dartPressRadius=radius; dartNotice="";
+            dartAim=new((mouse.X-center.X)/radius,(mouse.Y-center.Y)/radius);
+            dartSamples.Clear();
+        }
+        if(ImGui.IsMouseClicked(ImGuiMouseButton.Right)) { CancelDartGesture(); dartNotice="Throw cancelled."; return; }
+        var motion=(mouse-dartPress)/dartPressRadius;
+        var now=dartClock.Elapsed.TotalSeconds;
+        dartSamples.Add(new(now,new(motion.X,motion.Y)));
+        while(dartSamples.Count>100||dartSamples.Count>2&&dartSamples[1].Time<now-.16) dartSamples.RemoveAt(0);
+        if(!ImGui.IsMouseReleased(ImGuiMouseButton.Left))
+        {
+            if(!ImGui.IsMouseDown(ImGuiMouseButton.Left)) CancelDartGesture();
+            return;
+        }
+        bool accepted=DartFlick.TryRelease(dartAim,dartSamples,dartDistance,dartSensitivity,
+            (ulong)Random.Shared.NextInt64(),out var dart);
+        CancelDartGesture();
+        if(!accepted) { dartNotice="No throw. Hold, flick upward, then release."; return; }
+        if(dartNewVisit) { dartMarks.Clear(); dartNewVisit=false; }
+        dartMarks.Add(dart); dartLast=dart; dartFlightStart=stamp;
+        if(darts501)
+        {
+            dartLastScore=dartLeg.Throw(dart.Landing);
+            dartNewVisit=dartLastScore is {Result:DartVisitResult.TurnEnded or DartVisitResult.Bust};
+            if(dartLastScore is {Result:DartVisitResult.Bust,Shooter:var busted})
+                dartNotice=$"Player {busted+1} busted. Visit score restored.";
+            if(dartLastScore is {Result:DartVisitResult.Won,Shooter:var winner})
+                dartNotice=$"Player {winner+1} wins the leg.";
+        }
+        else
+        {
+            practiceThrows++; practiceTotal+=dart.Hit.Points;
+            dartNewVisit=dartMarks.Count==3;
+        }
+    }
+
+    private void DrawDartCompactScores()
+    {
+        if(darts501) AccentText($"P1  {dartLeg.Remaining(0)}    P2  {dartLeg.Remaining(1)}    ·    {DartTurnLabel()}");
+        else AccentText($"Practice  ·  {practiceThrows} darts  ·  {practiceTotal} points");
+    }
+    private string DartTurnLabel()=>dartLeg.Winner is int winner?$"Player {winner+1} wins":
+        $"Player {dartLeg.Shooter+1}  /  {3-dartLeg.DartsUsed} darts left";
+    private void DrawDartScores(float unit)
+    {
+        AccentText(darts501?"LOCAL 501":"PRACTICE");
+        ImGui.Separator();
+        if(darts501)
+        {
+            DisplayHeading($"P1  ·  {dartLeg.Remaining(0)}");
+            DisplayHeading($"P2  ·  {dartLeg.Remaining(1)}");
+            ImGui.TextWrapped(DartTurnLabel());
+            ImGui.TextDisabled("Double out");
+        }
+        else
+        {
+            ImGui.TextUnformatted($"{practiceThrows} darts  ·  {practiceTotal} points");
+            if(practiceThrows>0) ImGui.TextUnformatted($"{3d*practiceTotal/practiceThrows:0.0} per 3 darts");
+        }
+        ImGui.Dummy(new(0,5*unit));
+        ImGui.Separator();
+        AccentText("DARTS THIS VISIT");
+        if(dartMarks.Count==0) ImGui.TextDisabled("Waiting for a throw");
+        for(int i=0;i<dartMarks.Count;i++)
+        {
+            var hit=dartMarks[i].Hit;
+            ImGui.TextUnformatted($"{i+1}.  {hit.Label}  ·  {hit.Points} pts");
+        }
+        if(dartLast is { } last)
+        {
+            ImGui.Separator();
+            AccentText(last.Feedback);
+            ImGui.TextUnformatted($"Pace  {last.Pace:0.0} / {DartFlick.IdealPace:0.0}");
+        }
+    }
+
+    private void DrawDartboard(ImDrawListPtr dl,Vector2 center,float radius,Vector2 top,Vector2 size,float unit,bool hover)
+    {
+        var edge=top+size;
+        Vector2 At(double angle,double r)=>center+new Vector2((float)(Math.Sin(angle)*r*radius),-(float)(Math.Cos(angle)*r*radius));
+        Vector2 Point(V p)=>center+new Vector2((float)p.X,(float)p.Y)*radius;
+        dl.PushClipRect(top,edge,true);
+        try
+        {
+            dl.AddRectFilled(top,edge,0xff141921,8*unit);
+            dl.AddCircleFilled(center,(float)DartBoard.Face*radius+5*unit,0xff423124,96);
+            dl.AddCircleFilled(center,(float)DartBoard.Face*radius,0xff171a1b,96);
+            for(int i=0;i<20;i++)
+            {
+                bool dark=i%2==0;
+                uint bed=dark?0xff272623:0xffd6dfeb;
+                uint band=dark?0xff4448c5:0xff548137;
+                double middle=i*DartBoard.Wedge;
+                double a=middle-DartBoard.Wedge*.5, b=middle+DartBoard.Wedge*.5;
+                Ring(a,b,DartBoard.OuterBull,DartBoard.TrebleIn,bed);
+                Ring(a,b,DartBoard.TrebleIn,DartBoard.TrebleOut,band);
+                Ring(a,b,DartBoard.TrebleOut,DartBoard.DoubleIn,bed);
+                Ring(a,b,DartBoard.DoubleIn,1,band);
+                dl.AddLine(At(a,DartBoard.OuterBull),At(a,1),0xc2ada99c,Math.Max(.8f,unit));
+                string label=DartBoard.Clockwise[i].ToString();
+                float font=Math.Clamp(radius*.12f,12*unit,25*unit);
+                var labelSize=ImGui.CalcTextSize(label)*(font/ImGui.GetFontSize());
+                dl.AddText(ImGui.GetFont(),font,At(middle,1.145)-labelSize*.5f,0xffebf0f3,label);
+            }
+            dl.AddCircleFilled(center,(float)DartBoard.OuterBull*radius,0xff548137,28);
+            dl.AddCircleFilled(center,(float)DartBoard.Bull*radius,0xff4448c5,24);
+            foreach(double r in new[]{DartBoard.Bull,DartBoard.OuterBull,DartBoard.TrebleIn,DartBoard.TrebleOut,DartBoard.DoubleIn,1d})
+                dl.AddCircle(center,(float)r*radius,0xc2ada99c,100,Math.Max(.8f,unit));
+
+            for(int i=0;i<dartMarks.Count;i++)
+            {
+                var dart=dartMarks[i];
+                bool newest=i==dartMarks.Count-1;
+                float t=newest?Math.Clamp((Environment.TickCount64-dartFlightStart)/255f,0,1):1;
+                var hit=Point(dart.Landing);
+                var tip=t>=1?hit:Vector2.Lerp(top+new Vector2(size.X*.51f,size.Y*.99f),hit,t*t*(3-2*t));
+                var butt=tip+new Vector2(-13,22)*unit;
+                dl.AddLine(tip,butt,0xff818a97,3*unit);
+                dl.AddTriangleFilled(butt+new Vector2(-4,4)*unit,butt+new Vector2(6,-2)*unit,butt+new Vector2(-2,-8)*unit,
+                    newest?CircuitCyan:Gold);
+                if(t>=1)
+                {
+                    dl.AddCircleFilled(hit,2.8f*unit,newest?CircuitCyan:Gold,12);
+                    if(newest&&!darts501)
+                    {
+                        dl.AddLine(Point(dart.Aim),hit,0xa0ffea94,1.2f*unit);
+                        dl.AddCircle(Point(dart.Aim),5*unit,0xb0ffea94,16);
+                    }
+                }
+            }
+            if((dartHeld||hover)&&!(darts501&&dartLeg.Winner is not null))
+            {
+                var p=dartHeld?Point(dartAim):ImGui.GetIO().MousePos;
+                uint ink=dartHeld?CircuitCyan:0xffdde6eb;
+                dl.AddCircle(p,7*unit,ink,20,1.4f*unit);
+                dl.AddLine(p-new Vector2(10*unit,0),p+new Vector2(10*unit,0),ink);
+                dl.AddLine(p-new Vector2(0,10*unit),p+new Vector2(0,10*unit),ink);
+            }
+        }
+        finally { dl.PopClipRect(); }
+        void Ring(double a,double b,double r0,double r1,uint color)
+        {
+            for(int n=0;n<8;n++)
+            {
+                double left=a+(b-a)*n/8,right=a+(b-a)*(n+1)/8;
+                dl.AddQuadFilled(At(left,r0),At(left,r1),At(right,r1),At(right,r0),color);
+            }
+        }
+    }
+}

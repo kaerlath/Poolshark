@@ -10,6 +10,7 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     public TableStyle PracticeTable { get; set; }
     public bool PracticeGuides { get; set; }=true;
     public GuideMode? PracticeAimGuide { get; set; }
+    public float DartSensitivity { get; set; }=1;
     public string CustomRelay { get; set; }="";
     public List<SavedTournament> TournamentAccess { get; set; }=[];
 }

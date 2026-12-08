@@ -94,7 +94,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         long stamp=Environment.TickCount64;
         double elapsed=(stamp-lastUiClock)/1000d;
         lastUiClock=stamp;
-        if(!onlineMode && matchMode && localStarted && (!ComputerMatch||open))
+        if(!dartsMode&&!onlineMode && matchMode && localStarted && (!ComputerMatch||open))
         {
             int expired=match.State.Shooter;
             if(match.AdvanceClock(elapsed))
@@ -105,7 +105,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
         }
         help.Draw();
-        if(!open) { if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
+        if(!open) { CancelDartGesture(); if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
         { seats.Remember(candidate with {Seat=online.Seat,Owner=candidate.Owner||online.Owner}); pendingSeatCheck=null; }
@@ -143,7 +143,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
             carry-=Practice.StepSeconds;
         }
-        RunComputerTurn(stamp);
+        if(!dartsMode) RunComputerTurn(stamp);
 
         var unit=ImGui.GetFontSize()/16;
         var view=ImGui.GetMainViewport().WorkSize;
@@ -162,6 +162,11 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         {
             if(!shown) return;
             DrawNavigation(unit);
+            if(dartsMode)
+            {
+                DrawDarts(unit);
+                return;
+            }
             DrawEndTable();
             if(onlineMode && showConnect)
             {

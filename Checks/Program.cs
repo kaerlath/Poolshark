@@ -6,6 +6,7 @@ if(args is ["relay",var address,var admin]) { await RelayChecks.Run(address,admi
 if(args is ["room"]) { await RoomChecks.Run(); return; }
 if(args is ["tournament"]) { TournamentChecks.Run(); return; }
 if(args is ["computer"]) { ComputerChecks.Run(); return; }
+if(args is ["darts"]) { DartChecks.Run(); return; }
 
 static void Require(bool condition,string msg)
 {
