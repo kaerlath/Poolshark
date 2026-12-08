@@ -181,12 +181,14 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             DrawClock();
             var avail=ImGui.GetContentRegionAvail();
             bool wide=avail.X>=(IsMatch?920:725)*unit&&avail.Y>=350*unit;
-            float left=wide?104*unit:0,right=wide&&IsMatch?196*unit:0;
+            float naturalGutter=(avail.X-Math.Max(0,(avail.Y-138*unit)/1.55f*2.82f))*.5f;
+            float left=wide?Math.Clamp(naturalGutter,140*unit,188*unit):0,right=wide&&IsMatch?196*unit:0;
             Vector2 layoutStart=ImGui.GetCursorScreenPos();
             float central=avail.X-left-right;
             float scale=Math.Max(1,Math.Min(central/2.82f, (avail.Y-138*unit)/1.55f));
             Vector2 size=new(2.82f*scale,1.55f*scale);
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX()+left+Math.Max(0,(central-size.X)*.5f));
+            float boardX=Math.Clamp((avail.X-size.X)*.5f,left,Math.Max(left,avail.X-right-size.X));
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX()+boardX);
             var start=ImGui.GetCursorScreenPos();
             ImGui.InvisibleButton("##bed",size,ImGuiButtonFlags.MouseButtonLeft|ImGuiButtonFlags.MouseButtonRight);
             var dl=ImGui.GetWindowDrawList();
