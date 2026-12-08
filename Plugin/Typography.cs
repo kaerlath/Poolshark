@@ -102,16 +102,17 @@ internal sealed partial class TableWindow
         void Play(bool local)
         {
             collections=showTournaments=false;
-            if(!onlineMode&&matchMode==local) return;
+            if(!onlineMode&&matchMode==local&&!computerMode) return;
+            CancelComputerTurn(); computerMode=false;
             if(onlineMode) { onlineMode=false; showConnect=false; lobbyOpened=false; online.Dispose(); pendingSeatCheck=null; }
             matchMode=local; localStarted=false; localRack=0; localFeed.Clear(); match.Rack(); ResetAim();
         }
-        if(Tab("Practice",main&&!onlineMode&&!matchMode,lockedMode&&matchMode)) Play(false);
-        if(Tab("Local Match",main&&!onlineMode&&matchMode,lockedMode&&!matchMode)) Play(true);
+        if(Tab("Practice",main&&!onlineMode&&(!matchMode||computerMode),lockedMode&&matchMode)) Play(false);
+        if(Tab("Local Match",main&&!onlineMode&&matchMode&&!computerMode,lockedMode&&(!matchMode||computerMode))) Play(true);
         if(Tab("Public Lobby",main&&onlineMode&&showConnect,lockedMode))
         {
             collections=showTournaments=false;
-            if(!onlineMode) { ResetAim(); onlineMode=true; mirror.Rack(); shownSeq=-1; }
+            if(!onlineMode) { CancelComputerTurn(); computerMode=false; ResetAim(); onlineMode=true; mirror.Rack(); shownSeq=-1; }
             showConnect=true;
         }
         if(onlineMode&&!string.IsNullOrEmpty(room)&&Tab("Match Table",main&&!showConnect))

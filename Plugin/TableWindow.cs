@@ -40,9 +40,9 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private bool MyTurn => online.Connected && frame is { } f && online.Seat==ShooterSeat(f) &&
         f.Session?.WaitingForPlayers!=true && !f.Moving;
     private bool ClockReady => Options.ShotClockSeconds==0 || frame?.Clock?.Running==true;
-    private bool CanPlace => onlineMode?MyTurn && ClockReady && frame?.NeedsPlacement==true:!matchMode||localStarted&&match.NeedsPlacement;
+    private bool CanPlace => onlineMode?MyTurn && ClockReady && frame?.NeedsPlacement==true:!matchMode||localStarted&&!ComputerTurn&&match.NeedsPlacement;
     private bool CanShoot => onlineMode?MyTurn && ClockReady && frame is { NeedsPlacement:false,Aborted:false } f &&
-        f.State.Phase!=EightBallPhase.Finished:!matchMode||localStarted&&match.CanShoot;
+        f.State.Phase!=EightBallPhase.Finished:!matchMode||localStarted&&!ComputerTurn&&match.CanShoot;
     private MatchOptions createOptions=new(AimGuide:GuideMode.Limited);
     private MatchOptions Options => onlineMode?frame?.Options??default:matchMode?match.Options:default;
     private EightBallState RulesState => onlineMode?frame?.State??default:match.State;
@@ -56,7 +56,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private int callBall=-1,callPocket=-1;
     private bool push, waitingForShot;
     private static readonly string[] PocketNames=["Top left","Top side","Top right","Bottom left","Bottom side","Bottom right"];
-    public void Dispose() { online.Dispose(); lobby.Dispose(); fonts.Dispose(); }
+    public void Dispose() { CancelComputerTurn(); online.Dispose(); lobby.Dispose(); fonts.Dispose(); }
     private bool open, locked, placing;
     private double angle, carry;
     private float elevation;
@@ -94,17 +94,18 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         long stamp=Environment.TickCount64;
         double elapsed=(stamp-lastUiClock)/1000d;
         lastUiClock=stamp;
-        if(!onlineMode && matchMode && localStarted)
+        if(!onlineMode && matchMode && localStarted && (!ComputerMatch||open))
         {
             int expired=match.State.Shooter;
             if(match.AdvanceClock(elapsed))
             {
-                LocalNote($"Player {expired+1} ran out of time.");
+                CancelComputerTurn();
+                LocalNote($"{LocalPlayer(expired)} ran out of time.");
                 EndLocalTurn(); ResetAim();
             }
         }
         help.Draw();
-        if(!open) return;
+        if(!open) { if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
         { seats.Remember(candidate with {Seat=online.Seat,Owner=candidate.Owner||online.Owner}); pendingSeatCheck=null; }
@@ -133,8 +134,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                     if(moving&&!match.Table.Active)
                     {
                         var pots=match.Table.Events.Where(e=>e.Kind==ShotEventKind.Pocket&&e.Ball!=0).Select(e=>e.Ball).ToArray();
-                        if(pots.Length>0) LocalNote($"Player {shotBy+1} pocketed {string.Join(", ",pots)}.");
-                        if(match.LastRuling?.Foul is { } foul && foul!=Foul.None) LocalNote($"Player {shotBy+1} — {FeedText.FoulLabel(foul)}.");
+                        if(pots.Length>0) LocalNote($"{LocalPlayer(shotBy)} pocketed {string.Join(", ",pots)}.");
+                        if(match.LastRuling?.Foul is { } foul && foul!=Foul.None) LocalNote($"{LocalPlayer(shotBy)} — {FeedText.FoulLabel(foul)}.");
                         EndLocalTurn();
                     }
                 }
@@ -142,6 +143,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
             carry-=Practice.StepSeconds;
         }
+        RunComputerTurn(stamp);
 
         var unit=ImGui.GetFontSize()/16;
         var view=ImGui.GetMainViewport().WorkSize;
@@ -168,6 +170,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
             if(onlineMode && frame is { Guests:not null } statusFrame) DrawSession(statusFrame);
             if(onlineMode&&frame?.Tournament==true) DrawForfeit();
+            DrawComputerSetup();
             if(matchMode && !onlineMode && !localStarted)
             {
                 var current=match.Options; PickOptions(ref current);
@@ -178,7 +181,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 if(ImGui.Button("Start rack"))
                 {
                     match.Rack(current.Breaker(++localRack));
-                    LocalNote($"New rack. Player {match.State.Shooter+1} to break.");
+                    LocalNote($"New rack. {LocalPlayer(match.State.Shooter)} to break.");
                     localStarted=true; lastUiClock=Environment.TickCount64;
                 }
             }
@@ -254,13 +257,15 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             float ballRadius=(float)Practice.Radius*scale;
             var remote=onlineMode&&!game.Active&&!ready&&frame is { Aim: { } remoteAim } af&&!game.Cue.Pocketed&&remoteAim.Seat==ShooterSeat(af)?
                 remoteAim:null;
-            if(ready || remote is not null)
+            var bot=ComputerTurn&&!game.Active?computerAim:null;
+            if(ready || remote is not null || bot is not null)
             {
                 var cue=Screen(game.Cue.Position);
-                double heading=remote?.Angle??angle;
+                double heading=remote?.Angle??bot?.Angle??angle;
                 var direction=new Vector2((float)Math.Cos(heading),(float)Math.Sin(heading));
-                float cuePower=remote is null?power:(float)(100*(remote.Speed-.05)/4.95);
-                double lift=remote?.Elevation??Elevation;
+                double? controlledSpeed=remote?.Speed??bot?.Speed;
+                float cuePower=controlledSpeed is double speedHint?(float)(100*(speedHint-.05)/4.95):power;
+                double lift=remote?.Elevation??bot?.Elevation??Elevation;
                 if(ready&&ActiveGuide==GuideMode.Limited)
                 {
                     dl.AddLine(cue,Screen(GuideCalculator.LimitedEnd(game,angle)),locked?Gold:Mint,1.35f*unit);
@@ -284,7 +289,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                         dl.AddLine(Screen(target),Screen(end),Gold,1.55f*unit);
                 }
                 var back=cue-direction*(ballRadius+scale*(.035f+.001f*cuePower));
-                DrawCue(dl,back,direction,scale*(float)Math.Cos(lift),remote?.Cue??settings.Cue);
+                DrawCue(dl,back,direction,scale*(float)Math.Cos(lift),remote?.Cue??(bot is not null?CueStyle.Azure:settings.Cue));
             }
             foreach(var b in game.Balls)
                 { 
@@ -315,12 +320,12 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             if(ImGui.Button(readyFrame?.Tournament==true?"Tournament rack":session is not null?(isReady?"Cancel ready":"Ready for rematch"):"Rack"))
             {
                 if(canReady && session is not null) online.Send(new(isReady?"unready-rack":"ready-rack",session.Rack));
-                else if(onlineMode) Send("rack"); else if(matchMode) {match.Rack();localStarted=false;} else practice.Rack();
+                else if(onlineMode) Send("rack"); else if(matchMode) {CancelComputerTurn();match.Rack();localStarted=false;} else practice.Rack();
                 ResetAim();
             }
             ImGui.EndDisabled();
             ImGui.SameLine();
-            ImGui.BeginDisabled(game.Active);
+            ImGui.BeginDisabled(game.Active||ComputerTurn);
             ImGui.BeginDisabled(!CanPlace);
             if(ImGui.Button(placing?"Cancel placement":"Place cue")) placing=!placing;
             ImGui.EndDisabled();
@@ -355,7 +360,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
             ImGui.EndDisabled();
             ImGui.EndDisabled();
-            if(IsMatch && !game.Active && (onlineMode?MyTurn:true))
+            if(IsMatch && !game.Active && (onlineMode?MyTurn:!ComputerTurn))
             {
                 if(RulesState.PushDecision)
                 {
@@ -530,9 +535,10 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     {
         var s=match.State;
         if(match.Aborted) return "Match stopped  /  Rack to restart";
-        if(s.Winner is int winner) return $"Player {winner+1} wins  /  Rack for a new match";
-        if(game.Active) return $"Player {s.Shooter+1}  /  Shot in motion";
-        var player=$"Player {s.Shooter+1}  /  {(s.Phase==EightBallPhase.Break?"Break":s.Group.ToString())}";
+        if(s.Winner is int winner) return $"{LocalPlayer(winner)} won  /  Rack for a new match";
+        if(game.Active) return $"{LocalPlayer(s.Shooter)}  /  Shot in motion";
+        if(ComputerTurn) return computerAim is null?$"{LocalPlayer(1)} is thinking…":$"{LocalPlayer(1)} is aiming…";
+        var player=$"{LocalPlayer(s.Shooter)}  /  {(s.Phase==EightBallPhase.Break?"Break":s.Group.ToString())}";
         if(match.NeedsPlacement) return $"{player}  /  {(s.Phase==EightBallPhase.Break?"Place behind the head string":$"Ball in hand ({match.LastRuling?.Foul})")}";
         return $"{player}  /  {(s.PushDecision?"Take the shot or pass it back":"Click to lock; Fine Aim to trim")}";
     }

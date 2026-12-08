@@ -25,6 +25,7 @@
 ## Choose a game
 
 - **Practice** is free play. Choose the guide setting before your first shot or use **Rack** to unlock the setting again.
+- **Play computer** in Practice opens a local 8-ball or 9-ball rack against a Beginner, Intermediate, or Advanced opponent. Set guides separately and optionally skip the visible aiming pause.
 - **Local Match** is two seats on one client. Choose a game, skill level, table style, guides, and clock before clicking **Start rack**.
 - **Public lobby** lists tables, game and skill, occupied seats, and whether guides and a clock are enabled. Pick an editable guest name and table title to create a room. **Join as player** takes an available seat. **Spectate** is read-only. Reconnect with the same ticket while your room still exists. Don’t share a seat ticket except with its intended player. A relay restart can expire rooms.
 - **Eight-ball Slop** allows eligible legal pots without a call. **Call the 8 pocket** requires selecting the pocket for the eight. **Call Ball + Pocket** requires the ball and pocket on ordinary shots. Missing a call passes the turn without awarding ball in hand. The break in this mode is free; a dry break does not give ball in hand, but a scratch does.

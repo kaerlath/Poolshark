@@ -33,10 +33,10 @@ internal sealed partial class TableWindow
     private void EndLocalTurn()
     {
         if(match.Aborted) LocalNote("Rack stopped by the simulation.");
-        else if(match.State.Winner is int winner) LocalNote($"Player {winner+1} won the rack.");
-        else if(match.NeedsPlacement) LocalNote($"Player {match.State.Shooter+1} has ball in hand.");
-        else if(match.State.PushDecision) LocalNote($"Player {match.State.Shooter+1} can accept or return the push-out.");
-        else LocalNote($"Player {match.State.Shooter+1} to shoot.");
+        else if(match.State.Winner is int winner) LocalNote($"{LocalPlayer(winner)} won the rack.");
+        else if(match.NeedsPlacement) LocalNote($"{LocalPlayer(match.State.Shooter)} has ball in hand.");
+        else if(match.State.PushDecision) LocalNote($"{LocalPlayer(match.State.Shooter)} can accept or return the push-out.");
+        else LocalNote($"{LocalPlayer(match.State.Shooter)} to shoot.");
     }
     private void DrawMatchFeed()
     {
@@ -63,7 +63,7 @@ internal sealed partial class TableWindow
         var f=onlineMode?frame:null;
         int? winner=onlineMode?f?.State.Winner:matchMode&&localStarted?match.State.Winner:null;
         if(winner is not int seat) { bannerKey=""; return; }
-        string name=f is null?$"Player {seat+1}":f.Options.Doubles?$"Team {seat+1}":SeatName(f,seat);
+        string name=f is null?LocalPlayer(seat):f.Options.Doubles?$"Team {seat+1}":SeatName(f,seat);
         string key=$"{(onlineMode?room:"local")}/{f?.Session?.Rack??localRack}/{seat}";
         if(bannerKey!=key) { bannerAge=0; bannerKey=key; }
         bannerAge+=Math.Clamp(ImGui.GetIO().DeltaTime,0f,.10f);
