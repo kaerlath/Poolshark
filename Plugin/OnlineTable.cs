@@ -17,6 +17,7 @@ internal sealed class OnlineTable : IDisposable
         public volatile string Status="Connecting…";
         public volatile int Seat=-2;
         public volatile bool Owner;
+        public volatile string? GuestId;
         public volatile int Rejected;
         public void Dispose()
         {
@@ -30,6 +31,7 @@ internal sealed class OnlineTable : IDisposable
     public string ConnectionStatus => link?.Status ?? Status;
     public int Seat => link?.Seat ?? -2;
     public bool Owner => link?.Owner==true;
+    public string? GuestId=>link?.GuestId;
     public bool Connecting => link?.Status=="Connecting…";
     public int Rejected => link?.Rejected??0;
     public bool Connected => link?.Socket.State==WebSocketState.Open && Seat!=-2;
@@ -49,6 +51,7 @@ internal sealed class OnlineTable : IDisposable
         var current=new Link();
         link=current;
         current.Socket.Options.CollectHttpResponseDetails=true;
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Rotation","1");
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         if(displayName?.Trim() is {Length:>0 and <=64} name)
             current.Socket.Options.SetRequestHeader("X-Poolshark-Display",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name)));
@@ -65,7 +68,7 @@ internal sealed class OnlineTable : IDisposable
         try
         {
             await c.Socket.ConnectAsync(endpoint,connectionTimeout.Token);
-            byte[] buffer=new byte[65536];
+            byte[] buffer=new byte[131072];
             while(!ct.IsCancellationRequested)
             {
                 int count=0;
@@ -82,9 +85,11 @@ internal sealed class OnlineTable : IDisposable
                 if(message?.Kind=="welcome")
                 {
                     c.Owner=message.CanEndTable;
+                    c.GuestId=message.GuestId;
                     c.Seat=message.Seat;
                     c.Status=message.Seat<0?"Spectating":$"Connected as Player {message.Seat+1}";
                 }
+                if(message?.CurrentSeat is int changed) c.Seat=changed;
                 if(message?.Frame is { Balls.Length:10 or 16 } frame) c.Frame=frame;
                 if(message?.Error is string error) { c.Status=error; if(message.Kind=="rejected") c.Rejected++; }
                 else if(message?.Kind=="frame" && c.Seat!=-2)
@@ -108,9 +113,39 @@ internal sealed class OnlineTable : IDisposable
     public bool Send(RelayAction action)
     {
         var c=link;
-        if(!Connected || c is null || c.Seat<0 || !c.Sending.Wait(0)) return false;
+        bool watchAction=action.Kind is "challenge" or "cancel-challenge";
+        if(!Connected || c is null || (c.Seat<0)!=watchAction || !c.Sending.Wait(0)) return false;
         _=Transmit(c,action);
         return true;
+    }
+
+    public void LeaveWatcher()
+    {
+        var c=link;
+        if(c is null) return;
+        link=null; Status="Disconnected";
+        _=Leave(c);
+        static async Task Leave(Link c)
+        {
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try
+            {
+                await c.Sending.WaitAsync(timeout.Token);
+                try
+                {
+                    if(c.Socket.State==WebSocketState.Open)
+                    {
+                        var bytes=JsonSerializer.SerializeToUtf8Bytes(new RelayAction("leave-watch",0),Json);
+                        await c.Socket.SendAsync(bytes.AsMemory(),WebSocketMessageType.Text,true,timeout.Token);
+                        if(c.Socket.State==WebSocketState.Open)
+                            await c.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"Left table",timeout.Token);
+                    }
+                }
+                finally { c.Sending.Release(); }
+            }
+            catch(Exception e) when(e is WebSocketException or OperationCanceledException or InvalidOperationException) {}
+            finally { c.Dispose(); }
+        }
     }
 
     private static async Task Transmit(Link c,RelayAction action)

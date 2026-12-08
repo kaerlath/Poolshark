@@ -46,7 +46,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         var name=Clean(input.Name,64);
         if(name is null||!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1)) return Results.BadRequest(new { error="Enter a guest name and valid team." });
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
-        var guest=room.Claim(name,input.Spectate,input.Cue,team:input.Team);
+        var guest=room.Claim(name,input.Spectate,input.Cue,team:input.Team,rotationAware:input.SupportsRotation);
         if(guest is null) return Results.Conflict(new { error="No places are available for that role." });
         return Results.Ok(guest.Ticket(id));
     }

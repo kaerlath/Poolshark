@@ -32,6 +32,7 @@
 - **Nine-ball Standard** requires first contact with the lowest ball. A legal nine wins, including a combination. An eligible push-out lets the other player take the shot or pass it back.
 - **Break order** lets regular matches alternate, pick a fixed breaker, or randomize each rack. For doubles the choice is by team. Tournament matches always randomize the breaker.
 - **Private tables** takes the table code and access token from your host. **Connection settings** only sets the relay address. A blank address uses the default relay.
+- **Winner stays** is optional for public singles. Spectators use **Challenge Winner** to queue for the losing seat, or **Leave Table** to return to the lobby and drop out of the queue. **Session scores** tracks each player's wins and losses across seat changes.
 - **Tournaments** offers four- or eight-player singles events with single or double elimination. Registration closes automatically when full. Reopen the bracket to follow results, spectate, or take your next assigned seat. Each bracket match is one rack.
 - **60-second shot clock** starts when both seats connect in a timed online room. It pauses while balls roll and includes placement time. Timeout passes the turn without granting new ball in hand. Three missed clocks in a row on your own turns lose the rack. An accepted shot resets your own streak.
 - **Shot guides** apply to both seats if enabled when starting the match. They show the first part of a shot, not a guarantee of later rebounds or a pot.

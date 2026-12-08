@@ -136,8 +136,60 @@ static class RoomChecks
         Require(publicRoom.Join(host.Seat,host.GuestId) is null,"closed table rejects previous player");
         await PersistentDoubles(ct);
         NamedPrivateSpectators(ct);
+        await WinnerStays(ct);
         Console.WriteLine("PASS guest identities, duplicate-name seats, spectator role, safe public listings and reconnect");
         Console.WriteLine("PASS in-process relay authority: seats, stale/wrong-seat/spectator rejection, live shot, late join, seat reconnect, identical final snapshots, table isolation");
+    }
+
+    private static async Task WinnerStays(CancellationToken ct)
+    {
+        var room=new Room(["one","two"],"watch",ct,"Rotation",new(ShotClockSeconds:60,WinnerStays:true));
+        var alice=room.Claim("Same Name",false,owner:true)!;
+        Require(room.Claim("Old client",false) is null,"legacy client cannot reserve a rotation seat");
+        var bob=room.Claim("Bob",false,rotationAware:true)!;
+        var first=room.Claim("First",true)!;
+        var second=room.Claim("Same Name",true)!;
+        var third=room.Claim("Third",true)!;
+        var p0=room.Join(0,alice.GuestId,rotationAware:true)!;
+        var p1=room.Join(1,bob.GuestId,rotationAware:true)!;
+        var w0=room.Join(-1,first.GuestId,rotationAware:true)!;
+        var w1=room.Join(-1,second.GuestId,rotationAware:true)!;
+        var w2=room.Join(-1,third.GuestId,rotationAware:true)!;
+        RelayNotice Latest(Peer p)
+        {
+            RelayNotice? result=null;
+            while(p.Out.Reader.TryRead(out var notice)) result=notice;
+            return result??throw new Exception("No rotation snapshot received");
+        }
+        room.Act(w0,new("challenge",0));
+        room.Act(w1,new("challenge",0));
+        room.Act(w2,new("challenge",0));
+        Require(Latest(p1).Frame!.Session!.Challenges!.Select(q=>q.GuestId).SequenceEqual([first.GuestId,second.GuestId,third.GuestId]),"FIFO challenge order");
+        await Task.Delay(90,ct);
+        room.Act(w0,new("leave-watch",0));
+        Require(Latest(p1).Frame!.Session!.Challenges!.Select(q=>q.GuestId).SequenceEqual([second.GuestId,third.GuestId]),"leaving removes the queued viewer");
+        for(int i=0;i<5;i++) room.TickClock(60);
+        var result=Latest(w1);
+        Require(result.CurrentSeat==0&&result.Frame!.State.Winner==1&&p0.Role==-1&&p1.Role==1,"winner stays and next connected challenger takes the losing seat");
+        var session=result.Frame!.Session!;
+        Require(session.Standings!.Any(s=>s.GuestId==alice.GuestId&&s.Losses==1)&&session.Standings!.Any(s=>s.GuestId==bob.GuestId&&s.Wins==1),
+            "result credited to actual participants before changing seats");
+        Require(room.Lookup("Bearer "+second.Token)?.Seat==0&&room.Lookup("Bearer "+alice.Token)?.Seat==-1,"original tokens follow participant identity, not seat");
+        room.Act(w1,new("leave-watch",0));
+        var fallback=Latest(w2);
+        Require(fallback.CurrentSeat==0&&p1.Role==1,"a leave racing with seating advances the next challenger");
+        room.Act(p0,new("ready-rack",1));
+        Require(Latest(p0).Kind=="rejected","outgoing player cannot ready the rack");
+        await Task.Delay(90,ct);
+        room.Act(w2,new("ready-rack",1));
+        room.Act(p1,new("ready-rack",1));
+        Require(Latest(w2).Frame!.Session is {Rack:2},"winner and new challenger ready up");
+        for(int i=0;i<5;i++) room.TickClock(60);
+        var later=Latest(w2).Frame!.Session!.Standings!;
+        Require(later.Any(s=>s.GuestId==third.GuestId&&s.Wins==1)&&later.Any(s=>s.GuestId==bob.GuestId&&s.Wins==1&&s.Losses==1),
+            "session scores span different pairings");
+        room.Close();
+        Console.WriteLine("PASS Winner Stays FIFO, spectator exit, in-place seats, rematch readiness and participant scores");
     }
 
     private static void NamedPrivateSpectators(CancellationToken ct)

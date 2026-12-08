@@ -26,6 +26,9 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private Task<GuestTicket>? joining;
     private readonly SeatHistory seats=new();
     private SavedSeat? pendingSeatCheck,endTarget;
+    private readonly List<SavedSeat> watchTickets=[];
+    private int lastObservedSeat=-2;
+    private SavedSeat? OwnedTable=>online.Owner&&room.Length!=0?new(url,room,token,online.Seat,true):seats.Find(url,room) is {Owner:true} owned?owned:null;
     private Task? ending;
     private bool showEnd;
     private string endNotice="";
@@ -78,7 +81,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     {
         open=true;
         if(ending is not null) return;
-        if(!onlineMode || seats.Find(url,room) is not { Owner:true } owned)
+        if(!onlineMode || OwnedTable is not { } owned)
         { endNotice="Only the creator can end the current online table."; return; }
         endTarget=owned;
         showEnd=true;
@@ -105,6 +108,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
         { seats.Remember(candidate with {Seat=online.Seat,Owner=candidate.Owner||online.Owner}); pendingSeatCheck=null; }
+        TrackRole();
         if(onlineMode && seenRejection!=online.Rejected) {seenRejection=online.Rejected;waitingForShot=false;}
         if(onlineMode && waitingForShot && !online.Connected) waitingForShot=false;
         var io=ImGui.GetIO();
@@ -299,7 +303,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             if(wide) DrawMatchSidebars(layoutStart,avail.X,left,right,size.Y,unit);
             else DrawCompactMatchPanels(unit);
             if(onlineMode&&online.Seat==-1)
-                ImGui.TextDisabled("Spectating · read-only");
+                DrawWatcherActions();
             else
             {
             var readyFrame=onlineMode?frame:null;
@@ -402,6 +406,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             {
                 closed.GetAwaiter().GetResult();
                 if(target is not null) seats.Forget(target.Url,target.Table);
+                if(target is not null) watchTickets.RemoveAll(t=>SameRelay(t.Url,target.Url)&&t.Table==target.Table);
                 if(target?.Table==room && target.Url==url)
                 {
                     online.Dispose(); pendingSeatCheck=null; room=token=""; showConnect=true;
@@ -462,6 +467,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     {
         url=handle.Url; room=handle.Table; token=handle.Token;
         pendingSeatCheck=handle;
+        lastObservedSeat=-2;
         ResetAim(); shownSeq=-1; shownShooter=-1;
         string name=string.IsNullOrWhiteSpace(guestName)?characterLabel():guestName;
         online.Connect(url,room,token,resume,name);
@@ -479,7 +485,13 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     {
         if(f.Session is { } session)
         {
-            ImGui.TextUnformatted($"Rack {session.Rack}  ·  Session {session.HomeWins}–{session.AwayWins}");
+            ImGui.TextUnformatted(f.Options.WinnerStays?$"Rack {session.Rack}  ·  Winner stays":
+                $"Rack {session.Rack}  ·  Session {session.HomeWins}–{session.AwayWins}");
+            if(f.Options.WinnerStays)
+            {
+                ImGui.SameLine();
+                DrawStandings(session);
+            }
             if(!f.Tournament&&(f.Aborted||f.State.Phase==EightBallPhase.Finished))
             {
                 ImGui.SameLine();

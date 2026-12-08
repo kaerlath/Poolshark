@@ -136,7 +136,7 @@ internal sealed partial class TableWindow
         ImGui.TextDisabled("SELECTED TABLE");
         AccentText(table.Title);
         var o=table.Options;
-        ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.Doubles?"Scotch doubles":"Singles")} · {o.SkillLabel}");
+        ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.Doubles?"Scotch doubles":o.WinnerStays?"Winner stays":"Singles")} · {o.SkillLabel}");
         ImGui.TextWrapped($"{StyleName(o.Table)} · Guides: {o.EffectiveGuide} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
         ImGui.TextWrapped($"{table.Seats}/{o.SeatsRequired} seated · {table.Viewers} watching");
         ImGui.BeginDisabled(LobbyBusy);
@@ -175,9 +175,11 @@ internal sealed partial class TableWindow
     }
     private void OpenPublicTable(LobbyTable? table,bool watch=false,int? team=null)
     {
+        if(watch&&table is not null&&watchTickets.FirstOrDefault(t=>SameRelay(t.Url,LobbyUrl)&&t.Table==table.Code) is { } known)
+        { ConnectSeat(known,true); return; }
         pendingUrl=LobbyUrl; lobbyStatus=table is null?"Creating table…":"Joining table…";
         joining=lobby.Enter(pendingUrl,table?.Code,new(guestName.Trim(),table is null?title.Trim():null,
-            Spectate:watch,Options:createOptions,Cue:settings.Cue,Team:team));
+            Spectate:watch,Options:createOptions,Cue:settings.Cue,Team:team,SupportsRotation:true));
     }
     private void DrawLobbyPopups(float unit)
     {
@@ -191,7 +193,14 @@ internal sealed partial class TableWindow
             ImGui.InputText("Table name",ref title,80);
             PickOptions(ref createOptions);
             var doubles=createOptions.Doubles;
-            if(ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles)) createOptions=createOptions with {Doubles=doubles};
+            if(ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
+                createOptions=createOptions with {Doubles=doubles,WinnerStays=!doubles&&createOptions.WinnerStays};
+            if(!doubles)
+            {
+                var rotation=createOptions.WinnerStays;
+                if(ImGui.Checkbox("Winner stays",ref rotation)) createOptions=createOptions with {WinnerStays=rotation};
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("A queued spectator takes the losing seat after the rack. Scores follow players, not seats.");
+            }
             PickBreaker(ref createOptions,createOptions.Doubles);
             if(ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
             { OpenCollection(1,TableDestination.Public); reopenCreate=true; ImGui.CloseCurrentPopup(); }

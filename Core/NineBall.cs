@@ -6,13 +6,13 @@ public enum TableStyle { Graphite, TournamentBlue, Walnut, ArtDeco, Heritage, Ca
 public enum CueStyle { Maple, Ebony, Rosewood, Azure, EmeraldBrass, VioletPearl, EmberCopper, IceSilver, MidnightGold, CherryIvory, JadeLacquer, Prism }
 public enum BreakChoice { Alternate, First, Second, Random }
 public enum GuideMode { Off, Limited, Full }
-public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null)
+public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null,bool WinnerStays=false)
 {
     public GuideMode EffectiveGuide=>AimGuide??(Guides?GuideMode.Full:GuideMode.Off);
     public MatchOptions WithGuide(GuideMode mode)=>this with { AimGuide=mode,Guides=mode==GuideMode.Full };
     public int SeatsRequired => Doubles?4:2;
     public bool Valid => Enum.IsDefined(Game) && Enum.IsDefined(Skill) && Enum.IsDefined(Table) && Enum.IsDefined(Break) &&
-        (AimGuide is null || Enum.IsDefined(AimGuide.Value)) && ShotClockSeconds is (0 or 60) && (Game!=GameKind.NineBall || Skill==Skill.Slop);
+        (AimGuide is null || Enum.IsDefined(AimGuide.Value)) && ShotClockSeconds is (0 or 60) && (!WinnerStays||!Doubles) && (Game!=GameKind.NineBall || Skill==Skill.Slop);
     public int Breaker(int rack) => Break switch
     {
         BreakChoice.First=>0,BreakChoice.Second=>1,

@@ -114,8 +114,9 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
         telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} reason=invalid_ticket",boot,room.LogId);
         ctx.Response.StatusCode=401; return;
     }
-    bool resume=role>=0 && ctx.Request.Headers["X-Poolshark-Resume"]=="1";
-    var peer=room.Join(role,guest?.GuestId,resume,Room.DisplayName(ctx.Request.Headers["X-Poolshark-Display"]));
+    bool resume=ctx.Request.Headers["X-Poolshark-Resume"]=="1";
+    var peer=room.Join(role,guest?.GuestId,resume,Room.DisplayName(ctx.Request.Headers["X-Poolshark-Display"]),
+        ctx.Request.Headers["X-Poolshark-Rotation"]=="1");
     if(peer is null)
     {
         telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} role={Role} reason=seat_busy_or_room_full",boot,room.LogId,role);
@@ -148,7 +149,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
         catch(Exception ex) when(ex is OperationCanceledException or WebSocketException or JsonException) {}
         async Task Send()
         {
-            await Wire.Send(ws,new("welcome",role,CanEndTable:guest?.Owner==true),stop.Token);
+            await Wire.Send(ws,new("welcome",role,CanEndTable:guest?.Owner==true,GuestId:guest?.GuestId),stop.Token);
             await foreach(var msg in peer.Out.Reader.ReadAllAsync(stop.Token)) await Wire.Send(ws,msg,stop.Token);
         }
         async Task Receive()
@@ -193,7 +194,8 @@ sealed class Peer(int role,string? guestId)
 {
     public string PresenceId { get; }=Guid.NewGuid().ToString("N");
     public string? DisplayName { get; init; }
-    public int Role { get; }=role;
+    public int Role { get; set; }=role;
+    public bool RotationAware { get; init; }
     public string? GuestId { get; }=guestId;
     public CancellationTokenSource Replaced { get; }=new();
     public string EndReason { get; set; }="seat_resumed";
@@ -228,10 +230,15 @@ sealed class Room
     private readonly Queue<MatchFeedEntry> feed=new();
     private readonly int[] wins=new int[2], nextSeats=[0,1];
     private readonly HashSet<int> readySeats=[];
+    private readonly List<string> challenges=[];
+    private readonly Dictionary<string,SessionParticipant> standings=[];
+    private bool rotated;
+    private string? rotatedFrom, rotatedTo;
+    private bool WinnerStays=>Title is not null&&!tournament&&match.Options.WinnerStays;
     private int SeatCount=>match.Options.SeatsRequired;
     private bool Finished=>match.Aborted||match.State.Phase==EightBallPhase.Finished;
     private bool AllConnected=>Enumerable.Range(0,SeatCount).All(i=>peers.Any(p=>p.Role==i));
-    private bool Waiting=>(match.Options.Doubles||tournament)&&!AllConnected || awaitingReplacement;
+    private bool Waiting=>(match.Options.Doubles||tournament||WinnerStays)&&!AllConnected || awaitingReplacement;
     private bool ClockRunning=>clockArmed&&!Waiting&&!match.Table.Active&&!Finished;
     private int ShooterSeat=>match.Table.Active?movingSeat:nextSeats[match.State.Shooter];
     private void AdvancePartner(int seat) { if(match.Options.Doubles) nextSeats[seat%2]=seat^2; }
@@ -263,15 +270,24 @@ sealed class Room
             guests.Add(guest); Publish(); return guest;
         }
     }
-    public Guest? Claim(string name,bool spectate,CueStyle cue=CueStyle.Maple,bool owner=false,int? team=null)
+    public Guest? Claim(string name,bool spectate,CueStyle cue=CueStyle.Maple,bool owner=false,int? team=null,bool rotationAware=false)
     {
         lock(gate)
         {
             if(Title is null || retired || tournament&&!spectate) return null;
+            if(WinnerStays&&!spectate&&!owner&&!rotationAware) return null;
             if(!spectate&&!owner&&match.Options.Doubles&&team is not (0 or 1)) return null;
             int seat=spectate?-1:Enumerable.Range(0,SeatCount).Where(i=>!match.Options.Doubles||team is null||i%2==team)
                 .FirstOrDefault(i=>!guests.Any(g=>g.Seat==i),-2);
-            if(seat==-2 || (spectate?guests.Count(g=>g.Seat<0)>=18-SeatCount:false)) return null;
+            if(seat==-2||spectate&&peers.Count(p=>p.Role<0)>=18-SeatCount) return null;
+            // Keep prior participant tickets and scores, without exhausting seats
+            // when unrelated spectators leave to watch other rooms.
+            if(guests.Count>=128)
+            {
+                int discard=guests.FindIndex(g=>g.Seat<0&&!g.Owner&&!standings.ContainsKey(g.GuestId)&&!peers.Any(p=>p.GuestId==g.GuestId));
+                if(discard<0) return null;
+                guests.RemoveAt(discard);
+            }
             var guest=new Guest(Guid.NewGuid().ToString("N"),name,Tokens.New(),seat,cue,owner && seat==0 && guests.Count==0);
             guests.Add(guest);
             lastSeen=DateTimeOffset.UtcNow;
@@ -375,11 +391,12 @@ sealed class Room
         catch(ArgumentException) { return null; }
         catch(FormatException) { return null; }
     }
-    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null)
+    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null,bool rotationAware=false)
     {
         lock(gate)
         {
-            if(retired || guestId is not null && !guests.Any(g=>g.GuestId==guestId && g.Seat==role)) return null;
+            if(retired || WinnerStays&&role>=0&&(guestId is null||!rotationAware) ||
+                guestId is not null && !guests.Any(g=>g.GuestId==guestId && g.Seat==role)) return null;
             if(role>=0 && peers.FirstOrDefault(p=>p.Role==role) is { } previous)
             {
                 // The WebSocket route has already authenticated the ticket.
@@ -388,8 +405,14 @@ sealed class Room
                 if(aim?.Seat==role) aim=null;
                 RemoveSocket(previous,"seat_resumed");
             }
+            if(role<0&&guestId is not null&&peers.FirstOrDefault(p=>p.GuestId==guestId) is { } oldWatcher)
+            {
+                if(!resume) return null;
+                RemoveSocket(oldWatcher,"seat_resumed");
+            }
+            if(role<0&&peers.Count(p=>p.Role<0)>=18-SeatCount) return null;
             if(peers.Count>=18 || guestId is not null && peers.Any(p=>p.GuestId==guestId)) return null;
-            var p=new Peer(role,guestId){DisplayName=Title is null?displayName:null};
+            var p=new Peer(role,guestId){DisplayName=Title is null?displayName:null,RotationAware=rotationAware};
             peers.Add(p);
             if(Title is null&&role is 0 or 1&&displayName is not null) privateLabels[role]=displayName;
             if(AllConnected) {clockArmed=true;awaitingReplacement=false;}
@@ -402,6 +425,7 @@ sealed class Room
         lock(gate)
         {
             if(!peers.Remove(p)) return; // A stale socket cannot clear the replacement seat.
+            if(p.GuestId is { } guestId) challenges.Remove(guestId);
             readySeats.Remove(p.Role);
             if(aim?.Seat==p.Role) aim=null;
             p.Out.Writer.TryComplete();
@@ -429,8 +453,31 @@ sealed class Room
                 if(next!=aim) { aim=next; Publish(false); }
                 return;
             }
+            if(command.Kind=="leave-watch")
+            {
+                if(peers.Contains(p)&&Finished&&rotatedTo is not null&&p.GuestId==rotatedTo)
+                    UndoRotation(p);
+                if(peers.Contains(p)&&p.Role<0)
+                {
+                    if(p.GuestId is { } id) challenges.Remove(id);
+                    RemoveSocket(p,"spectator_left");
+                    lastSeen=DateTimeOffset.UtcNow;
+                    Publish(Title is not null);
+                }
+                return;
+            }
             if(p.LastAction!=long.MinValue && now-p.LastAction<75) return;
             p.LastAction=now;
+            if(command.Kind is "challenge" or "cancel-challenge")
+            {
+                if(WinnerStays&&p.RotationAware&&p.Role<0&&peers.Contains(p)&&p.GuestId is { } id)
+                {
+                    if(command.Kind=="cancel-challenge") challenges.Remove(id);
+                    else if(!challenges.Contains(id)) challenges.Add(id);
+                    Publish();
+                }
+                return;
+            }
             if(command.Kind is "ready-rack" or "unready-rack")
             {
                 // Presence changes the frame sequence, but not the completed rack being accepted.
@@ -481,7 +528,7 @@ sealed class Room
     }
     private bool Rerack()
     {
-        ++rack; breaker=match.Options.Breaker(rack); scored=false; readySeats.Clear();
+        ++rack; breaker=match.Options.Breaker(rack); scored=rotated=false; rotatedFrom=rotatedTo=null; readySeats.Clear();
         aim=null; match.Rack(breaker);
         Note($"New rack. {Name(ShooterSeat)} to break.");
         return true;
@@ -489,6 +536,50 @@ sealed class Room
     private string Name(int seat)=>guests.FirstOrDefault(g=>g.Seat==seat)?.Name??
         (seat is 0 or 1?privateLabels[seat]:null)??$"Player {seat+1}";
     private string SideName(int side)=>match.Options.Doubles?$"Team {side+1}":Name(side);
+    private void RecordResult(int winner)
+    {
+        foreach(var g in guests.Where(g=>g.Seat is 0 or 1))
+        {
+            var score=standings.GetValueOrDefault(g.GuestId)??new(g.GuestId,g.Name,0,0);
+            standings[g.GuestId]=g.Seat==winner?score with {Wins=score.Wins+1}:score with {Losses=score.Losses+1};
+        }
+    }
+    private void RotateChallenger(int winner)
+    {
+        if(rotated||challenges.Count==0) return;
+        int loser=1-winner;
+        int outgoing=guests.FindIndex(g=>g.Seat==loser);
+        if(outgoing<0||!guests.Any(g=>g.Seat==winner)) return;
+        while(challenges.Count>0)
+        {
+            var id=challenges[0]; challenges.RemoveAt(0);
+            var challenger=peers.Find(p=>p.Role<0&&p.GuestId==id);
+            int incoming=guests.FindIndex(g=>g.Seat<0&&g.GuestId==id);
+            if(challenger is null||incoming<0) continue;
+            var old=guests[outgoing];
+            guests[outgoing]=old with {Seat=-1};
+            guests[incoming]=guests[incoming] with {Seat=loser};
+            if(peers.Find(p=>p.GuestId==old.GuestId) is { } previous) previous.Role=-1;
+            challenger.Role=loser;
+            rotatedFrom=old.GuestId; rotatedTo=id;
+            readySeats.Clear(); rotated=true;
+            Note($"{Name(loser)} takes the next rack against {Name(winner)}.");
+            return;
+        }
+    }
+    private void UndoRotation(Peer challenger)
+    {
+        int previous=guests.FindIndex(g=>g.GuestId==rotatedFrom&&g.Seat<0);
+        int incoming=guests.FindIndex(g=>g.GuestId==rotatedTo&&g.Seat==challenger.Role);
+        if(previous<0||incoming<0||challenger.Role<0) return;
+        int seat=challenger.Role;
+        guests[previous]=guests[previous] with {Seat=seat};
+        guests[incoming]=guests[incoming] with {Seat=-1};
+        if(peers.Find(p=>p.GuestId==rotatedFrom) is { } old) old.Role=seat;
+        if(rotatedFrom is { } id) challenges.Remove(id);
+        challenger.Role=-1; rotated=false; rotatedFrom=rotatedTo=null;
+        readySeats.Clear();
+    }
     private void Note(string text)
     {
         feed.Enqueue(new(rack,text));
@@ -516,17 +607,24 @@ sealed class Room
     {
         if(increment) ++seq;
         if(!scored&&match.State.Winner is int winner)
-        { wins[winner]++; scored=true; Note($"{SideName(winner)} won the rack."); }
+        {
+            wins[winner]++; scored=true;
+            if(WinnerStays) RecordResult(winner);
+            Note($"{SideName(winner)} won the rack.");
+        }
+        if(WinnerStays&&match.State.Winner is int retainedWinner) RotateChallenger(retainedWinner);
         latest=TableWire.Capture(match,seq) with { Aim=aim,
             Feed=[..feed], Tournament=tournament,
-            Session=Title is null?null:new(rack,wins[0],wins[1],ShooterSeat,[..nextSeats],[..readySeats.Order()],Waiting),
+            Session=Title is null?null:new(rack,wins[0],wins[1],ShooterSeat,[..nextSeats],[..readySeats.Order()],Waiting,
+                WinnerStays?[..standings.Values.OrderByDescending(s=>s.Wins).ThenBy(s=>s.Losses).ThenBy(s=>s.Name)]:null,
+                WinnerStays?[..challenges.Select(id=>guests.First(g=>g.GuestId==id)).Select(g=>new ChallengeEntry(g.GuestId,g.Name))]:null),
             Clock=match.Options.ShotClockSeconds==0?null:new((int)Math.Ceiling(match.TimeLeft),
                 match.Timeouts(0),match.Timeouts(1),match.LastTimedOutSeat,
                 ClockRunning),
-            Guests=Title is null?PrivateRoster():guests.Select(g=>
+            Guests=Title is null?PrivateRoster():guests.Where(g=>g.Seat>=0||peers.Any(p=>p.GuestId==g.GuestId)||guests.Count<=18).Select(g=>
             new GuestPresence(g.GuestId,g.Name,g.Seat,peers.Any(p=>p.GuestId==g.GuestId),g.Cue)).ToArray() };
         var notice=new RelayNotice("frame",Frame:latest);
-        foreach(var p in peers) p.Out.Writer.TryWrite(notice);
+        foreach(var p in peers) p.Out.Writer.TryWrite(WinnerStays?notice with {CurrentSeat=p.Role}:notice);
     }
     private GuestPresence[] PrivateRoster() =>
         [..Enumerable.Range(0,2).Select(i=>new GuestPresence($"seat-{i}",Name(i),i,peers.Any(p=>p.Role==i))),

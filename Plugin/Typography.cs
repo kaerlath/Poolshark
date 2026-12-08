@@ -75,7 +75,7 @@ internal sealed partial class TableWindow
         DrawSettings();
         ImGui.SameLine();
         if(ImGui.SmallButton("Help")) help.Visible=true;
-        if(onlineMode && seats.Find(url,room)?.Owner==true)
+        if(onlineMode && OwnedTable is not null)
         {
             ImGui.SameLine();
             if(ImGui.SmallButton("End Table")) RequestEndTable();
