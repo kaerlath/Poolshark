@@ -9,7 +9,7 @@ internal sealed partial class TableWindow
     private bool showTournaments, confirmCancel;
     private int eventSize=4;
     private Elimination eventFormat;
-    private MatchOptions eventOptions=new(Break:BreakChoice.Random);
+    private MatchOptions eventOptions=new(Break:BreakChoice.Random,AimGuide:GuideMode.Limited);
     private string eventTitle="After Hours Cup", eventError="";
     private string? activeBracket;
     private TournamentListing[] eventList=[];

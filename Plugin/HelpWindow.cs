@@ -57,9 +57,10 @@ internal sealed class HelpWindow
     private static void Games()
     {
         Line("Practice, Local Match, Public lobby","Practice is free play. Local Match is two players sharing one client. In Public lobby, choose a game, skill, and table style before creating a table. Join takes an open seat. Spectate is read-only.");
-        Line("Eight-ball","Slop accepts legal pots without a call. Call the 8 pocket adds a pocket call on the eight. Call Ball + Pocket requires both on ordinary shots. Missing the call passes the turn, not ball in hand. The break is a free shot in this last mode; a scratch still grants ball in hand.");
+        Line("Eight-ball","Slop accepts legal pots without a call. Call the 8 pocket adds a pocket call on the eight. Call Ball + Pocket requires both on ordinary shots. Missing the call passes the turn, not ball in hand. If you start the shot on the 8, a cue-ball scratch loses the rack even when the 8 stays up. The break is a free shot in Call Ball + Pocket; a scratch on the break still grants ball in hand.");
         Line("Nine-ball","Hit the lowest ball first. A legal nine wins, even in a combination. After a legal break, a push-out lets the opponent take the next shot or pass it back.");
-        Line("Guides and 60-second clock","Set these before starting a match or creating a room. Guides apply to both players. In practice, pick the guide setting before shooting or rerack to change it. A timeout passes the turn; three consecutive timeouts by the same player lose the rack. The clock pauses while balls roll.");
+        Line("Shot guides","Limited shows a short cue line with no ghost ball or projected object-ball path. Full shows the first contact and outgoing directions. Off hides the guide. Choose the same setting for both sides before starting a match or creating a room. In practice, choose before shooting or rerack to change it.");
+        Line("60-second clock","A timeout passes the turn. Three consecutive timeouts by the same side lose the rack. The clock pauses while balls roll.");
         Line("Reconnect","Open Connection and reconnect to your seat while its room still exists. A relay restart can expire the room.");
     }
 

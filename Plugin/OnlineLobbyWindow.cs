@@ -137,7 +137,7 @@ internal sealed partial class TableWindow
         AccentText(table.Title);
         var o=table.Options;
         ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.Doubles?"Scotch doubles":"Singles")} · {o.SkillLabel}");
-        ImGui.TextWrapped($"{StyleName(o.Table)} · {(o.Guides?"Guides on":"Guides off")} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
+        ImGui.TextWrapped($"{StyleName(o.Table)} · Guides: {o.EffectiveGuide} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
         ImGui.TextWrapped($"{table.Seats}/{o.SeatsRequired} seated · {table.Viewers} watching");
         ImGui.BeginDisabled(LobbyBusy);
         bool playerAction=false;

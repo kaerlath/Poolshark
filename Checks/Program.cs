@@ -137,6 +137,23 @@ Require(newRoll<oldRoll*.55 && newRoll>oldRoll*.45,"more felt drag, controlled r
 Console.WriteLine($"PASS side skim, off-center rebound, corner pot; 1 m/s cloth rollout {oldRoll:F2} m to {newRoll:F2} m");
 table.Rack();
 var guide=GuideCalculator.Build(table,0,3,default,0);
+Require(Math.Abs((GuideCalculator.LimitedEnd(table,0)-table.Cue.Position).Length-12*Practice.Radius)<1e-9,
+    "limited guide reaches exactly six ball diameters in open cloth");
+var closeGuide=new Practice();
+var apex=closeGuide.Balls[1].Position;
+Require(closeGuide.PlaceCue(new(apex.X-.2,apex.Y)),"limited guide test cue placement");
+var contact=GuideCalculator.LimitedEnd(closeGuide,0);
+Require(Math.Abs((apex-contact).Length-2*Practice.Radius)<1e-9,"limited guide stops at first ball contact");
+Require(closeGuide.PlaceCue(new(.15,.2))&&Math.Abs(GuideCalculator.LimitedEnd(closeGuide,Math.PI).X-Practice.Radius)<1e-9,
+    "limited guide stops at a rail");
+Require(new MatchOptions(Guides:true).EffectiveGuide==GuideMode.Full&&default(MatchOptions).EffectiveGuide==GuideMode.Off&&
+    !new MatchOptions(AimGuide:(GuideMode)99).Valid,"legacy guide settings and enum validation");
+foreach(var mode in Enum.GetValues<GuideMode>())
+{
+    var opts=new MatchOptions().WithGuide(mode);
+    var wire=System.Text.Json.JsonSerializer.Serialize(TableWire.Capture(new Match(opts),0));
+    Require(System.Text.Json.JsonSerializer.Deserialize<TableFrame>(wire)!.Options.EffectiveGuide==mode,"guide mode survives relay serialization");
+}
 Require(guide.Contact.HasValue && guide.ObjectEnd.HasValue && guide.CuePath.Length>2,"practice guide first contact and object direction");
 Require(!table.Active && table.Events.Count==0 && table.Cue.Position==new V(Practice.Width/4,Practice.Height/2),"guide must not mutate live board");
 var left=GuideCalculator.Build(table,0,1.7,new(.36,0),.9);
@@ -200,6 +217,19 @@ HashSet<int> endgame=[8,9,11];
 Require(EightBall.Resolve(assigned,endgame,[Hit(8),Pot(8)],8).State.Winner==0,"declared eight wins");
 Require(EightBall.Resolve(assigned,endgame,[Hit(8),Pot(8)]).State.Winner==1,"undeclared eight loses");
 Require(EightBall.Resolve(assigned,endgame,[Hit(8),Pot(8),Pot(0)],8).State.Winner==1,"scratch on eight loses");
+foreach(var skill in Enum.GetValues<Skill>())
+{
+    foreach(var events in new ShotEvent[][] { [Into(0,1)], [Hit(8),Into(0,1)] })
+        Require(EightBall.Resolve(assigned,endgame,events,8,0,skill) is
+            { Foul:Foul.Scratch, State:{ Phase:EightBallPhase.Finished,BallInHand:false,Winner:1 } },
+            $"cue-only scratch while on the eight loses the rack ({skill})");
+    Require(EightBall.Resolve(assigned,new HashSet<int>{7,8,15},[Hit(7),Into(7,0),Into(0,1)],7,0,skill) is
+        { Foul:Foul.Scratch,State:{ Phase:EightBallPhase.Assigned,Shooter:1,BallInHand:true,Winner:null } },
+        $"potting the last group ball and scratching on the same shot still grants ball in hand ({skill})");
+    Require(EightBall.Resolve(assigned,endgame,[Hit(8),Into(0,1),Into(8,0)],8,0,skill) is
+        { Foul:Foul.Scratch, State:{ Phase:EightBallPhase.Finished,Winner:1 } },
+        $"pocketing both the cue and the eight loses the rack ({skill})");
+}
 
 static ShotEvent Into(int ball,int pocket) => new(3,ShotEventKind.Pocket,ball,pocket);
 Require(EightBall.Resolve(assigned,rack,[Hit(1),Into(1,2)],1,3,Skill.CallBallAndPocket).State

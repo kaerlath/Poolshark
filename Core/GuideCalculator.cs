@@ -4,6 +4,19 @@ public sealed record GuideProjection(V[] CuePath,V? Contact,V? Target,V? ObjectE
 
 public static class GuideCalculator
 {
+    public const double LimitedDistance=12*Practice.Radius;
+    public static V LimitedEnd(Practice table,double angle)
+    {
+        var start=table.Cue.Position;
+        var end=Limit(start,new V(Math.Cos(angle),Math.Sin(angle))*LimitedDistance);
+        double nearest=1;
+        foreach(var ball in table.Balls)
+            if(ball.Id!=0&&!ball.Pocketed &&
+                Practice.FirstContact(ball.Position-start,ball.Position-end,out var fraction,out _) && fraction<nearest)
+                nearest=fraction;
+        return start+(end-start)*nearest;
+    }
+
     // Same cloth/strike/contact models as Practice. Short preview ends at the
     // first contact or cushion; outgoing branches are direction hints only.
     public static GuideProjection Build(Practice table,double angle,double power,V offset,double elevation)

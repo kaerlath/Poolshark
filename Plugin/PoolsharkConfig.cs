@@ -9,6 +9,7 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     public CueStyle Cue { get; set; }
     public TableStyle PracticeTable { get; set; }
     public bool PracticeGuides { get; set; }=true;
+    public GuideMode? PracticeAimGuide { get; set; }
     public string CustomRelay { get; set; }="";
     public List<SavedTournament> TournamentAccess { get; set; }=[];
 }

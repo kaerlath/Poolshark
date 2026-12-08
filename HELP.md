@@ -28,6 +28,7 @@
 - **Local Match** is two seats on one client. Choose a game, skill level, table style, guides, and clock before clicking **Start rack**.
 - **Public lobby** lists tables, game and skill, occupied seats, and whether guides and a clock are enabled. Pick an editable guest name and table title to create a room. **Join as player** takes an available seat. **Spectate** is read-only. Reconnect with the same ticket while your room still exists. Don’t share a seat ticket except with its intended player. A relay restart can expire rooms.
 - **Eight-ball Slop** allows eligible legal pots without a call. **Call the 8 pocket** requires selecting the pocket for the eight. **Call Ball + Pocket** requires the ball and pocket on ordinary shots. Missing a call passes the turn without awarding ball in hand. The break in this mode is free; a dry break does not give ball in hand, but a scratch does.
+- **Scratch on the 8** loses the rack in all eight-ball modes if you were already on the 8 when the shot began, even if the 8 stays on the table.
 - **Nine-ball Standard** requires first contact with the lowest ball. A legal nine wins, including a combination. An eligible push-out lets the other player take the shot or pass it back.
 - **Break order** lets regular matches alternate, pick a fixed breaker, or randomize each rack. For doubles the choice is by team. Tournament matches always randomize the breaker.
 - **Private tables** takes the table code and access token from your host. **Connection settings** only sets the relay address. A blank address uses the default relay.

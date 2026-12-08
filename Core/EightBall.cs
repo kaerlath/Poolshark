@@ -22,7 +22,7 @@ public static class EightBall
         id is >=9 and <=15 ? BallGroup.Stripes : BallGroup.Open;
 
     // before contains all object balls on the cloth before the shot.
-    // CalledBall is an explicit eight-ball declaration. Pocket selection is not yet modeled.
+    // CalledBall and calledPocket identify the declared shot in called-pocket modes.
     public static Ruling Resolve(EightBallState s,IReadOnlySet<int> before,IReadOnlyList<ShotEvent> events,int? calledBall=null,int? calledPocket=null,Skill? skill=null)
     {
         ArgumentNullException.ThrowIfNull(before);
@@ -64,6 +64,12 @@ public static class EightBall
             else if(!after.Any(e=>e.Kind is ShotEventKind.Pocket or ShotEventKind.Cushion))
                 foul=Foul.NoRailOrPocket;
         }
+
+        // House rule: a scratch loses once the shooter is already on the eight,
+        // even if the eight stays up. Clearing the last group ball on this same
+        // shot does not count as starting the shot on the eight.
+        if(cleared && foul==Foul.Scratch)
+            return new(new(EightBallPhase.Finished,s.Shooter,s.SeatZero,Winner:opponent),foul);
 
         if(eight)
         {

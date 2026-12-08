@@ -501,7 +501,9 @@ sealed class Room
         var who=Name(movingSeat);
         if(pots.Length>0) Note($"{who} pocketed {string.Join(", ",pots)}.");
         var foul=match.LastRuling?.Foul??Foul.None;
-        if(foul!=Foul.None) Note($"{who} — {FeedText.FoulLabel(foul)}.");
+        if(foul==Foul.Scratch&&Finished&&match.Options.Game==GameKind.EightBall&&!pots.Contains(8))
+            Note($"{who} scratched while on the 8. Loss of rack.");
+        else if(foul!=Foul.None) Note($"{who} — {FeedText.FoulLabel(foul)}.");
         else if(movingCallBall is int ball&&movingCallPocket is int pocket&&
                 !match.Table.Events.Any(ev=>ev.Kind==ShotEventKind.Pocket&&ev.Ball==ball&&ev.Other==pocket))
             Note($"{who} missed the called shot.");

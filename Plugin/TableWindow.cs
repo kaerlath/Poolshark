@@ -7,7 +7,7 @@ namespace Poolshark;
 internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel,PoolFonts fonts) : IDisposable
 {
     private readonly Practice practice = new();
-    private readonly Match match = new();
+    private readonly Match match = new(new(AimGuide:GuideMode.Limited));
     private bool matchMode, localStarted;
     private int localRack;
     private long lastUiClock=Environment.TickCount64;
@@ -40,7 +40,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private bool CanPlace => onlineMode?MyTurn && ClockReady && frame?.NeedsPlacement==true:!matchMode||localStarted&&match.NeedsPlacement;
     private bool CanShoot => onlineMode?MyTurn && ClockReady && frame is { NeedsPlacement:false,Aborted:false } f &&
         f.State.Phase!=EightBallPhase.Finished:!matchMode||localStarted&&match.CanShoot;
-    private MatchOptions createOptions;
+    private MatchOptions createOptions=new(AimGuide:GuideMode.Limited);
     private MatchOptions Options => onlineMode?frame?.Options??default:matchMode?match.Options:default;
     private EightBallState RulesState => onlineMode?frame?.State??default:match.State;
     private bool IsMatch => onlineMode||matchMode;
@@ -63,7 +63,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private (double Angle,float Power,float X,float Y,float Elevation,int Tick,int Rack) previewKey;
     private int layoutChange,seenRejection;
     private double ShotSpeed => .05+4.95*power/100;
-    private bool GuidesEnabled => IsMatch?Options.Guides:settings.PracticeGuides;
+    private GuideMode ActiveGuide=>IsMatch?Options.EffectiveGuide:settings.PracticeAimGuide??(settings.PracticeGuides?GuideMode.Full:GuideMode.Off);
     private TableStyle Surface => IsMatch?Options.Table:settings.PracticeTable;
     private readonly float[] pocketFade = new float[16];
     private float power = 60, spinX, spinY;
@@ -257,7 +257,11 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 var direction=new Vector2((float)Math.Cos(heading),(float)Math.Sin(heading));
                 float cuePower=remote is null?power:(float)(100*(remote.Speed-.05)/4.95);
                 double lift=remote?.Elevation??Elevation;
-                if(ready&&GuidesEnabled)
+                if(ready&&ActiveGuide==GuideMode.Limited)
+                {
+                    dl.AddLine(cue,Screen(GuideCalculator.LimitedEnd(game,angle)),locked?Gold:Mint,1.35f*unit);
+                }
+                else if(ready&&ActiveGuide==GuideMode.Full)
                 {
                     var key=(angle,power,spinX,spinY,elevation,game.Tick,layoutChange);
                     if(preview is null || key!=previewKey && Environment.TickCount64>=nextPreview)
@@ -527,10 +531,10 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     {
         if(ImGui.SmallButton("Settings")) ImGui.OpenPopup("Poolshark settings");
         if(!ImGui.BeginPopup("Poolshark settings")) return;
-        var guides=settings.PracticeGuides;
         ImGui.BeginDisabled(IsMatch || practice.Tick>0 || practice.Active);
-        if(ImGui.Checkbox("Practice shot guides",ref guides))
-        { settings.PracticeGuides=guides; preview=null; saveSettings(); }
+        var mode=settings.PracticeAimGuide??(settings.PracticeGuides?GuideMode.Full:GuideMode.Off);
+        if(PickGuide("Practice shot guides",ref mode))
+        { settings.PracticeAimGuide=mode; settings.PracticeGuides=mode==GuideMode.Full; preview=null; saveSettings(); }
         ImGui.EndDisabled();
         ImGui.EndPopup();
     }
@@ -577,11 +581,20 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
     private static void DrawRuleSwitches(ref MatchOptions options)
     {
-        var guides=options.Guides;
-        if(ImGui.Checkbox("Shot guides for both players",ref guides)) options=options with { Guides=guides };
-        ImGui.SameLine();
+        var mode=options.EffectiveGuide;
+        if(PickGuide("Shot guides",ref mode)) options=options.WithGuide(mode);
         var timed=options.ShotClockSeconds>0;
         if(ImGui.Checkbox("60-second shot clock",ref timed)) options=options with { ShotClockSeconds=timed?60:0 };
+    }
+    private static bool PickGuide(string label,ref GuideMode mode)
+    {
+        ImGui.SetNextItemWidth(130);
+        if(!ImGui.BeginCombo(label,mode.ToString())) return false;
+        bool changed=false;
+        foreach(var choice in new[]{GuideMode.Full,GuideMode.Limited,GuideMode.Off})
+            if(ImGui.Selectable(choice.ToString(),mode==choice)) { mode=choice; changed=true; }
+        ImGui.EndCombo();
+        return changed;
     }
 
     private void DrawClock()
