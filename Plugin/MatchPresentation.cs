@@ -40,18 +40,10 @@ internal sealed partial class TableWindow
     }
     private void DrawMatchFeed()
     {
-        var events=onlineMode?frame?.Feed??[]:localFeed.ToArray();
         if(ImGui.SmallButton("Match feed")) ImGui.OpenPopup("##matchFeed");
         if(!ImGui.BeginPopup("##matchFeed")) return;
-        AccentText("MATCH FEED  /  LATEST FIRST");
-        if(events.Length==0) ImGui.TextDisabled("No recorded events yet.");
-        if(events.Length>0 && ImGui.BeginChild("##feed",new(ImGui.GetFontSize()*25,ImGui.GetFontSize()*18),true))
-            for(int i=events.Length-1;i>=0;i--)
-            {
-                ImGui.TextWrapped($"R{events[i].Rack}  ·  {events[i].Text}");
-                ImGui.Separator();
-            }
-        if(events.Length>0) ImGui.EndChild();
+        if(ImGui.BeginChild("##feed",new(ImGui.GetFontSize()*22,ImGui.GetFontSize()*15),true)) DrawFeed();
+        ImGui.EndChild();
         ImGui.EndPopup();
     }
     private void DrawForfeit()

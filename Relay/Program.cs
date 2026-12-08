@@ -115,7 +115,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
         ctx.Response.StatusCode=401; return;
     }
     bool resume=role>=0 && ctx.Request.Headers["X-Poolshark-Resume"]=="1";
-    var peer=room.Join(role,guest?.GuestId,resume);
+    var peer=room.Join(role,guest?.GuestId,resume,Room.DisplayName(ctx.Request.Headers["X-Poolshark-Display"]));
     if(peer is null)
     {
         telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} role={Role} reason=seat_busy_or_room_full",boot,room.LogId,role);
@@ -191,6 +191,8 @@ static class Wire
 
 sealed class Peer(int role,string? guestId)
 {
+    public string PresenceId { get; }=Guid.NewGuid().ToString("N");
+    public string? DisplayName { get; init; }
     public int Role { get; }=role;
     public string? GuestId { get; }=guestId;
     public CancellationTokenSource Replaced { get; }=new();
@@ -209,6 +211,7 @@ sealed class Room
     private readonly string[] seats;
     private readonly string watch;
     private readonly List<Guest> guests=new();
+    private readonly string?[] privateLabels=new string?[2];
     private readonly CancellationTokenSource life;
     private DateTimeOffset lastSeen=DateTimeOffset.UtcNow;
     private bool retired;
@@ -361,7 +364,18 @@ sealed class Room
         p.Replaced.Cancel();
     }
 
-    public Peer? Join(int role,string? guestId=null,bool resume=false)
+    public static string? DisplayName(string? encoded)
+    {
+        if(encoded is not {Length:>0 and <=352}) return null;
+        try
+        {
+            var name=new UTF8Encoding(false,true).GetString(Convert.FromBase64String(encoded)).Trim();
+            return name is {Length:>0 and <=64}&&!name.Any(c=>char.IsControl(c)||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format)?name:null;
+        }
+        catch(ArgumentException) { return null; }
+        catch(FormatException) { return null; }
+    }
+    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null)
     {
         lock(gate)
         {
@@ -375,10 +389,11 @@ sealed class Room
                 RemoveSocket(previous,"seat_resumed");
             }
             if(peers.Count>=18 || guestId is not null && peers.Any(p=>p.GuestId==guestId)) return null;
-            var p=new Peer(role,guestId);
+            var p=new Peer(role,guestId){DisplayName=Title is null?displayName:null};
             peers.Add(p);
+            if(Title is null&&role is 0 or 1&&displayName is not null) privateLabels[role]=displayName;
             if(AllConnected) {clockArmed=true;awaitingReplacement=false;}
-            if(Title is null) p.Out.Writer.TryWrite(new("frame",Frame:latest)); else Publish();
+            if(Title is null&&displayName is null) p.Out.Writer.TryWrite(new("frame",Frame:latest)); else Publish(Title is not null);
             return p;
         }
     }
@@ -391,7 +406,7 @@ sealed class Room
             if(aim?.Seat==p.Role) aim=null;
             p.Out.Writer.TryComplete();
             lastSeen=DateTimeOffset.UtcNow;
-            if(Title is not null) Publish();
+            if(Title is not null||p.DisplayName is not null) Publish(Title is not null);
         }
     }
     public void Act(Peer p,RelayAction command)
@@ -471,11 +486,11 @@ sealed class Room
         Note($"New rack. {Name(ShooterSeat)} to break.");
         return true;
     }
-    private string Name(int seat)=>guests.FirstOrDefault(g=>g.Seat==seat)?.Name??$"Player {seat+1}";
+    private string Name(int seat)=>guests.FirstOrDefault(g=>g.Seat==seat)?.Name??
+        (seat is 0 or 1?privateLabels[seat]:null)??$"Player {seat+1}";
     private string SideName(int side)=>match.Options.Doubles?$"Team {side+1}":Name(side);
     private void Note(string text)
     {
-        if(Title is null) return;
         feed.Enqueue(new(rack,text));
         if(feed.Count>12) feed.Dequeue();
     }
@@ -501,16 +516,19 @@ sealed class Room
         if(!scored&&match.State.Winner is int winner)
         { wins[winner]++; scored=true; Note($"{SideName(winner)} won the rack."); }
         latest=TableWire.Capture(match,seq) with { Aim=aim,
-            Feed=Title is null?null:[..feed], Tournament=tournament,
+            Feed=[..feed], Tournament=tournament,
             Session=Title is null?null:new(rack,wins[0],wins[1],ShooterSeat,[..nextSeats],[..readySeats.Order()],Waiting),
             Clock=match.Options.ShotClockSeconds==0?null:new((int)Math.Ceiling(match.TimeLeft),
                 match.Timeouts(0),match.Timeouts(1),match.LastTimedOutSeat,
                 ClockRunning),
-            Guests=Title is null?null:guests.Select(g=>
+            Guests=Title is null?PrivateRoster():guests.Select(g=>
             new GuestPresence(g.GuestId,g.Name,g.Seat,peers.Any(p=>p.GuestId==g.GuestId),g.Cue)).ToArray() };
         var notice=new RelayNotice("frame",Frame:latest);
         foreach(var p in peers) p.Out.Writer.TryWrite(notice);
     }
+    private GuestPresence[] PrivateRoster() =>
+        [..Enumerable.Range(0,2).Select(i=>new GuestPresence($"seat-{i}",Name(i),i,peers.Any(p=>p.Role==i))),
+         ..peers.Where(p=>p.Role<0).Select(p=>new GuestPresence(p.PresenceId,p.DisplayName??"Spectator",-1,true))];
     internal void TickClock(double elapsed)
     {
         lock(gate)

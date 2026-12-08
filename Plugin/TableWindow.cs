@@ -163,7 +163,6 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 return;
             }
             if(onlineMode && frame is { Guests:not null } statusFrame) DrawSession(statusFrame);
-            if(IsMatch) DrawMatchFeed();
             if(onlineMode&&frame?.Tournament==true) DrawForfeit();
             if(matchMode && !onlineMode && !localStarted)
             {
@@ -181,9 +180,13 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
             DrawClock();
             var avail=ImGui.GetContentRegionAvail();
-            float scale=Math.Max(1,Math.Min(avail.X/2.82f, (avail.Y-138*unit)/1.55f));
+            bool wide=avail.X>=(IsMatch?920:725)*unit&&avail.Y>=350*unit;
+            float left=wide?104*unit:0,right=wide&&IsMatch?196*unit:0;
+            Vector2 layoutStart=ImGui.GetCursorScreenPos();
+            float central=avail.X-left-right;
+            float scale=Math.Max(1,Math.Min(central/2.82f, (avail.Y-138*unit)/1.55f));
             Vector2 size=new(2.82f*scale,1.55f*scale);
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX()+Math.Max(0,(avail.X-size.X)*.5f));
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX()+left+Math.Max(0,(central-size.X)*.5f));
             var start=ImGui.GetCursorScreenPos();
             ImGui.InvisibleButton("##bed",size,ImGuiButtonFlags.MouseButtonLeft|ImGuiButtonFlags.MouseButtonRight);
             var dl=ImGui.GetWindowDrawList();
@@ -287,6 +290,12 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             DrawWinnerBanner(dl,origin,far,unit);
             dl.PopClipRect();
 
+            if(wide) DrawMatchSidebars(layoutStart,avail.X,left,right,size.Y,unit);
+            else DrawCompactMatchPanels(unit);
+            if(onlineMode&&online.Seat==-1)
+                ImGui.TextDisabled("Spectating · read-only");
+            else
+            {
             var readyFrame=onlineMode?frame:null;
             var session=readyFrame?.Session;
             bool canReady=online.Connected&&online.Seat>=0&&session is not null&&readyFrame?.Tournament!=true&&
@@ -355,6 +364,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             {
                 nextAim=Environment.TickCount64+125;
                 Send("aim",Math.IEEERemainder(angle,2*Math.PI),ShotSpeed,lift:Elevation);
+            }
             }
             DrawTray(unit);
             if(onlineMode)
@@ -447,7 +457,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         url=handle.Url; room=handle.Table; token=handle.Token;
         pendingSeatCheck=handle;
         ResetAim(); shownSeq=-1; shownShooter=-1;
-        online.Connect(url,room,token,resume);
+        string name=string.IsNullOrWhiteSpace(guestName)?characterLabel():guestName;
+        online.Connect(url,room,token,resume,name);
         showConnect=false;
         lobbyStatus="";
     }
@@ -460,18 +471,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
     private void DrawSession(TableFrame f)
     {
-        var watchers=f.Guests!.Where(g=>g.Seat<0&&g.Connected).OrderBy(g=>g.Name,StringComparer.OrdinalIgnoreCase).ToArray();
-        if(ImGui.SmallButton($"{watchers.Length} watching###spectators")) ImGui.OpenPopup("Spectators");
-        if(ImGui.BeginPopup("Spectators"))
-        {
-            AccentText("WATCHING THIS TABLE");
-            if(watchers.Length==0) ImGui.TextDisabled("No spectators connected");
-            foreach(var guest in watchers) ImGui.TextUnformatted(guest.Name);
-            ImGui.EndPopup();
-        }
         if(f.Session is { } session)
         {
-            ImGui.SameLine();
             ImGui.TextUnformatted($"Rack {session.Rack}  ·  Session {session.HomeWins}–{session.AwayWins}");
             if(!f.Tournament&&(f.Aborted||f.State.Phase==EightBallPhase.Finished))
             {
@@ -495,7 +496,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private string OnlineStatus()
     {
         if(!online.Connected || frame is not { } f) return online.ConnectionStatus;
-        var prefix=online.ConnectionStatus+"  /  ";
+        var prefix=(online.Seat>=0?$"Playing as {SeatName(f,online.Seat)}":online.ConnectionStatus)+"  /  ";
         if(f.Aborted) return prefix+"Match stopped";
         if(f.State.Winner is int winner) return prefix+(f.Options.Doubles?$"Team {winner+1} wins":$"{SeatName(f,winner)} wins");
         if(f.Session?.WaitingForPlayers==true) return prefix+"Waiting for seats";

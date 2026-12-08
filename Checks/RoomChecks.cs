@@ -135,8 +135,40 @@ static class RoomChecks
         Console.WriteLine("PASS player-seat ticket retention, same-ticket stale socket takeover and mid-shot resume");
         Require(publicRoom.Join(host.Seat,host.GuestId) is null,"closed table rejects previous player");
         await PersistentDoubles(ct);
+        NamedPrivateSpectators(ct);
         Console.WriteLine("PASS guest identities, duplicate-name seats, spectator role, safe public listings and reconnect");
         Console.WriteLine("PASS in-process relay authority: seats, stale/wrong-seat/spectator rejection, live shot, late join, seat reconnect, identical final snapshots, table isolation");
+    }
+
+    private static void NamedPrivateSpectators(CancellationToken ct)
+    {
+        string encoded=Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Maqali Irliq @ Mateus"));
+        Require(Room.DisplayName(encoded)=="Maqali Irliq @ Mateus"&&Room.DisplayName("invalid!") is null,"private display name validation");
+        var room=new Room(["one","two"],"watch",ct,options:new(ShotClockSeconds:60));
+        var one=room.Join(0,displayName:"Lynnaes Krasikaz @ Mateus")!;
+        var two=room.Join(1,displayName:Room.DisplayName(encoded))!;
+        var observer=room.Join(-1,displayName:"Rin Sato @ Mateus")!;
+        TableFrame Latest(Peer p)
+        {
+            TableFrame? frame=null;
+            while(p.Out.Reader.TryRead(out var notice)) frame=notice.Frame??frame;
+            return frame??throw new Exception("Missing named private snapshot");
+        }
+        var initial=Latest(observer);
+        Require(initial.Guests is { } roster&&roster.Any(g=>g.Seat==0&&g.Name=="Lynnaes Krasikaz @ Mateus")&&
+            roster.Any(g=>g.Seat==1&&g.Name=="Maqali Irliq @ Mateus")&&
+            roster.Any(g=>g.Seat==-1&&g.Name=="Rin Sato @ Mateus"),"spectator sees player and viewer identities");
+        for(int i=0;i<5;i++) room.TickClock(60);
+        var seen=Latest(observer);
+        var played=Latest(two);
+        Require(seen.State.Winner==1&&seen.State==played.State&&seen.Feed!.SequenceEqual(played.Feed!)&&
+            seen.Feed!.Last().Text=="Maqali Irliq @ Mateus won the rack.","players and spectators share final winner and feed");
+        var late=room.Join(-1,displayName:"Late viewer")!;
+        Require(Latest(late).State.Winner==1,"late spectator sees winner");
+        room.Leave(one);
+        Require(Latest(late).Guests!.Any(g=>g.Seat==0&&!g.Connected&&g.Name=="Lynnaes Krasikaz @ Mateus"),"disconnected seat retains name");
+        room.Close();
+        Console.WriteLine("PASS named private players and spectators, shared result/feed and late spectator result");
     }
 
     private static async Task PersistentDoubles(CancellationToken ct)

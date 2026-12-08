@@ -34,7 +34,7 @@ internal sealed class OnlineTable : IDisposable
     public int Rejected => link?.Rejected??0;
     public bool Connected => link?.Socket.State==WebSocketState.Open && Seat!=-2;
 
-    public void Connect(string url,string table,string token,bool resume=false)
+    public void Connect(string url,string table,string token,bool resume=false,string? displayName=null)
     {
         Dispose();
         if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out var root) ||
@@ -50,6 +50,8 @@ internal sealed class OnlineTable : IDisposable
         link=current;
         current.Socket.Options.CollectHttpResponseDetails=true;
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
+        if(displayName?.Trim() is {Length:>0 and <=64} name)
+            current.Socket.Options.SetRequestHeader("X-Poolshark-Display",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name)));
         current.Socket.Options.AddSubProtocol(TableWire.Protocol);
         current.Socket.Options.SetRequestHeader("Authorization","Bearer "+token);
         _=Receive(current,endpoint);
