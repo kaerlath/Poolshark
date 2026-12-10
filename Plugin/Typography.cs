@@ -70,7 +70,7 @@ internal sealed partial class TableWindow
     {
         DisplayHeading("POOLSHARK  /  AFTER HOURS");
         ImGui.SameLine(0,14*unit);
-        ImGui.TextDisabled(dartsMode?"DARTS":onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}":"9-FOOT TABLE");
+        ImGui.TextDisabled(bowlingMode?"BOWLING":dartsMode?"DARTS":onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}":"9-FOOT TABLE");
         ImGui.SameLine(0,14*unit);
         DrawSettings();
         ImGui.SameLine();
@@ -80,7 +80,7 @@ internal sealed partial class TableWindow
             ImGui.SameLine();
             if(ImGui.SmallButton("End Table")) RequestEndTable();
         }
-        bool main=!collections&&!showTournaments&&!dartsMode;
+        bool main=!collections&&!showTournaments&&!dartsMode&&!bowlingMode;
         bool lockedMode=game.Active&&!onlineMode;
         bool first=true;
         bool Tab(string name,bool active,bool disabled=false)
@@ -101,7 +101,7 @@ internal sealed partial class TableWindow
         }
         void Play(bool local)
         {
-            dartsMode=false; CancelDartGesture();
+            bowlingMode=dartsMode=false; CancelDartGesture();
             collections=showTournaments=false;
             if(!onlineMode&&matchMode==local&&!computerMode) return;
             CancelComputerTurn(); computerMode=false;
@@ -112,13 +112,13 @@ internal sealed partial class TableWindow
         if(Tab("Local Match",main&&!onlineMode&&matchMode&&!computerMode,lockedMode&&(!matchMode||computerMode))) Play(true);
         if(Tab("Public Lobby",main&&onlineMode&&showConnect,lockedMode))
         {
-            dartsMode=false; CancelDartGesture();
+            bowlingMode=dartsMode=false; CancelDartGesture();
             collections=showTournaments=false;
             if(!onlineMode) { CancelComputerTurn(); computerMode=false; ResetAim(); onlineMode=true; mirror.Rack(); shownSeq=-1; }
             showConnect=true;
         }
         if(onlineMode&&!string.IsNullOrEmpty(room)&&Tab("Match Table",main&&!showConnect))
-        { dartsMode=false; CancelDartGesture(); collections=showTournaments=false; showConnect=false; }
+        { bowlingMode=dartsMode=false; CancelDartGesture(); collections=showTournaments=false; showConnect=false; }
         if(Tab("Cues",collections&&collectionTab==0)) { showTournaments=false; OpenCollection(0); }
         if(Tab("Tables",collections&&collectionTab==1))
         { showTournaments=false; OpenCollection(1,onlineMode?TableDestination.Public:matchMode&&!localStarted?TableDestination.Local:TableDestination.Practice); }
@@ -127,7 +127,9 @@ internal sealed partial class TableWindow
         {
             collections=showTournaments=false;
             if(!dartsMode) { CancelComputerTurn(); CancelDartGesture(); }
-            dartsMode=true;
+            dartsMode=true; bowlingMode=false;
         }
+        if(Tab("Bowling",bowlingMode))
+        { collections=showTournaments=dartsMode=false; bowlingMode=true; CancelComputerTurn(); CancelDartGesture(); }
     }
 }

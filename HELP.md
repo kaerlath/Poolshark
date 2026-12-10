@@ -51,3 +51,11 @@ Thank you to **tailuge**, author of [billiards](https://github.com/tailuge/billi
 
 The reference revision is [02947354d1fb1510c0f94426ed265167f7fa7922](https://github.com/tailuge/billiards/tree/02947354d1fb1510c0f94426ed265167f7fa7922). See **NOTICE** for file-level attribution and **LICENSE** for the GPL-3.0 terms. The native Dalamud interface, room relay, and repository icon are Poolshark work.
 
+
+## Bowling preview
+
+Select **Bowling** from the main tabs. Click the approach to choose a release
+board and click near the arrows to aim. Adjust **Hook**, choose **Start power
+meter**, then click **Release** at the desired power. The scorecard updates when
+the pins settle. **Two players (local)** alternates frames between players on
+the same client. Bowling is not yet in the public lobby or tournaments.

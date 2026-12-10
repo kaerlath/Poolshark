@@ -1,19 +1,19 @@
 [
-  {
-    "Author": "Lynnaes Krasikaz",
-    "Name": "Poolshark",
-    "InternalName": "Poolshark",
-    "AssemblyVersion": "0.12.1.0",
-    "Description": "Practice, eight-ball with selectable called shots, and nine-ball in a browsable multiplayer lobby.",
-    "ApplicableVersion": "any",
-    "DalamudApiLevel": 15,
-    "Punchline": "A full-size pool table in a native Dalamud window.",
-    "RepoUrl": "https://github.com/kaerlath/Poolshark",
-    "IsHide": false,
-    "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://github.com/kaerlath/Poolshark/releases/download/v0.12.1/Poolshark-0.12.1.zip",
-    "DownloadLinkUpdate": "https://github.com/kaerlath/Poolshark/releases/download/v0.12.1/Poolshark-0.12.1.zip",
-    "LastUpdate": "1796766536",
-    "IconUrl": "https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png"
-  }
+    {
+        "Author":  "Lynnaes Krasikaz",
+        "Name":  "Poolshark",
+        "InternalName":  "Poolshark",
+        "AssemblyVersion":  "0.13.0.0",
+        "Description":  "Practice, eight-ball with selectable called shots, and nine-ball in a browsable multiplayer lobby.",
+        "ApplicableVersion":  "any",
+        "DalamudApiLevel":  15,
+        "Punchline":  "A full-size pool table in a native Dalamud window.",
+        "RepoUrl":  "https://github.com/kaerlath/Poolshark",
+        "IsHide":  false,
+        "IsTestingExclusive":  false,
+        "DownloadLinkInstall":  "https://github.com/kaerlath/Poolshark/releases/download/v0.13.0/Poolshark-0.13.0.zip",
+        "DownloadLinkUpdate":  "https://github.com/kaerlath/Poolshark/releases/download/v0.13.0/Poolshark-0.13.0.zip",
+        "LastUpdate":  "1796884659",
+        "IconUrl":  "https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png"
+    }
 ]
