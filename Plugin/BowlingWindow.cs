@@ -6,7 +6,10 @@ using Poolshark.Core;
 namespace Poolshark;
 internal sealed partial class TableWindow
 {
-    private bool bowlingMode, bowlingDuo, bowlingMeter;
+    private bool bowlingMode, bowlingMeter;
+    private int bowlingOpponent;
+    private bool BowlingDuo=>bowlingOpponent!=0;
+    private double bowlingCpuDue;
     private readonly Stopwatch bowlingClock=Stopwatch.StartNew();
     private double bowlingSince;
     private float bowlingBoard, bowlingTarget, bowlingHook;
@@ -19,7 +22,19 @@ internal sealed partial class TableWindow
     private void ResetBowling()
     {
         bowlingCards=[new(),new()]; bowlingPlayer=0; bowlingRoll=null;
-        bowlingAnimating=bowlingMeter=false; bowlingBoard=bowlingTarget=bowlingHook=0;
+        bowlingCpuDue=0; bowlingAnimating=bowlingMeter=false; bowlingBoard=bowlingTarget=bowlingHook=0;
+    }
+
+    private string BowlingPlayer(int seat)=>bowlingOpponent<2?$"Player {seat+1}":seat==0?"You":$"CPU ({(ComputerSkill)(bowlingOpponent-2)})";
+
+    private void StartBowlingRoll(BowlingCard card,ComputerBowl shot)
+    {
+        bowlingBefore=card.Standing;
+        bowlingRoll=shot.Release(bowlingBefore);
+        bowlingSince=BowlingTime;
+        bowlingAnimating=true;
+        bowlingMeter=false;
+        bowlingCpuDue=0;
     }
 
     private void DrawBowling(float unit)
@@ -27,7 +42,7 @@ internal sealed partial class TableWindow
         DisplayHeading("BOWLING  /  AFTER HOURS");
         if(ImGui.Button("New game##bowling")) ResetBowling();
         ImGui.SameLine();
-        if(ImGui.Checkbox("Two players (local)",ref bowlingDuo)) ResetBowling();
+        if(PickArcadeOpponent("bowling-cpu",ref bowlingOpponent,true,unit)) ResetBowling();
         ImGui.SameLine();
         ImGui.TextDisabled("Tester preview · ten-pin");
         var card=bowlingCards[bowlingPlayer];
@@ -37,23 +52,34 @@ internal sealed partial class TableWindow
         {
             card.Roll(roll.Fallen);
             bowlingAnimating=false;
-            if(bowlingDuo&&(card.Complete||card.Standing==BowlingCard.FullRack)
+            if(BowlingDuo&&(card.Complete||card.Standing==BowlingCard.FullRack)
                 &&(card.Complete||card.Rolls(card.Frame).Count==0)&&!bowlingCards[1-bowlingPlayer].Complete)
                 bowlingPlayer=1-bowlingPlayer;
             card=bowlingCards[bowlingPlayer];
         }
-        var done=bowlingCards[0].Complete&&(!bowlingDuo||bowlingCards[1].Complete);
-        if(done && bowlingDuo)
+        bool cpu=bowlingOpponent>=2&&bowlingPlayer==1&&!card.Complete;
+        if(cpu&&!bowlingAnimating)
+        {
+            if(bowlingCpuDue==0) bowlingCpuDue=BowlingTime+.75;
+            if(BowlingTime>=bowlingCpuDue)
+            {
+                var plan=ArcadeOpponents.Bowling((ComputerSkill)(bowlingOpponent-2),card.Standing,Random.Shared);
+                StartBowlingRoll(card,plan);
+                roll=bowlingRoll; elapsed=0;
+            }
+        }
+        var done=bowlingCards[0].Complete&&(!BowlingDuo||bowlingCards[1].Complete);
+        if(done && BowlingDuo)
         {
             int a=bowlingCards[0].TotalThrough(9)??0, b=bowlingCards[1].TotalThrough(9)??0;
-            ImGui.TextUnformatted(a==b?"Game over · Tie":$"Game over · Player {(a>b?1:2)} wins");
+            ImGui.TextUnformatted(a==b?"Game over · Tie":$"Game over · {BowlingPlayer(a>b?0:1)} wins");
         }
-        else ImGui.TextUnformatted(done?"Game complete":$"Player {bowlingPlayer+1} · Frame {card.Frame+1}");
+        else ImGui.TextUnformatted(done?"Game complete":$"{BowlingPlayer(bowlingPlayer)} · Frame {card.Frame+1}");
         if(ImGui.BeginTable("##bowling-score",11,ImGuiTableFlags.Borders))
         {
-            for(int row=0;row<(bowlingDuo?2:1);row++)
+            for(int row=0;row<(BowlingDuo?2:1);row++)
             {
-                ImGui.TableNextRow(); ImGui.TableNextColumn(); ImGui.TextUnformatted($"P{row+1}");
+                ImGui.TableNextRow(); ImGui.TableNextColumn(); ImGui.TextUnformatted(bowlingOpponent>=2?(row==0?"YOU":"CPU"):$"P{row+1}");
                 for(int f=0;f<10;f++)
                 {
                     ImGui.TableNextColumn();
@@ -65,7 +91,7 @@ internal sealed partial class TableWindow
             }
             ImGui.EndTable();
         }
-        ImGui.BeginDisabled(bowlingAnimating||done);
+        ImGui.BeginDisabled(bowlingAnimating||done||cpu);
         ImGui.SetNextItemWidth(165*unit);
         if(ImGui.SliderFloat("Hook",ref bowlingHook,-1,1,"%+.2f")) bowlingMeter=false;
         ImGui.SameLine();
@@ -75,11 +101,11 @@ internal sealed partial class TableWindow
         {
             if(bowlingMeter)
             {
-                bowlingBefore=card.Standing;
-                bowlingRoll=BowlingLane.Throw(bowlingBoard,bowlingTarget,bowlingHook,meter,bowlingBefore);
-                bowlingAnimating=true;
+                StartBowlingRoll(card,new(bowlingBoard,bowlingTarget,bowlingHook,meter));
+
+
             }
-            bowlingMeter=!bowlingMeter;
+            else bowlingMeter=true;
             bowlingSince=BowlingTime;
         }
         ImGui.SameLine();
@@ -98,7 +124,7 @@ internal sealed partial class TableWindow
             var f=Math.Clamp((y+1.35f)/(BowlingLane.End+1.35f),0,1);
             return new(cx+x*half*(1-.68f*f)/.61f,origin.Y+size.Y*(.96f-.89f*f));
         }
-        if(!bowlingAnimating&&!done&&ImGui.IsItemClicked())
+        if(!bowlingAnimating&&!done&&!cpu&&ImGui.IsItemClicked())
         {
             var m=ImGui.GetIO().MousePos;
             if(m.Y>=At(0,.7f).Y)
@@ -119,7 +145,7 @@ internal sealed partial class TableWindow
             float x=i*.135f,y=BowlingLane.Arrows-Math.Abs(i)*.12f;
             dl.AddTriangleFilled(At(x,y+.15f),At(x-.018f,y-.11f),At(x+.018f,y-.11f),0xff4d3d33);
         }
-        if(!bowlingAnimating&&!done)
+        if(!bowlingAnimating&&!done&&!cpu)
         {
             dl.AddLine(At(bowlingBoard,0),At(bowlingTarget,BowlingLane.Arrows),0xffeaffac,1.5f*unit);
             dl.AddCircleFilled(At(bowlingTarget,BowlingLane.Arrows),4*unit,0xffeaffac);

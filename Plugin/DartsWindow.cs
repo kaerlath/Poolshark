@@ -7,6 +7,8 @@ namespace Poolshark;
 internal sealed partial class TableWindow
 {
     private bool dartsMode, darts501, dartHeld, dartNewVisit;
+    private int dartOpponent;
+    private long dartCpuDue;
     private readonly DartLeg dartLeg=new();
     private DartDistance dartDistance=DartDistance.Regulation;
     private float dartSensitivity=1;
@@ -98,6 +100,8 @@ internal sealed partial class TableWindow
         ImGui.SameLine();
         if(ImGui.Button(!darts501?"Clear darts":dartLeg.Winner is null?"Restart 501":"Play another leg"))
             ResetDarts(darts501&&dartLeg.Winner is not null);
+        if(darts501&&PickArcadeOpponent("darts-cpu",ref dartOpponent,false,unit)) { dartStarter=0; ResetDarts(); }
+        TickDartComputer();
         bool locked=darts501&&dartLast is not null&&dartLeg.Winner is null;
         ImGui.BeginDisabled(locked||dartHeld);
         PickDartDistance(ref dartDistance);
@@ -139,7 +143,7 @@ internal sealed partial class TableWindow
         float radius=board*.341f;
         ImGui.InvisibleButton("##Dartboard",new(board),ImGuiButtonFlags.MouseButtonLeft);
         bool hovered=ImGui.IsItemHovered();
-        bool canThrow=live is null?!darts501||dartLeg.Winner is null:
+        bool canThrow=live is null?!darts501||dartLeg.Winner is null&&(dartOpponent==0||dartLeg.Shooter==0):
             online.Connected&&online.Seat>=0&&live.Darts is {Winner:null} state&&online.Seat==state.Shooter&&
             live.Session?.WaitingForPlayers!=true&&dartPendingSeq<0;
         long flight=live is null?dartFlightStart:dartOnlineFlight;
@@ -221,6 +225,24 @@ internal sealed partial class TableWindow
             return;
         }
         if(!DartFlick.TryThrow(input,dartDistance,(ulong)Random.Shared.NextInt64(),out var dart)) return;
+        ApplyLocalDart(dart,stamp);
+    }
+    private string DartPlayer(int seat)=>dartOpponent==0?$"Player {seat+1}":seat==0?"You":$"CPU ({(ComputerSkill)(dartOpponent-1)})";
+
+    private void TickDartComputer()
+    {
+        if(!darts501||dartOpponent==0||dartLeg.Winner is not null||dartLeg.Shooter!=1)
+        { dartCpuDue=0; return; }
+        long now=Environment.TickCount64;
+        if(dartCpuDue==0) { dartCpuDue=now+740; return; }
+        if(now<dartCpuDue) return;
+        dartCpuDue=now+660;
+        dartNotice="";
+        ApplyLocalDart(ArcadeOpponents.Darts((ComputerSkill)(dartOpponent-1),dartLeg.Remaining(1),dartDistance,Random.Shared),now);
+    }
+
+    private void ApplyLocalDart(DartThrow dart,long stamp)
+    {
         if(dartNewVisit) { dartMarks.Clear(); dartNewVisit=false; }
         dartMarks.Add(dart); dartLast=dart; dartFlightStart=stamp;
         if(darts501)
@@ -228,9 +250,9 @@ internal sealed partial class TableWindow
             dartLastScore=dartLeg.Throw(dart.Landing);
             dartNewVisit=dartLastScore is {Result:DartVisitResult.TurnEnded or DartVisitResult.Bust};
             if(dartLastScore is {Result:DartVisitResult.Bust,Shooter:var busted})
-                dartNotice=$"Player {busted+1} busted. Visit score restored.";
+                dartNotice=$"{DartPlayer(busted)} busted. Visit score restored.";
             if(dartLastScore is {Result:DartVisitResult.Won,Shooter:var winner})
-                dartNotice=$"Player {winner+1} wins the leg.";
+                dartNotice=$"{DartPlayer(winner)} wins the leg.";
         }
         else
         {
@@ -242,7 +264,7 @@ internal sealed partial class TableWindow
     private void DrawDartCompactScores(TableFrame? frame)
     {
         if(frame?.Darts is { } d) AccentText($"P1  {d.Home}    P2  {d.Away}    ·    {DartTurnLabel(frame)}");
-        else if(darts501) AccentText($"P1  {dartLeg.Remaining(0)}    P2  {dartLeg.Remaining(1)}    ·    {DartTurnLabel()}");
+        else if(darts501) AccentText($"{DartPlayer(0)}  {dartLeg.Remaining(0)}    {DartPlayer(1)}  {dartLeg.Remaining(1)}    ·    {DartTurnLabel()}");
         else AccentText($"Practice  ·  {practiceThrows} darts  ·  {practiceTotal} points");
     }
     private string DartTurnLabel(TableFrame? frame=null)
@@ -253,7 +275,7 @@ internal sealed partial class TableWindow
             if(frame.Session?.WaitingForPlayers==true) return "Waiting for both players";
             return $"{SeatName(frame,d.Shooter)} to throw · {3-d.DartsUsed} left";
         }
-        return dartLeg.Winner is int local?$"Player {local+1} wins":$"Player {dartLeg.Shooter+1}  /  {3-dartLeg.DartsUsed} darts left";
+        return dartLeg.Winner is int local?$"{DartPlayer(local)} wins":$"{DartPlayer(dartLeg.Shooter)}  /  {3-dartLeg.DartsUsed} darts left";
     }
     private void DrawDartScores(float unit,TableFrame? frame,IReadOnlyList<DartThrow> marks)
     {
@@ -268,8 +290,8 @@ internal sealed partial class TableWindow
         }
         else if(darts501)
         {
-            DisplayHeading($"P1  ·  {dartLeg.Remaining(0)}");
-            DisplayHeading($"P2  ·  {dartLeg.Remaining(1)}");
+            DisplayHeading($"{DartPlayer(0)}  ·  {dartLeg.Remaining(0)}");
+            DisplayHeading($"{DartPlayer(1)}  ·  {dartLeg.Remaining(1)}");
             ImGui.TextWrapped(DartTurnLabel());
             ImGui.TextDisabled("Double out");
         }
@@ -428,3 +450,4 @@ internal sealed partial class TableWindow
         dl.AddLine(At(.73f),At(.996f),0xffe9f1fa,Math.Max(1,length*.010f));
     }
 }
+

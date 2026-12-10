@@ -59,3 +59,9 @@ board and click near the arrows to aim. Adjust **Hook**, choose **Start power
 meter**, then click **Release** at the desired power. The scorecard updates when
 the pins settle. **Two players (local)** alternates frames between players on
 the same client. Bowling is not yet in the public lobby or tournaments.
+
+### Arcade computer opponents
+
+In **Darts → Local 501** or **Bowling**, pick a Beginner, Intermediate, or
+Advanced computer opponent from the **Opponent** menu. Changing the opponent
+starts a new game. Computer matches are local only.
