@@ -185,33 +185,7 @@ internal sealed partial class TableWindow
     private void DrawLobbyPopups(float unit)
     {
         if(reopenCreate&&!collections) { reopenCreate=false; ImGui.OpenPopup("Create a public table"); }
-        if(ImGui.BeginPopup("Create a public table"))
-        {
-            AccentText("CREATE A PUBLIC TABLE");
-            ImGui.SetNextItemWidth(240*unit);
-            ImGui.InputText("Display name",ref guestName,96);
-            ImGui.SetNextItemWidth(240*unit);
-            ImGui.InputText("Table name",ref title,80);
-            PickCompetitionGame(ref createOptions);
-            var doubles=createOptions.Doubles;
-            if(createOptions.Darts is null&&createOptions.Bowling is null&&createOptions.Poker is null&&ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
-                createOptions=createOptions with {Doubles=doubles,WinnerStays=!doubles&&createOptions.WinnerStays};
-            if(!doubles&&createOptions.Poker is null&&createOptions.Bowling is null&&createOptions.Darts is null)
-            {
-                var rotation=createOptions.WinnerStays;
-                if(ImGui.Checkbox("Winner stays",ref rotation)) createOptions=createOptions with {WinnerStays=rotation};
-                if(ImGui.IsItemHovered()) ImGui.SetTooltip("A queued spectator takes the losing seat after the rack. Scores follow players, not seats.");
-            }
-            if(createOptions.Bowling is null&&createOptions.Poker is null) PickBreaker(ref createOptions,createOptions.Doubles);
-            if(createOptions.Darts is null&&createOptions.Bowling is null&&createOptions.Poker is null&&ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
-            { OpenCollection(1,TableDestination.Public); reopenCreate=true; ImGui.CloseCurrentPopup(); }
-            ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(title));
-            if(CyanButton("Create public table")) { OpenPublicTable(null); ImGui.CloseCurrentPopup(); }
-            ImGui.EndDisabled();
-            ImGui.SameLine();
-            if(ImGui.Button("Cancel##create")) ImGui.CloseCurrentPopup();
-            ImGui.EndPopup();
-        }
+        DrawPublicTableCreator(unit);
         if(ImGui.BeginPopup("Join a private table"))
         {
             AccentText("JOIN A PRIVATE TABLE");
