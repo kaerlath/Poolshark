@@ -162,7 +162,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         ImGui.PushStyleColor(ImGuiCol.Header,0xff58452d);
         ImGui.PushStyleColor(ImGuiCol.HeaderHovered,0xff705840);
         ImGui.PushStyleColor(ImGuiCol.Separator,CircuitEdge);
-        bool shown=ImGui.Begin("Poolshark###Poolshark",ref open,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
+        bool shown=ImGui.Begin(VersionedWindowTitle,ref open,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
         try
         {
             if(!shown) return;
