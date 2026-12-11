@@ -40,6 +40,16 @@ static class PokerChecks
                 Check(game.Street==PokerStreet.Complete&&v.Seats.Sum(s=>s?.Stack??0)==5000,"Ten-player bots finish and conserve chips");
             }
         }
+        var entrants=Enumerable.Range(0,50).Select(i=>new PokerTournamentSeating.Entrant(i.ToString(),i/10,i%10,2000)).ToArray();
+        var start=PokerTournamentSeating.Balance(entrants);
+        Check(start.Tables.Length==5&&start.Moves.Length==0,"50-player start");
+        var survivors=entrants.Select((e,i)=>i%5==0?e:e with {Chips=0}).ToArray();
+        var final=PokerTournamentSeating.Balance(survivors);
+        Check(final.FinalTable&&final.Winner is null&&final.Moves.Length==8&&final.WatchRedirects.Count==4
+            &&final.WatchRedirects.Values.All(id=>id==final.Tables.Single()),"Final ten consolidate into one table");
+        Check(final.Moves.All(m=>m.Chips==2000)&&final.Moves.Select(m=>m.ToSeat).Distinct().Count()==8,"Migration preserves stacks and unique chairs");
+        var winner=PokerTournamentSeating.Balance(entrants.Select((e,i)=>e with {Chips=i==49?100000:0}).ToArray());
+        Check(winner.Winner=="49","Only one funded player wins");
         using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(12));
         var room=new Room(["one","two"],"watch",cancel.Token,"Poker",new(Poker:4));
         var a=room.Claim("A",false,owner:true)!;var b=room.Claim("B",false)!;var w=room.Claim("Observer",true)!;
@@ -63,8 +73,13 @@ static class PokerChecks
         var end=Latest(observer).Frame!.Poker!;
         Check(end.Street==PokerStreet.Complete&&end.Result.Contains("B"),"Leave folds and hand settles");
         Check(Latest(first).CurrentSeat==-1,"Former player becomes spectator");
+        room.Act(observer,new("poker-sit",Latest(third).Frame!.Seq,Poker:new(PokerMove.Check,3)));
+        var seated=Latest(observer);
+        Check(seated.CurrentSeat==3&&seated.Frame!.Poker!.Seats[3]?.Name=="Observer","Spectator takes specific chair in place");
         Check(room.Claim("D",false)!.Seat==0,"Released seat is reusable");
         room.Close();
         Console.WriteLine("PASS Hold'em ranking, side pots, ten-seat bots, private snapshots, join, leave and reconnect");
     }
 }
+
+

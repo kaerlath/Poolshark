@@ -100,12 +100,16 @@ internal sealed partial class TableWindow
         }
     }
 
-    private void DrawPokerFelt(PokerView v,int seats,int viewer,float unit,bool connected)
+    private int DrawPokerFelt(PokerView v,int seats,int viewer,float unit,bool connected)
     {
         var available=ImGui.GetContentRegionAvail();
         var size=new Vector2(Math.Max(1,available.X),Math.Clamp(available.Y-42*unit,170*unit,available.X*.68f));
         var start=ImGui.GetCursorScreenPos();
-        ImGui.Dummy(size);
+        ImGui.InvisibleButton("##poker-felt",size);
+        var mouse=ImGui.GetIO().MousePos;
+        bool pointAtSeat=viewer<0&&connected&&ImGui.IsItemHovered();
+        bool click=pointAtSeat&&ImGui.IsItemClicked();
+        int chosen=-1;
         var dl=ImGui.GetWindowDrawList();
         var mid=start+size*.5f;
         float w=size.X,h=size.Y;
@@ -144,12 +148,18 @@ internal sealed partial class TableWindow
             var plateA=p-new Vector2(pw,ph)*.5f;
             var plateB=p+new Vector2(pw,ph)*.5f;
             bool turn=seat==v.Actor, own=seat==viewer;
-            uint edge=turn?0xff81d6ff:own?0xffcdb66e:0xff668674;
+            bool hovered=s is null&&pointAtSeat&&mouse.X>=plateA.X&&mouse.X<=plateB.X&&mouse.Y>=plateA.Y&&mouse.Y<=plateB.Y;
+            if(hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if(click)chosen=seat;
+            }
+            uint edge=hovered?0xffa7dfff:turn?0xff81d6ff:own?0xffcdb66e:0xff668674;
             dl.AddRectFilled(plateA+new Vector2(1,3),plateB+new Vector2(1,3),0x80201f19,6*unit);
             dl.AddRectFilled(plateA,plateB,turn?0xff334b42:s is null?0xff2d4534:0xff2d2d25,6*unit);
             dl.AddRect(plateA,plateB,edge,6*unit,ImDrawFlags.None,turn?2*unit:1*unit);
             dl.PushClipRect(plateA+new Vector2(4,0),plateB-new Vector2(4,0),true);
-            PokerLabel(dl,s?.Name??"OPEN SEAT",p-new Vector2(0,font*.51f),font*.90f,s is null?0xffb6cab7:0xfff0f3eb);
+            PokerLabel(dl,s?.Name??(hovered?"TAKE SEAT":"OPEN SEAT"),p-new Vector2(0,font*.51f),font*.90f,s is null?0xffb6cab7:0xfff0f3eb);
             string status=s is null?$"Seat {seat+1}":$"{s.Stack:N0} chips{(s.Folded?" · Fold":s.InHand&&s.Stack==0&&v.Actor>=0?" · All-in":!s.InHand&&v.Actor>=0?" · Waiting":turn?" · Turn":"")}";
             PokerLabel(dl,status,p+new Vector2(0,font*.58f),font*.71f,turn?edge:0xffc3cfb8);
             dl.PopClipRect();
@@ -191,6 +201,7 @@ internal sealed partial class TableWindow
             }
         }
         dl.PopClipRect();
+        return chosen;
     }
 }
 

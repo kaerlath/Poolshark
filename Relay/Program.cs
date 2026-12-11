@@ -513,7 +513,8 @@ sealed class Room
                 if(command.Kind=="poker-sit"&&p.Role<0)
                 {
                     int index=guests.FindIndex(g=>g.GuestId==p.GuestId);
-                    int open=Enumerable.Range(0,SeatCount).FirstOrDefault(poker.Open,-1);
+                    int open=command.Poker is { } request?request.Target:Enumerable.Range(0,SeatCount).FirstOrDefault(poker.Open,-1);
+                    if(open<0||open>=SeatCount||!poker.Open(open))return;
                     if(index>=0&&open>=0&&poker.Sit(open,guests[index].Name,2000))
                     {guests[index]=guests[index] with {Seat=open};p.Role=open;Publish();}
                     return;

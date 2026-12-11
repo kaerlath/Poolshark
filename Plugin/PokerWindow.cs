@@ -8,13 +8,21 @@ internal sealed partial class TableWindow
     private Holdem poker=new();
     private int pokerCount=4,pokerRaise=40;
     private ComputerSkill pokerSkill=ComputerSkill.Intermediate;
-    private long pokerDue;
+    private long pokerDue,pokerBetHand=-1;
+    private string pokerBetRoom="";
+    private bool randomPokerBots;
+    private int pokerTypedBet;
+    private readonly ComputerSkill[] pokerBotSkills=new ComputerSkill[10];
     private int pokerActiveSeats=4;
     private void ResetPoker()
     {
         pokerActiveSeats=pokerCount;poker=new();poker.Sit(0,"You",2000);
-        for(int i=1;i<pokerCount;i++)poker.Sit(i,$"CPU {i}",2000);
-        pokerDue=0;pokerRaise=40;
+        for(int i=1;i<pokerCount;i++)
+        {
+            pokerBotSkills[i]=randomPokerBots?(ComputerSkill)Random.Shared.Next(3):pokerSkill;
+            poker.Sit(i,$"CPU {i}",2000);
+        }
+        pokerDue=0;pokerRaise=0;pokerBetHand=-1;
     }
     private void DrawPoker(float unit,TableFrame? live=null)
     {
@@ -26,10 +34,11 @@ internal sealed partial class TableWindow
             ImGui.SliderInt("Seats",ref pokerCount,2,10);
             ImGui.SameLine();
             ImGui.SetNextItemWidth(133*unit);
-            if(ImGui.BeginCombo("Bot skill",pokerSkill.ToString()))
+            if(ImGui.BeginCombo("Bot skill",randomPokerBots?"Random":pokerSkill.ToString()))
             {
                 foreach(var skill in Enum.GetValues<ComputerSkill>())
-                    if(ImGui.Selectable(skill.ToString(),skill==pokerSkill))pokerSkill=skill;
+                    if(ImGui.Selectable(skill.ToString(),!randomPokerBots&&skill==pokerSkill)) { pokerSkill=skill;randomPokerBots=false; }
+                if(ImGui.Selectable("Random",randomPokerBots))randomPokerBots=true;
                 ImGui.EndCombo();
             }
             ImGui.SameLine();
@@ -45,7 +54,7 @@ internal sealed partial class TableWindow
                 if(now>=pokerDue)
                 {
                     int actor=poker.Actor;
-                    var (move,target)=PokerBot.Choose(poker.View(actor),pokerSkill,Random.Shared);
+                    var (move,target)=PokerBot.Choose(poker.View(actor),pokerBotSkills[actor],Random.Shared);
                     poker.Act(actor,move,target);pokerDue=0;
                 }
             }
@@ -57,18 +66,23 @@ internal sealed partial class TableWindow
             if(online.Seat>=0&&online.Connected)
             {
                 if(live.Poker?.Seats[online.Seat]?.Stack==0&&live.Poker.Street==PokerStreet.Complete&&ImGui.Button("Refill play chips")) online.Send(new("poker-refill",live.Seq));
-                if(ImGui.Button("Leave seat")) { online.Send(new("poker-leave",live.Seq)); }
+                if(ImGui.Button("Stand up")) { online.Send(new("poker-leave",live.Seq)); }
             }
             else if(online.Seat<0)
             {
-                if(online.Connected&&ImGui.Button("Take open seat")) online.Send(new("poker-sit",live.Seq));
+                if(online.Connected)ImGui.TextDisabled("Click an open seat to join.");
                 DrawWatcherActions();
             }
             DrawDartFeedButton(unit);
         }
         var v=live?.Poker??poker.View(0);
         int viewer=live is null?0:online.Seat;
-        DrawPokerFelt(v,live?.Options.Poker??pokerActiveSeats,viewer,unit,live is null||online.Connected);
+        string betRoom=live is null?"local":room;
+        if(pokerBetRoom!=betRoom||pokerBetHand!=v.Hand)
+        { pokerBetRoom=betRoom;pokerBetHand=v.Hand;pokerRaise=0; }
+        int clicked=DrawPokerFelt(v,live?.Options.Poker??pokerActiveSeats,viewer,unit,live is null||online.Connected);
+        if(clicked>=0&&live is not null)
+            online.Send(new("poker-sit",live.Seq,Poker:new(PokerMove.Check,clicked)));
         if(viewer<0||v.Actor!=viewer||live is not null&&!online.Connected)return;
         void Act(PokerMove move,int target=0)
         {
@@ -84,8 +98,23 @@ internal sealed partial class TableWindow
             int min=Math.Min(v.MinRaiseTo,v.MaxRaiseTo);
             pokerRaise=Math.Clamp(pokerRaise,min,v.MaxRaiseTo);
             ImGui.SliderInt("##raise-to",ref pokerRaise,min,v.MaxRaiseTo);
+            if(ImGui.IsItemHovered()&&ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            {
+                pokerTypedBet=pokerRaise; ImGui.OpenPopup("Enter raise amount");
+            }
+            if(ImGui.IsItemHovered())ImGui.SetTooltip("Double-click to type an amount");
+            if(ImGui.BeginPopup("Enter raise amount"))
+            {
+                if(ImGui.IsWindowAppearing())ImGui.SetKeyboardFocusHere();
+                ImGui.SetNextItemWidth(125*unit);
+                bool enter=ImGui.InputInt("Raise to",ref pokerTypedBet,0,0,"%d",ImGuiInputTextFlags.EnterReturnsTrue);
+                if(ImGui.Button("Set amount")||enter)
+                { pokerRaise=Math.Clamp(pokerTypedBet,min,v.MaxRaiseTo); ImGui.CloseCurrentPopup(); }
+                ImGui.EndPopup();
+            }
             ImGui.SameLine();
             if(ImGui.Button(pokerRaise==v.MaxRaiseTo?"All in":$"Raise to {pokerRaise}"))Act(PokerMove.RaiseTo,pokerRaise);
         }
     }
 }
+
