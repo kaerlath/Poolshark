@@ -39,7 +39,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
-        if(name is null||title is null||input.Size is not (4 or 8 or 16)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
+        if(name is null||title is null||input.Size is not (4 or 8 or 16)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.Poker is not null||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
             return Results.BadRequest();
         lock(gate)
         {

@@ -74,3 +74,10 @@ four players. Team rooms support 2v2 and 4v4. Each player bowls a full frame
 before the next seat, and team scoring adds the individual ten-frame scores.
 Spectators see the same roll and scorecard. Bowling tournament brackets use
 head-to-head singles matches. A tie in a tournament is replayed.
+
+## Texas Hold'em
+
+The **Hold'em** tab offers local play with up to nine computer opponents.
+For online play, create a **Hold'em** room from **Public Lobby** with 2–10 seats.
+New players enter at the next deal. **Leave seat** switches to watching and
+does not stop the current hand. Online uses play chips and fixed 10/20 blinds.

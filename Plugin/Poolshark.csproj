@@ -1,10 +1,10 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.14.1.0</Version>
+    <Version>0.15.0.0</Version>
     <Author>Lynnaes Krasikaz</Author>
     <Name>Poolshark</Name>
     <Punchline>8-ball, 9-ball, darts, and bowling games in an individual or team setting, including tournament play!</Punchline>
-    <Description>Practice, local and online eight-ball and nine-ball, darts, and ten-pin bowling. Open with /pool or /poolshark. Add help for controls and credits.</Description>
+    <Description>Practice, local and online eight-ball and nine-ball, darts, ten-pin bowling, and Texas Hold'em. Open with /pool or /poolshark. Add help for controls and credits.</Description>
     <IconUrl>https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png</IconUrl>
     <Tags>billiards;pool;practice</Tags>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -18,6 +18,7 @@
     <Content Include="Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
+
 
 
 

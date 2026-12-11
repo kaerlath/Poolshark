@@ -67,11 +67,16 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true});
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("This role is full. Try spectating.");
         if(response.StatusCode==System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("Table expired or public lobby is not enabled on this relay.");
         response.EnsureSuccessStatusCode();
         var ticket=await response.Content.ReadFromJsonAsync<GuestTicket>() ?? throw new InvalidOperationException("No guest ticket received.");
+        if(code is null&&input.Options.Poker is not null&&!ticket.Poker)
+        {
+            if(ticket.Owner) await End(new(root,ticket.Code,ticket.Token,ticket.Seat,true));
+            throw new InvalidOperationException("Deploy the matching Hold'em relay before creating a table.");
+        }
         if(code is null&&input.Options.Bowling is not null&&!ticket.Bowling)
         {
             if(ticket.Owner) await End(new(root,ticket.Code,ticket.Token,ticket.Seat,true));

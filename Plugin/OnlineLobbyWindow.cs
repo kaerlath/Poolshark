@@ -172,7 +172,7 @@ internal sealed partial class TableWindow
         if(playerAction?ImGui.Button("Watch table"):CyanButton("Watch table")) OpenPublicTable(table,true);
         ImGui.EndDisabled();
         ImGui.EndDisabled();
-        if(o.Darts is null&&o.Bowling is null) DrawTablePreview(table.Options.Table,unit);
+        if(o.Darts is null&&o.Bowling is null&&o.Poker is null) DrawTablePreview(table.Options.Table,unit);
     }
     private void OpenPublicTable(LobbyTable? table,bool watch=false,int? team=null)
     {
@@ -194,16 +194,16 @@ internal sealed partial class TableWindow
             ImGui.InputText("Table name",ref title,80);
             PickCompetitionGame(ref createOptions);
             var doubles=createOptions.Doubles;
-            if(createOptions.Darts is null&&createOptions.Bowling is null&&ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
+            if(createOptions.Darts is null&&createOptions.Bowling is null&&createOptions.Poker is null&&ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
                 createOptions=createOptions with {Doubles=doubles,WinnerStays=!doubles&&createOptions.WinnerStays};
-            if(!doubles&&createOptions.Bowling is null&&createOptions.Darts is null)
+            if(!doubles&&createOptions.Poker is null&&createOptions.Bowling is null&&createOptions.Darts is null)
             {
                 var rotation=createOptions.WinnerStays;
                 if(ImGui.Checkbox("Winner stays",ref rotation)) createOptions=createOptions with {WinnerStays=rotation};
                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("A queued spectator takes the losing seat after the rack. Scores follow players, not seats.");
             }
-            if(createOptions.Bowling is null) PickBreaker(ref createOptions,createOptions.Doubles);
-            if(createOptions.Darts is null&&createOptions.Bowling is null&&ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
+            if(createOptions.Bowling is null&&createOptions.Poker is null) PickBreaker(ref createOptions,createOptions.Doubles);
+            if(createOptions.Darts is null&&createOptions.Bowling is null&&createOptions.Poker is null&&ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
             { OpenCollection(1,TableDestination.Public); reopenCreate=true; ImGui.CloseCurrentPopup(); }
             ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(title));
             if(CyanButton("Create public table")) { OpenPublicTable(null); ImGui.CloseCurrentPopup(); }

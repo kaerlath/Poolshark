@@ -9,6 +9,7 @@ if(args is ["computer"]) { ComputerChecks.Run(); return; }
 if(args is ["arcade-computer"]) { ArcadeComputerChecks.Run(); return; }
 if(args is ["bowling"]) { BowlingChecks.Run(); return; }
 if(args is ["darts"]) { DartChecks.Run(); return; }
+if(args is ["poker"]) { await PokerChecks.Run(); return; }
 if(args is ["online-bowling"]) { await OnlineBowlingChecks.Run(); return; }
 if(args is ["online-darts"]) { await OnlineDartChecks.Run(); return; }
 
@@ -346,6 +347,7 @@ for(int i=0;i<32;i++)
 samples.Sort(); batch.Sort(); ticks.Sort();
 Console.WriteLine($"BENCH {samples.Count} varied breaks, physics only, median {samples[15]:F3} ms, p95 {samples[30]:F3} ms, max {samples[^1]:F3} ms");
 Console.WriteLine($"BENCH up to 8 ticks per 60 Hz frame: p95 {batch[(int)(batch.Count*.95)]:F4} ms, max {batch[^1]:F4} ms; shot range {ticks[0]}–{ticks[^1]} ticks");
+
 
 
 
