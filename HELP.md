@@ -54,9 +54,9 @@ The reference revision is [02947354d1fb1510c0f94426ed265167f7fa7922](https://git
 
 ## Bowling preview
 
-Select **Bowling** from the main tabs. Click the approach to choose a release
+Select **Bowling** from the main tabs. Drag the ball sideways on the approach to choose a release
 board and click near the arrows to aim. Adjust **Hook**, choose **Start power
-meter**, then click **Release** at the desired power. The scorecard updates when
+meter**, click **Lock power**, then click **Time release** inside the green zone. The scorecard updates when
 the pins settle. **Two players (local)** alternates frames between players on
 the same client. Bowling is not yet in the public lobby or tournaments.
 
@@ -65,3 +65,4 @@ the same client. Bowling is not yet in the public lobby or tournaments.
 In **Darts → Local 501** or **Bowling**, pick a Beginner, Intermediate, or
 Advanced computer opponent from the **Opponent** menu. Changing the opponent
 starts a new game. Computer matches are local only.
+

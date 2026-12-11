@@ -24,6 +24,14 @@ internal static class BowlingChecks
         Check(gutter.Fallen==0&&gutter.Frames.Any(p=>p.Ball.X>.53f),"Gutter");
         var curved=BowlingLane.Throw(0,0,.32f,.7f,0);
         Check(curved.Frames.Where(p=>p.Ball.Y<8).All(p=>p.Ball.X==0)&&curved.Frames.Any(p=>p.Ball.Y>14&&p.Ball.X>.02f),"Late hook");
+        var good=BowlingRelease.Resolve(0,.5f);
+        var early=BowlingRelease.Resolve(0,0);
+        var late=BowlingRelease.Resolve(0,1);
+        Check(good.Target==0&&BowlingRelease.Resolve(0,.53f)==good,"Clean timing window holds aim");
+        Check(early.Target<-.13f&&late.Target>.13f,"Missed timing has directional consequence");
+        var earlyShot=BowlingLane.Throw(0,early.Target,0,.98f,1023);
+        var lateShot=BowlingLane.Throw(0,late.Target,0,.98f,1023);
+        Check(earlyShot.Fallen!=1023&&lateShot.Fallen!=1023,"High power does not erase missed timing");
         var straight=BowlingLane.Throw(0,0,0,.7f,1023);
         Check(straight.Fallen!=0,"Headpin collision");
         Check(straight.Frames.Any(p=>Vector2.DistanceSquared(p.Pins[1],BowlingLane.Pin(1))>.01f),"Pin motion");
@@ -40,4 +48,5 @@ internal static class BowlingChecks
         public int GetHashCode(BowlingPose p)=>p.Ball.GetHashCode();
     }
 }
+
 

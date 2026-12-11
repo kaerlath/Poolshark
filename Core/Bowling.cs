@@ -114,3 +114,16 @@ public static class BowlingLane
 }
 
 
+
+public static class BowlingRelease
+{
+    public const float CleanHalfWidth=.045f;
+    public static (float Target,string Feedback) Resolve(float target,float marker)
+    {
+        float error=Math.Clamp(marker,0,1)-.5f;
+        float miss=MathF.CopySign(MathF.Max(0,MathF.Abs(error)-CleanHalfWidth),error);
+        // A miss steers the release rather than changing physics after impact.
+        return (Math.Clamp(target+miss*.31f,-.49f,.49f),
+            miss==0?"Clean release":error<0?"Early · pulled left":"Late · pushed right");
+    }
+}

@@ -6,7 +6,10 @@ using Poolshark.Core;
 namespace Poolshark;
 internal sealed partial class TableWindow
 {
-    private bool bowlingMode, bowlingMeter;
+    private static readonly float[] PinProfile=[.090f,.119f,.153f,.169f,.152f,.116f,.078f,.063f,.068f,.092f,.093f,.072f,.012f];
+    private bool bowlingMode, bowlingMeter, bowlingRelease, bowlingDrag;
+    private float bowlingPower;
+    private string bowlingFeedback="";
     private int bowlingOpponent;
     private bool BowlingDuo=>bowlingOpponent!=0;
     private double bowlingCpuDue;
@@ -22,7 +25,7 @@ internal sealed partial class TableWindow
     private void ResetBowling()
     {
         bowlingCards=[new(),new()]; bowlingPlayer=0; bowlingRoll=null;
-        bowlingCpuDue=0; bowlingAnimating=bowlingMeter=false; bowlingBoard=bowlingTarget=bowlingHook=0;
+        bowlingCpuDue=0; bowlingFeedback=""; bowlingAnimating=bowlingMeter=bowlingRelease=bowlingDrag=false; bowlingBoard=bowlingTarget=bowlingHook=0;
     }
 
     private string BowlingPlayer(int seat)=>bowlingOpponent<2?$"Player {seat+1}":seat==0?"You":$"CPU ({(ComputerSkill)(bowlingOpponent-2)})";
@@ -33,7 +36,7 @@ internal sealed partial class TableWindow
         bowlingRoll=shot.Release(bowlingBefore);
         bowlingSince=BowlingTime;
         bowlingAnimating=true;
-        bowlingMeter=false;
+        bowlingMeter=bowlingRelease=bowlingDrag=false;
         bowlingCpuDue=0;
     }
 
@@ -92,26 +95,45 @@ internal sealed partial class TableWindow
             ImGui.EndTable();
         }
         ImGui.BeginDisabled(bowlingAnimating||done||cpu);
-        ImGui.SetNextItemWidth(165*unit);
-        if(ImGui.SliderFloat("Hook",ref bowlingHook,-1,1,"%+.2f")) bowlingMeter=false;
+        ImGui.SetNextItemWidth(130*unit);
+        if(ImGui.SliderFloat("Hook",ref bowlingHook,-1,1,"%+.2f")) bowlingMeter=bowlingRelease=false;
         ImGui.SameLine();
-        float phase=(float)((BowlingTime-bowlingSince)/1.1%2);
-        float meter=bowlingMeter?1-Math.Abs(phase-1):0;
-        if(ImGui.Button(bowlingMeter?"Release":"Start power meter"))
+        float phase=(float)((BowlingTime-bowlingSince)/(bowlingRelease?.78:1.1)%2);
+        float meter=bowlingRelease?phase%1:bowlingMeter?1-Math.Abs(phase-1):0;
+        if(ImGui.Button(bowlingRelease?"Time release":bowlingMeter?"Lock power":"Start power meter"))
         {
-            if(bowlingMeter)
+            if(bowlingRelease)
             {
-                StartBowlingRoll(card,new(bowlingBoard,bowlingTarget,bowlingHook,meter));
-
-
+                var release=BowlingRelease.Resolve(bowlingTarget,meter);
+                bowlingFeedback=release.Feedback;
+                StartBowlingRoll(card,new(bowlingBoard,release.Target,bowlingHook,bowlingPower));
+                bowlingBoard=bowlingTarget=bowlingHook=0;
             }
-            else bowlingMeter=true;
-            bowlingSince=BowlingTime;
+            else if(bowlingMeter)
+            {
+                bowlingPower=meter; bowlingRelease=true; bowlingSince=BowlingTime;
+            }
+            else
+            {
+                bowlingMeter=true; bowlingSince=BowlingTime; bowlingFeedback="";
+            }
         }
         ImGui.SameLine();
-        ImGui.ProgressBar(meter,new(108*unit,0),bowlingMeter?$"{meter:P0}":"Power");
+        if(bowlingRelease)
+        {
+            var meterSize=new Vector2(130*unit,ImGui.GetFrameHeight());
+            ImGui.Dummy(meterSize);
+            var o=ImGui.GetItemRectMin(); var d=ImGui.GetWindowDrawList();
+            d.AddRectFilled(o,o+meterSize,0xff312920,3*unit);
+            float w=BowlingRelease.CleanHalfWidth;
+            d.AddRectFilled(o+new Vector2(meterSize.X*(.5f-w),0),o+new Vector2(meterSize.X*(.5f+w),meterSize.Y),0xff579644);
+            var mark=o+new Vector2(meterSize.X*meter,0);
+            d.AddLine(mark,mark+new Vector2(0,meterSize.Y),0xfff5f6ef,2*unit);
+        }
+        else ImGui.ProgressBar(meter,new(108*unit,0),bowlingMeter?$"{meter:P0}":"Power");
         ImGui.EndDisabled();
-        ImGui.TextDisabled($"Click the approach to set release · Click near the arrows to aim{(roll is null?"":$"     Last release {roll.ReleaseMph:0.0} mph")}");
+        ImGui.TextDisabled(bowlingRelease?$"Power {bowlingPower:P0} · Click when the marker crosses green":
+            $"Drag the ball sideways to set release · Click near the arrows to aim{(roll is null?"":$"     {bowlingFeedback}  {roll.ReleaseMph:0.0} mph")}");
         var size=ImGui.GetContentRegionAvail();
         size.Y=Math.Max(100*unit,size.Y);
         var origin=ImGui.GetCursorScreenPos();
@@ -122,16 +144,24 @@ internal sealed partial class TableWindow
         Vector2 At(float x,float y)
         {
             var f=Math.Clamp((y+1.35f)/(BowlingLane.End+1.35f),0,1);
-            return new(cx+x*half*(1-.68f*f)/.61f,origin.Y+size.Y*(.96f-.89f*f));
+            return new(cx+x*half*(1-.68f*f)/.61f,origin.Y+size.Y*(.96f-.84f*f));
         }
+        if(!ImGui.IsMouseDown(ImGuiMouseButton.Left)||bowlingAnimating||done||cpu) bowlingDrag=false;
         if(!bowlingAnimating&&!done&&!cpu&&ImGui.IsItemClicked())
         {
             var m=ImGui.GetIO().MousePos;
-            if(m.Y>=At(0,.7f).Y)
-                bowlingBoard=Math.Clamp((m.X-cx)*.61f/(At(.61f,0).X-cx),-.49f,.49f);
-            else if(Math.Abs(m.Y-At(0,BowlingLane.Arrows).Y)<size.Y*.12f)
+            if(m.Y>=At(0,1.05f).Y) bowlingDrag=true;
+            else if(Math.Abs(m.Y-At(0,BowlingLane.Arrows).Y)<size.Y*.10f)
+            {
                 bowlingTarget=Math.Clamp((m.X-cx)*.61f/(At(.61f,BowlingLane.Arrows).X-cx),-.49f,.49f);
-            bowlingMeter=false;
+                bowlingMeter=bowlingRelease=false;
+            }
+        }
+        if(bowlingDrag)
+        {
+            var x=ImGui.GetIO().MousePos.X;
+            if(float.IsFinite(x)) bowlingBoard=Math.Clamp((x-cx)*.61f/(At(.61f,-.35f).X-cx),-.49f,.49f);
+            bowlingMeter=bowlingRelease=false;
         }
         void Strip(float left,float right,float near,float far,uint color)=>
             dl.AddQuadFilled(At(left,near),At(right,near),At(right,far),At(left,far),color);
@@ -139,6 +169,11 @@ internal sealed partial class TableWindow
         for(int i=0;i<39;i++)
             Strip(-.527f+i*1.054f/39,-.527f+(i+1)*1.054f/39,-1.35f,BowlingLane.End,
                 i%3==0?0xff7295c2:i%3==1?0xff7fa3ce:0xff769ac8);
+        for(int i=-4;i<=4;i++)
+        {
+            var dot=At(i*.105f,-.72f);
+            dl.AddCircleFilled(dot,2.6f*unit,0xff69554b);
+        }
         dl.AddLine(At(-.527f,0),At(.527f,0),0xff322420,2*unit);
         for(int i=-3;i<=3;i++)
         {
@@ -160,7 +195,12 @@ internal sealed partial class TableWindow
             nextPose=roll.Frames[Math.Min(index+1,roll.Frames.Length-1)];
             blend=sample-index;
         }
-        float pinR=Math.Clamp(half*.026f,3*unit,10*unit);
+        float pinH=Math.Clamp(half*.145f,15*unit,52*unit);
+        var deckL=At(-.68f,BowlingLane.End); var deckR=At(.68f,BowlingLane.End);
+        var back=new Vector2(deckL.X,Math.Max(origin.Y,deckL.Y-pinH*1.18f));
+        dl.AddRectFilled(back,deckR,0xff25221e,3*unit);
+        dl.AddLine(back,new(deckR.X,back.Y),0xffb49561,2*unit);
+        // Profile samples describe a rounded head, narrow banded neck, and flared belly.
         for(int i=9;i>=0;i--)
         {
             if(((pose.HasValue?bowlingBefore:card.Standing)&(1<<i))==0) continue;
@@ -168,19 +208,21 @@ internal sealed partial class TableWindow
             var p=pose is { } current&&nextPose is { } next?Vector2.Lerp(current.Pins[i],next.Pins[i],blend):home;
             var foot=At(p.X,p.Y);
             var delta=p-home;
-            var tilt=Math.Clamp((delta.Length()-.025f)/.16f,0,1);
+            var tilt=Math.Clamp((delta.Length()-.012f)/.11f,0,1);
             var direction=At(p.X+delta.X,p.Y+delta.Y)-foot;
             direction=direction.LengthSquared()>.01f?Vector2.Normalize(direction):Vector2.UnitX;
-            var top=foot+Vector2.Lerp(new(0,-2.05f*pinR),direction*2.1f*pinR,tilt);
-            var offset=new Vector2(1.7f,2.2f)*unit;
-            dl.AddLine(foot+offset,top+offset,0xff40332e,1.2f*pinR);
-            dl.AddCircleFilled(foot,pinR*.68f,0xffe8e0d9);
-            dl.AddLine(foot,top,0xfffff4e7,1.03f*pinR);
-            var neck=Vector2.Lerp(foot,top,.68f);
-            var axis=top-foot;
-            var side=axis.LengthSquared()>.01f?Vector2.Normalize(new(-axis.Y,axis.X))*(pinR*.38f):Vector2.UnitX*(pinR*.38f);
-            dl.AddLine(neck-side,neck+side,0xff544be6,1.6f*unit);
-            dl.AddCircleFilled(top,pinR*.44f,0xfffff4e7);
+            var up=Vector2.Lerp(-Vector2.UnitY,direction,tilt);
+            up=up.LengthSquared()>.01f?Vector2.Normalize(up):-Vector2.UnitY;
+            var axis=up*pinH*(1-tilt*.22f);
+            var side=new Vector2(-up.Y,up.X);
+            Vector2 PinEdge(int k,float width)=>foot+axis*(k/12f)+side*(pinH*PinProfile[k]*width);
+            dl.AddLine(foot+new Vector2(2,2)*unit,foot+axis*.88f+new Vector2(2,2)*unit,0x79403830,pinH*.25f);
+            for(int k=0;k<12;k++)
+            {
+                bool band=k is 6 or 8;
+                dl.AddQuadFilled(PinEdge(k,-1),PinEdge(k+1,-1),PinEdge(k+1,1),PinEdge(k,1),band?0xff3f35c9:0xffdadfe2);
+                dl.AddQuadFilled(PinEdge(k,-.74f),PinEdge(k+1,-.74f),PinEdge(k+1,.46f),PinEdge(k,.46f),band?0xff5450f8:0xfff5f9fd);
+            }
         }
         var ball=pose is { } first&&nextPose is { } second?Vector2.Lerp(first.Ball,second.Ball,blend):new Vector2(bowlingBoard,-.35f);
         float radius=Math.Clamp(half*.073f*(1-.66f*Math.Clamp(ball.Y/BowlingLane.End,0,1)),4*unit,22*unit);
@@ -191,4 +233,5 @@ internal sealed partial class TableWindow
         dl.AddCircleFilled(stripe,radius*.24f,0xfff2d1a2);
     }
 }
+
 
