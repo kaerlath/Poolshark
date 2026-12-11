@@ -78,8 +78,27 @@ static class PokerChecks
         Check(seated.CurrentSeat==3&&seated.Frame!.Poker!.Seats[3]?.Name=="Observer","Spectator takes specific chair in place");
         Check(room.Claim("D",false)!.Seat==0,"Released seat is reusable");
         room.Close();
+        var botRoom=new Room(["a","b"],"view",cancel.Token,"Mixed",new(Poker:2,PokerBots:1));
+        var host=botRoom.Claim("Human",false,owner:true)!;
+        var human=botRoom.Join(0,host.GuestId,pokerAware:true)!;
+        var guest=botRoom.Claim("Second human",true)!;
+        var watchBot=botRoom.Join(-1,guest.GuestId,pokerAware:true)!;
+        await Task.Delay(200,cancel.Token);
+        var botTable=Latest(watchBot).Frame!;
+        Check(botTable.Poker is {Hand:1,Hole:null}&&botTable.Poker.Seats[1] is {Bot:true},"Online bot starts with one human");
+        botRoom.Act(watchBot,new("poker-sit",botTable.Seq,Poker:new(PokerMove.Check,1)));
+        var reservation=Latest(watchBot).Frame!;
+        Check(watchBot.Role==1&&reservation.Poker is {Hole:null,Hand:1},"Human reserves bot chair without bot cards");
+        botRoom.Act(watchBot,new("poker-act",reservation.Seq,Poker:new(PokerMove.Fold)));
+        await Task.Delay(95,cancel.Token);
+        botRoom.Act(human,new("poker-act",Latest(human).Frame!.Seq,Poker:new(PokerMove.Fold)));
+        await Task.Delay(5850,cancel.Token);
+        var replaced=Latest(watchBot).Frame!;
+        Check(replaced.Poker is {Hand:2,Hole.Length:2}&&replaced.Poker.Seats[1] is {Name:"Second human",Bot:false},"Human replaces bot only at next deal");
+        botRoom.Close();
         Console.WriteLine("PASS Hold'em ranking, side pots, ten-seat bots, private snapshots, join, leave and reconnect");
     }
 }
+
 
 

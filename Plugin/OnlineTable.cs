@@ -19,6 +19,7 @@ internal sealed class OnlineTable : IDisposable
         public volatile bool Owner;
         public volatile string? GuestId;
         public volatile int Rejected;
+        public GuestTicket? Redirect;
         public void Dispose()
         {
             Stop.Cancel();
@@ -32,6 +33,7 @@ internal sealed class OnlineTable : IDisposable
     public int Seat => link?.Seat ?? -2;
     public bool Owner => link?.Owner==true;
     public string? GuestId=>link?.GuestId;
+    public GuestTicket? TakeRedirect() => link is { } current?Interlocked.Exchange(ref current.Redirect,null):null;
     public bool Connecting => link?.Status=="Connecting…";
     public int Rejected => link?.Rejected??0;
     public bool Connected => link?.Socket.State==WebSocketState.Open && Seat!=-2;
@@ -92,6 +94,7 @@ internal sealed class OnlineTable : IDisposable
                     c.Seat=message.Seat;
                     c.Status=message.Seat<0?"Spectating":$"Connected as Player {message.Seat+1}";
                 }
+                if(message?.Redirect is { } moved) Interlocked.Exchange(ref c.Redirect,moved);
                 if(message?.CurrentSeat is int changed) c.Seat=changed;
                 if(message?.Frame is { Balls.Length:10 or 16 } frame) c.Frame=frame;
                 if(message?.Error is string error) { c.Status=error; if(message.Kind=="rejected") c.Rejected++; }
@@ -116,7 +119,7 @@ internal sealed class OnlineTable : IDisposable
     public bool Send(RelayAction action)
     {
         var c=link;
-        bool watchAction=action.Kind is "challenge" or "cancel-challenge";
+        bool watchAction=action.Kind is "challenge" or "cancel-challenge" or "poker-sit";
         if(!Connected || c is null || (c.Seat<0)!=watchAction || !c.Sending.Wait(0)) return false;
         _=Transmit(c,action);
         return true;

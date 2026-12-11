@@ -57,6 +57,15 @@ internal sealed partial class TableWindow
             {
                 ImGui.SetNextItemWidth(250*unit);
                 ImGui.InputText("Tournament name",ref eventTitle,80);
+                PickCompetitionGame(ref eventOptions,true);
+                if(eventOptions.Poker is not null)
+                {
+                    ImGui.SliderInt("Entrants",ref eventSize,2,50);
+                    ImGui.TextDisabled("Freezeout · 2,000 chips each · final table at ten");
+                }
+                else
+                {
+                if(eventSize is not (4 or 8 or 16))eventSize=4;
                 if(ImGui.RadioButton("4 players",eventSize==4)) eventSize=4;
                 ImGui.SameLine();
                 if(ImGui.RadioButton("8 players",eventSize==8)) eventSize=8;
@@ -65,9 +74,9 @@ internal sealed partial class TableWindow
                 if(ImGui.RadioButton("Single elimination",eventFormat==Elimination.Single)) eventFormat=Elimination.Single;
                 ImGui.SameLine();
                 if(ImGui.RadioButton("Double elimination",eventFormat==Elimination.Double)) eventFormat=Elimination.Double;
-                PickCompetitionGame(ref eventOptions,true);
                 ImGui.TextDisabled(eventOptions.Bowling is not null?"Head-to-head · ten frames · random first bowler · ties replayed":eventOptions.Darts is null?"Singles · one rack per match · random break · starts when full":
                     "Singles · one leg per match · random starter · starts when full");
+                }
                 ImGui.BeginDisabled(eventEntry is not null||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(eventTitle));
                 if(ImGui.Button("Open registration")) EnterEvent(null);
                 ImGui.EndDisabled();
@@ -164,7 +173,7 @@ internal sealed partial class TableWindow
         var e=b.Summary;
         var ticket=EventTicket(e.Code);
         AccentText(e.Title);
-        ImGui.TextWrapped($"{e.Game}  ·  {e.Size} players  ·  {e.Format} elimination");
+        ImGui.TextWrapped($"{e.Game}  ·  {e.Size} players  ·  {(e.Poker?"Freezeout":$"{e.Format} elimination")}");
         if(b.Cancelled) { ImGui.TextDisabled("Tournament cancelled."); return; }
         if(b.Champion is { } champion) AccentText($"CHAMPION  /  {champion}");
         if(!e.Started)
@@ -201,7 +210,7 @@ internal sealed partial class TableWindow
             ImGui.PushID(match.Number);
             ImGui.Separator();
             AccentText($"M{match.Number}  /  {match.Label}");
-            ImGui.TextWrapped($"{match.Left}   vs   {match.Right}");
+            ImGui.TextWrapped(e.Poker?$"{match.Left}  ·  {match.Right}":$"{match.Left}   vs   {match.Right}");
             if(match.Winner is { } winner) ImGui.TextWrapped($"Winner  ·  {winner}");
             else if(match.Table is { } code)
             {

@@ -34,11 +34,11 @@ internal sealed partial class TableWindow
         ImGui.SetNextItemWidth(136);
         if(ImGui.BeginCombo("Discipline",options.Poker is not null?"Hold'em":options.Bowling is not null?"Bowling":useDarts?"Darts 501":"Pool"))
         {
-            if(ImGui.Selectable("Pool",!useDarts&&options.Bowling is null&&options.Poker is null)) options=options with {Darts=null,Bowling=null,Poker=null};
-            if(!tournament&&ImGui.Selectable("Hold'em",options.Poker is not null)) options=new MatchOptions(Poker:10);
+            if(ImGui.Selectable("Pool",!useDarts&&options.Bowling is null&&options.Poker is null)) options=options with {Darts=null,Bowling=null,Poker=null,PokerBots=0};
+            if(ImGui.Selectable("Hold'em",options.Poker is not null)) options=new MatchOptions(Poker:10);
             if(ImGui.Selectable("Bowling",options.Bowling is not null)) options=new MatchOptions(Bowling:BowlingFormat.Singles2,Break:BreakChoice.Random);
             if(ImGui.Selectable("Darts 501",useDarts)) options=options with
-            {Poker=null,Bowling=null,Darts=DartDistance.Regulation,Game=GameKind.EightBall,Skill=Skill.Slop,Doubles=false,ShotClockSeconds=0};
+            {Poker=null,PokerBots=0,Bowling=null,Darts=DartDistance.Regulation,Game=GameKind.EightBall,Skill=Skill.Slop,Doubles=false,ShotClockSeconds=0};
             ImGui.EndCombo();
         }
         if(options.Darts is DartDistance distance)
@@ -48,7 +48,13 @@ internal sealed partial class TableWindow
         }
         else if(options.Poker is int cap)
         {
-            if(ImGui.SliderInt("Max seats",ref cap,2,10)) options=options with {Poker=cap};
+            if(!tournament)
+            {
+                if(ImGui.SliderInt("Max seats",ref cap,2,10))
+                    options=options with {Poker=cap,PokerBots=Math.Min(options.PokerBots,cap-1)};
+                int bots=options.PokerBots;
+                if(ImGui.SliderInt("Online bots",ref bots,0,cap-1)) options=options with {PokerBots=bots};
+            }
         }
         else if(options.Bowling is not null)
         {
@@ -468,4 +474,5 @@ internal sealed partial class TableWindow
         dl.AddLine(At(.73f),At(.996f),0xffe9f1fa,Math.Max(1,length*.010f));
     }
 }
+
 

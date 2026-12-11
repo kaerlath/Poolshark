@@ -6,7 +6,7 @@ public enum TableStyle { Graphite, TournamentBlue, Walnut, ArtDeco, Heritage, Ca
 public enum CueStyle { Maple, Ebony, Rosewood, Azure, EmeraldBrass, VioletPearl, EmberCopper, IceSilver, MidnightGold, CherryIvory, JadeLacquer, Prism }
 public enum BreakChoice { Alternate, First, Second, Random }
 public enum GuideMode { Off, Limited, Full }
-public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null,bool WinnerStays=false,DartDistance? Darts=null,BowlingFormat? Bowling=null,int? Poker=null)
+public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null,bool WinnerStays=false,DartDistance? Darts=null,BowlingFormat? Bowling=null,int? Poker=null,int PokerBots=0)
 {
     public GuideMode EffectiveGuide=>AimGuide??(Guides?GuideMode.Full:GuideMode.Off);
     public MatchOptions WithGuide(GuideMode mode)=>this with { AimGuide=mode,Guides=mode==GuideMode.Full };
@@ -17,7 +17,7 @@ public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Ski
         (AimGuide is null || Enum.IsDefined(AimGuide.Value)) && ShotClockSeconds is (0 or 60) && (!WinnerStays||!Doubles) &&
         (Darts is null || (Enum.IsDefined(Darts.Value)&&!Doubles&&ShotClockSeconds==0&&Game==GameKind.EightBall&&Skill==Skill.Slop)) &&
         (Game!=GameKind.NineBall || Skill==Skill.Slop) &&
-        (Bowling is null || Enum.IsDefined(Bowling.Value)&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0) && (Poker is null || Poker is >=2 and <=10 && Bowling is null&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0);
+        (Bowling is null || Enum.IsDefined(Bowling.Value)&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0) && (PokerBots==0||Poker is int cap&&PokerBots>=0&&PokerBots<cap) && (Poker is null || Poker is >=2 and <=10 && Bowling is null&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0);
     public int Breaker(int rack) => Break switch
     {
         BreakChoice.First=>0,BreakChoice.Second=>1,

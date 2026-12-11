@@ -4,9 +4,9 @@ namespace Poolshark.Core;
 
 public enum PokerStreet { Preflop, Flop, Turn, River, Complete }
 public enum PokerMove { Fold, Check, Call, RaiseTo }
-public sealed record PokerSeatView(string Name,int Stack,int Bet,bool InHand,bool Folded,int[]? Revealed);
+public sealed record PokerSeatView(string Name,int Stack,int Bet,bool InHand,bool Folded,int[]? Revealed,bool Bot=false);
 public sealed record PokerView(long Hand,int Button,int Actor,PokerStreet Street,int Pot,int[] Board,PokerSeatView?[] Seats,
-    int[]? Hole,int ToCall,int MinRaiseTo,int MaxRaiseTo,string Result);
+    int[]? Hole,int ToCall,int MinRaiseTo,int MaxRaiseTo,string Result,int BigBlind=20);
 public static class PokerRank
 {
     public static int Best(IReadOnlyList<int> cards)
@@ -186,7 +186,7 @@ public sealed class Holdem
                 revealed&&!p.Folded?p.Hole?.ToArray():null)).ToArray(),
             viewer is >=0 and <10?seats[viewer]?.Hole?.ToArray():null,
             acting?Math.Min(price-s!.Bet,s.Stack):0,acting?price+raise:0,
-            acting&&CanRaise(s!)&&s!.Stack+s.Bet>price?s.Stack+s.Bet:0,Result);
+            acting&&CanRaise(s!)&&s!.Stack+s.Bet>price?s.Stack+s.Bet:0,Result,Math.Max(20,blind));
     }
 }
 

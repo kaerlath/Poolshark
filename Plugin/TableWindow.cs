@@ -109,6 +109,11 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
         { seats.Remember(candidate with {Seat=online.Seat,Owner=candidate.Owner||online.Owner}); pendingSeatCheck=null; }
+        if(online.TakeRedirect() is { } moved)
+        {
+            if(seats.Find(url,room)?.Token==token) seats.Forget(url,room);
+            ConnectSeat(new(url,moved.Code,moved.Token,moved.Seat),true);
+        }
         TrackRole();
         if(onlineMode && seenRejection!=online.Rejected) {seenRejection=online.Rejected;waitingForShot=false;}
         if(onlineMode && waitingForShot && !online.Connected) waitingForShot=false;

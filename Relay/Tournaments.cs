@@ -2,10 +2,13 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Poolshark.Core;
 
-internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,CancellationToken stop,TimeProvider? time=null)
+internal sealed partial class Tournaments(ConcurrentDictionary<string,Room> rooms,CancellationToken stop,TimeProvider? time=null)
 {
     private DateTimeOffset Now=> (time??TimeProvider.System).GetUtcNow();
-    private sealed record Entrant(string Name,string Token);
+    private sealed record Entrant(string Name,string Token)
+    {
+        public string Id { get; }=Guid.NewGuid().ToString("N");
+    }
     private sealed class Event(string code,string title,TournamentRequest request)
     {
         public readonly List<Entrant> Players=[];
@@ -13,6 +16,12 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
         public string Title { get; }=title;
         public TournamentRequest Request { get; }=request;
         public Bracket? Bracket;
+        public readonly Dictionary<int,(string Code,Room Room)> PokerTables=[];
+        public readonly List<string> PokerRetired=[];
+        public readonly Dictionary<string,GuestTicket> PokerSeats=[];
+        public string? PokerWinner;
+        public DateTimeOffset? PokerStarted, PokerFirstPeer;
+        public int PokerRound;
         public DateTimeOffset Expires;
         public bool Cancelled;
         public string Organizer="";
@@ -26,7 +35,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
             !value.Any(c=>char.IsControl(c)||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format)?value:null;
     }
     private static TournamentListing Summary(Event e)=>new(e.Code,e.Title,e.Players.Count,e.Request.Size,e.Request.Format,
-        e.Request.Options.GameLabel,e.Bracket is not null,e.Bracket?.Champion is not null||e.Cancelled);
+        e.Request.Options.GameLabel,e.Bracket is not null||e.PokerStarted is not null,e.Bracket?.Champion is not null||e.PokerWinner is not null||e.Cancelled,e.Request.Options.Poker is not null);
     public TournamentListing[] List()
     {
         lock(gate)
@@ -39,7 +48,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
-        if(name is null||title is null||input.Size is not (4 or 8 or 16)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.Poker is not null||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
+        if(name is null||title is null||(input.Options.Poker is not null?input.Size is <2 or >50||!input.SupportsPoker:input.Size is not (4 or 8 or 16))||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.PokerBots!=0||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
             return Results.BadRequest();
         lock(gate)
         {
@@ -50,7 +59,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
             e.Organizer=player.Token;
             e.Players.Add(player);
             events.Add(e.Code,e);
-            return Results.Ok(new TournamentTicket(e.Code,player.Token,true,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null));
+            return Results.Ok(new TournamentTicket(e.Code,player.Token,true,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null,e.Request.Options.Poker is not null));
         }
     }
     public IResult Enter(string code,TournamentRequest input)
@@ -61,9 +70,10 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
         {
             Advance();
             if(!events.TryGetValue(code,out var e)||e.Cancelled) return Results.NotFound();
+            if(e.Request.Options.Poker is not null&&!input.SupportsPoker) return Results.Conflict();
             if(e.Request.Options.Bowling is not null&&!input.SupportsBowling) return Results.Conflict();
             if(e.Request.Options.Darts is not null&&!input.SupportsDarts) return Results.Conflict();
-            if(e.Bracket is not null||e.Players.Any(p=>string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase))) return Results.Conflict();
+            if(e.Bracket is not null||e.PokerStarted is not null||e.Players.Count>=e.Request.Size||e.Players.Any(p=>string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase))) return Results.Conflict();
             var entrant=new Entrant(name,Tokens.New());
             e.Players.Add(entrant);
             if(e.Players.Count==e.Request.Size)
@@ -73,10 +83,10 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
                     int j=RandomNumberGenerator.GetInt32(i+1);
                     (e.Players[i],e.Players[j])=(e.Players[j],e.Players[i]);
                 }
-                e.Bracket=new(e.Request.Size,e.Request.Format);
+                if(e.Request.Options.Poker is null)e.Bracket=new(e.Request.Size,e.Request.Format);
                 Advance();
             }
-            return Results.Ok(new TournamentTicket(e.Code,entrant.Token,false,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null));
+            return Results.Ok(new TournamentTicket(e.Code,entrant.Token,false,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null,e.Request.Options.Poker is not null));
         }
     }
     public IResult Get(string code,string? auth)
@@ -87,6 +97,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
             if(!events.TryGetValue(code,out var e)) return Results.NotFound();
             GuestTicket? seat=null;
             int entrant=e.Players.FindIndex(p=>Tokens.Equal(auth,"Bearer "+p.Token));
+            if(e.Request.Options.Poker is not null)return PokerViewFor(e,entrant);
             var bracket=e.Bracket;
             var matches=new List<BracketMatch>();
             if(bracket is not null)
@@ -114,7 +125,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
         lock(gate)
         {
             Advance();
-            if(!events.TryGetValue(code,out var e)||e.Cancelled||e.Bracket?.Champion is not null) return Results.NotFound();
+            if(!events.TryGetValue(code,out var e)||e.Cancelled||e.Bracket?.Champion is not null||e.PokerWinner is not null) return Results.NotFound();
             if(!Tokens.Equal(auth,"Bearer "+e.Organizer)) return Results.Unauthorized();
             e.Cancelled=true;
             Retire(e);
@@ -124,6 +135,8 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
     }
     private void Retire(Event e)
     {
+        foreach(var pokerCode in e.PokerTables.Values.Select(t=>t.Code).Concat(e.PokerRetired))
+            if(rooms.TryRemove(pokerCode,out var pokerRoom))pokerRoom.Close();
         if(e.Bracket is null) return;
         foreach(var pair in e.Bracket.Pairs)
             if(pair.Code is { } code && rooms.TryRemove(code,out var room)) room.Close();
@@ -143,7 +156,9 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
         foreach(var e in events.Values.ToArray())
         {
             if(e.Expires<=now) { Retire(e); events.Remove(e.Code); continue; }
-            if(e.Cancelled||e.Bracket is not { Champion:null } b) continue;
+            if(e.Cancelled)continue;
+            if(e.Request.Options.Poker is not null){AdvancePoker(e,now);continue;}
+            if(e.Bracket is not { Champion:null } b) continue;
             for(int i=0;i<b.Pairs.Count;i++)
             {
                 var p=b.Pairs[i];

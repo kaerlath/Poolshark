@@ -148,7 +148,7 @@ internal sealed partial class TableWindow
             var plateA=p-new Vector2(pw,ph)*.5f;
             var plateB=p+new Vector2(pw,ph)*.5f;
             bool turn=seat==v.Actor, own=seat==viewer;
-            bool hovered=s is null&&pointAtSeat&&mouse.X>=plateA.X&&mouse.X<=plateB.X&&mouse.Y>=plateA.Y&&mouse.Y<=plateB.Y;
+            bool hovered=(s is null||s.Bot)&&pointAtSeat&&mouse.X>=plateA.X&&mouse.X<=plateB.X&&mouse.Y>=plateA.Y&&mouse.Y<=plateB.Y;
             if(hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -159,7 +159,7 @@ internal sealed partial class TableWindow
             dl.AddRectFilled(plateA,plateB,turn?0xff334b42:s is null?0xff2d4534:0xff2d2d25,6*unit);
             dl.AddRect(plateA,plateB,edge,6*unit,ImDrawFlags.None,turn?2*unit:1*unit);
             dl.PushClipRect(plateA+new Vector2(4,0),plateB-new Vector2(4,0),true);
-            PokerLabel(dl,s?.Name??(hovered?"TAKE SEAT":"OPEN SEAT"),p-new Vector2(0,font*.51f),font*.90f,s is null?0xffb6cab7:0xfff0f3eb);
+            PokerLabel(dl,hovered?"TAKE SEAT":s?.Name??"OPEN SEAT",p-new Vector2(0,font*.51f),font*.90f,s is null?0xffb6cab7:0xfff0f3eb);
             string status=s is null?$"Seat {seat+1}":$"{s.Stack:N0} chips{(s.Folded?" · Fold":s.InHand&&s.Stack==0&&v.Actor>=0?" · All-in":!s.InHand&&v.Actor>=0?" · Waiting":turn?" · Turn":"")}";
             PokerLabel(dl,status,p+new Vector2(0,font*.58f),font*.71f,turn?edge:0xffc3cfb8);
             dl.PopClipRect();

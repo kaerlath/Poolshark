@@ -61,16 +61,20 @@ internal sealed partial class TableWindow
         }
         else
         {
-            ImGui.TextDisabled(online.Connected?"Play chips · fixed blinds 10 / 20":"Disconnected");
+            int blind=live.Poker?.BigBlind??20;
+            ImGui.TextDisabled(!online.Connected?"Disconnected":live.Tournament?
+                $"Freezeout · blinds {blind/2:N0} / {blind:N0}":"Play chips · fixed blinds 10 / 20");
+            if(live.Tournament&&live.Poker?.Street==PokerStreet.Complete)
+                ImGui.TextDisabled("Next deal waits for the other tables to finish their hands.");
             if(!online.Connected&&seats.Find(url,room) is { } saved&&ImGui.SmallButton("Reconnect to seat"))ConnectSeat(saved,true);
-            if(online.Seat>=0&&online.Connected)
+            if(online.Seat>=0&&online.Connected&&!live.Tournament)
             {
                 if(live.Poker?.Seats[online.Seat]?.Stack==0&&live.Poker.Street==PokerStreet.Complete&&ImGui.Button("Refill play chips")) online.Send(new("poker-refill",live.Seq));
                 if(ImGui.Button("Stand up")) { online.Send(new("poker-leave",live.Seq)); }
             }
             else if(online.Seat<0)
             {
-                if(online.Connected)ImGui.TextDisabled("Click an open seat to join.");
+                if(online.Connected&&!live.Tournament)ImGui.TextDisabled("Click an open seat to join.");
                 DrawWatcherActions();
             }
             DrawDartFeedButton(unit);
@@ -81,9 +85,9 @@ internal sealed partial class TableWindow
         if(pokerBetRoom!=betRoom||pokerBetHand!=v.Hand)
         { pokerBetRoom=betRoom;pokerBetHand=v.Hand;pokerRaise=0; }
         int clicked=DrawPokerFelt(v,live?.Options.Poker??pokerActiveSeats,viewer,unit,live is null||online.Connected);
-        if(clicked>=0&&live is not null)
+        if(clicked>=0&&live is {Tournament:false})
             online.Send(new("poker-sit",live.Seq,Poker:new(PokerMove.Check,clicked)));
-        if(viewer<0||v.Actor!=viewer||live is not null&&!online.Connected)return;
+        if(viewer<0||v.Hole is null||v.Actor!=viewer||live is not null&&!online.Connected)return;
         void Act(PokerMove move,int target=0)
         {
             if(live is null)poker.Act(viewer,move,target);
@@ -117,4 +121,5 @@ internal sealed partial class TableWindow
         }
     }
 }
+
 

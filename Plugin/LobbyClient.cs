@@ -30,10 +30,15 @@ internal sealed class LobbyClient : IDisposable
         => code.Length==16&&code.All(Uri.IsHexDigit)?"/tournaments/"+code:throw new ArgumentException("Invalid tournament code.");
     public async Task<TournamentTicket> EnterTournament(string root,string? code,TournamentRequest input)
     {
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input with {SupportsDarts=true,SupportsBowling=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true});
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("The tournament is full or that display name is already registered.");
         response.EnsureSuccessStatusCode();
         var ticket=await response.Content.ReadFromJsonAsync<TournamentTicket>()??throw new InvalidOperationException("No tournament ticket received.");
+        if(code is null&&input.Options.Poker is not null&&!ticket.Poker)
+        {
+            await CancelTournament(root,ticket);
+            throw new InvalidOperationException("Deploy the matching poker relay before opening registration.");
+        }
         if(code is null&&input.Options.Bowling is not null&&!ticket.Bowling)
         {
             await CancelTournament(root,ticket);
