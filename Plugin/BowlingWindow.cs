@@ -8,7 +8,7 @@ internal sealed partial class TableWindow
 {
     private static readonly float[] PinProfile=[.090f,.119f,.153f,.169f,.152f,.116f,.078f,.063f,.068f,.092f,.093f,.072f,.012f];
     private bool bowlingMode, bowlingMeter, bowlingRelease, bowlingDrag;
-    private float bowlingPower;
+    private float bowlingPower, localBowlCenter=BowlingRelease.NextCenter(.5f,Random.Shared);
     private string bowlingFeedback="";
     private int bowlingOpponent;
     private bool BowlingDuo=>bowlingOpponent!=0;
@@ -146,16 +146,25 @@ internal sealed partial class TableWindow
         ImGui.SetNextItemWidth(130*unit);
         if(ImGui.SliderFloat("Hook",ref bowlingHook,-1,1,"%+.2f")) bowlingMeter=bowlingRelease=false;
         ImGui.SameLine();
-        float phase=(float)((BowlingTime-bowlingSince)/(bowlingRelease?.78:1.1)%2);
-        float meter=bowlingRelease?phase%1:bowlingMeter?1-Math.Abs(phase-1):0;
+        double meterTime=Math.Max(0,BowlingTime-bowlingSince);
+        bool legacy=net is not null&&net.ReleaseCenter is null;
+        var sweep=BowlingRelease.Sweep(meterTime);
+        float center=net is null?localBowlCenter:net.ReleaseCenter??.5f;
+        bool reverse=!legacy&&sweep.Reverse;
+        float phase=(float)(meterTime/1.1%2);
+        float meter=bowlingRelease?(legacy?(float)(meterTime/BowlingRelease.CrossingSeconds%1):sweep.Marker):bowlingMeter?1-Math.Abs(phase-1):0;
         if(ImGui.Button(bowlingRelease?"Time release":bowlingMeter?"Lock power":"Start power meter"))
         {
             if(bowlingRelease)
             {
-                var release=BowlingRelease.Resolve(bowlingTarget,meter);
+                var release=BowlingRelease.Resolve(bowlingTarget,meter,center,reverse);
                 bowlingFeedback=release.Feedback;
-                if(net is null) StartBowlingRoll(card,new(bowlingBoard,release.Target,bowlingHook,bowlingPower));
-                else if(online.Send(new("bowl",live!.Seq,Bowl:new(bowlingBoard,bowlingTarget,bowlingHook,bowlingPower,meter))))
+                if(net is null)
+                {
+                    StartBowlingRoll(card,new(bowlingBoard,release.Target,bowlingHook,bowlingPower));
+                    localBowlCenter=BowlingRelease.NextCenter(localBowlCenter,Random.Shared);
+                }
+                else if(online.Send(new("bowl",live!.Seq,Bowl:new(bowlingBoard,bowlingTarget,bowlingHook,bowlingPower,meter,legacy?null:reverse))))
                 { sentBowlSeq=live.Seq; bowlSentAt=BowlingTime; }
                 bowlingMeter=bowlingRelease=false;
                 bowlingBoard=bowlingTarget=bowlingHook=0;
@@ -163,6 +172,8 @@ internal sealed partial class TableWindow
             else if(bowlingMeter)
             {
                 bowlingPower=meter; bowlingRelease=true; bowlingSince=BowlingTime;
+                center=net is null?localBowlCenter:net.ReleaseCenter??.5f;
+                meter=0;
             }
             else
             {
@@ -177,7 +188,7 @@ internal sealed partial class TableWindow
             var o=ImGui.GetItemRectMin(); var d=ImGui.GetWindowDrawList();
             d.AddRectFilled(o,o+meterSize,0xff312920,3*unit);
             float w=BowlingRelease.CleanHalfWidth;
-            d.AddRectFilled(o+new Vector2(meterSize.X*(.5f-w),0),o+new Vector2(meterSize.X*(.5f+w),meterSize.Y),0xff579644);
+            d.AddRectFilled(o+new Vector2(meterSize.X*(center-w),0),o+new Vector2(meterSize.X*(center+w),meterSize.Y),0xff579644);
             var mark=o+new Vector2(meterSize.X*meter,0);
             d.AddLine(mark,mark+new Vector2(0,meterSize.Y),0xfff5f6ef,2*unit);
         }

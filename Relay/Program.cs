@@ -223,6 +223,7 @@ sealed partial class Room
     public bool IsPoker=>poker is not null;
     private BowlingMatch? bowling;
     private BowlingReplay? bowlReplay;
+    private float bowlCenter=BowlingRelease.NextCenter(.5f,Random.Shared);
     private long bowlNumber,bowlStart;
     public bool IsBowling=>bowling is not null;
     private bool BowlMoving=>bowlReplay is not null;
@@ -562,7 +563,9 @@ sealed partial class Room
             {
                 if(command.Kind=="bowl"&&peers.Contains(p)&&p.Role==ShooterSeat&&!Waiting&&!Finished&&!BowlMoving&&command.Seq==seq&&command.Bowl is {Valid:true} input)
                 {
-                    var shot=new ComputerBowl(input.Board,BowlingRelease.Resolve(input.Target,input.Marker).Target,input.Hook,input.Power);
+                    var release=BowlingRelease.Resolve(input.Target,input.Marker,input.Reverse.HasValue?bowlCenter:.5f,input.Reverse==true);
+                    var shot=new ComputerBowl(input.Board,release.Target,input.Hook,input.Power);
+                    bowlCenter=BowlingRelease.NextCenter(bowlCenter,Random.Shared);
                     var result=shot.Release(bowling.Standing);
                     bowlStart=Environment.TickCount64;
                     bowlReplay=new(++bowlNumber,p.Role,bowling.Standing,shot,result.Fallen,(int)Math.Ceiling((result.Frames.Length-1)*BowlingLane.ReplayStep*1000)+450,0);
@@ -722,7 +725,7 @@ sealed partial class Room
         latest=TableWire.Capture(match,seq) with { Aim=aim,
             Moving=BowlMoving||match.Table.Active,
             Poker=poker is null?null:PokerSnapshot(-1),
-            Bowling=bowling?.Snapshot(bowlReplay is { } replay?replay with {ElapsedMs=(int)Math.Clamp(Environment.TickCount64-bowlStart,0,replay.DurationMs)}:null),
+            Bowling=bowling is null?null:bowling.Snapshot(bowlReplay is { } replay?replay with {ElapsedMs=(int)Math.Clamp(Environment.TickCount64-bowlStart,0,replay.DurationMs)}:null) with {ReleaseCenter=bowlCenter},
             State=darts is null?match.State:new(darts.Winner is null?EightBallPhase.Assigned:EightBallPhase.Finished,darts.Shooter,BallGroup.Open,Winner:darts.Winner),
             Darts=darts is null?null:new(darts.Remaining(0),darts.Remaining(1),darts.Shooter,darts.DartsUsed,darts.Winner,dartNumber,
                 [..dartVisit],lastDart,dartResultHome,dartResultAway),

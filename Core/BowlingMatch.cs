@@ -1,12 +1,12 @@
 namespace Poolshark.Core;
 
 public enum BowlingFormat { Singles2, Singles3, Singles4, Teams2, Teams4 }
-public sealed record BowlingInput(float Board,float Target,float Hook,float Power,float Marker)
+public sealed record BowlingInput(float Board,float Target,float Hook,float Power,float Marker,bool? Reverse=null)
 {
     public bool Valid=>Math.Abs(Board)<=.49f&&Math.Abs(Target)<=.49f&&Math.Abs(Hook)<=1&&Power>=0&&Power<=1&&Marker>=0&&Marker<=1;
 }
 public sealed record BowlingReplay(long Number,int Seat,int Standing,ComputerBowl Shot,int Fallen,int DurationMs,int ElapsedMs);
-public sealed record BowlingFrame(int Shooter,int Frame,int Standing,bool Complete,int? Winner,int[][][] Rolls,int?[][] Totals,BowlingReplay? Replay,int[] Scores);
+public sealed record BowlingFrame(int Shooter,int Frame,int Standing,bool Complete,int? Winner,int[][][] Rolls,int?[][] Totals,BowlingReplay? Replay,int[] Scores,float? ReleaseCenter=null);
 
 public sealed class BowlingMatch(BowlingFormat format,int first=0)
 {

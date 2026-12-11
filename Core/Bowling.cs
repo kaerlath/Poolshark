@@ -118,9 +118,24 @@ public static class BowlingLane
 public static class BowlingRelease
 {
     public const float CleanHalfWidth=.045f;
-    public static (float Target,string Feedback) Resolve(float target,float marker)
+    public const float MinimumCenter=.30f, MaximumCenter=.70f;
+    public const double CrossingSeconds=.78;
+    public static float NextCenter(float previous,Random random)
     {
-        float error=Math.Clamp(marker,0,1)-.5f;
+        // Sample either side of the old zone, with a visible minimum shift.
+        float left=Math.Max(0,previous-.055f-MinimumCenter);
+        float right=Math.Max(0,MaximumCenter-previous-.055f);
+        float pick=(float)random.NextDouble()*(left+right);
+        return Math.Clamp(pick<left?MinimumCenter+pick:previous+.055f+(pick-left),MinimumCenter,MaximumCenter);
+    }
+    public static (float Marker,bool Reverse) Sweep(double elapsed)
+    {
+        double phase=Math.Max(0,elapsed)/CrossingSeconds%2;
+        return phase<=1?((float)phase,false):((float)(2-phase),true);
+    }
+    public static (float Target,string Feedback) Resolve(float target,float marker,float center=.5f,bool reverse=false)
+    {
+        float error=(Math.Clamp(marker,0,1)-Math.Clamp(center,MinimumCenter,MaximumCenter))*(reverse?-1:1);
         float miss=MathF.CopySign(MathF.Max(0,MathF.Abs(error)-CleanHalfWidth),error);
         // A miss steers the release rather than changing physics after impact.
         return (Math.Clamp(target+miss*.31f,-.49f,.49f),

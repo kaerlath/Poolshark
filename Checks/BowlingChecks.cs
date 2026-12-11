@@ -24,6 +24,20 @@ internal static class BowlingChecks
         Check(gutter.Fallen==0&&gutter.Frames.Any(p=>p.Ball.X>.53f),"Gutter");
         var curved=BowlingLane.Throw(0,0,.32f,.7f,0);
         Check(curved.Frames.Where(p=>p.Ball.Y<8).All(p=>p.Ball.X==0)&&curved.Frames.Any(p=>p.Ball.Y>14&&p.Ball.X>.02f),"Late hook");
+        var rng=new Random(51);float previous=.5f;
+        for(int i=0;i<1000;i++)
+        {
+            float center=BowlingRelease.NextCenter(previous,rng);
+            Check(center>=.30f&&center<=.70f&&Math.Abs(center-previous)>.054f,"Bounded green-zone movement");
+            Check(BowlingRelease.Resolve(.16f,center,center)==BowlingRelease.Resolve(.16f,center,center,true)&&
+                BowlingRelease.Resolve(.16f,center,center).Target==.16f,"Clean release preserves aim on both passes");
+            Check(BowlingRelease.Resolve(0,center-.1f,center).Target<0&&
+                BowlingRelease.Resolve(0,center+.1f,center,true).Target<0,"Reverse pass keeps early/late timing meaningful");
+            previous=center;
+        }
+        Check(BowlingRelease.Sweep(.39) is {Marker:.5f,Reverse:false}&&
+              BowlingRelease.Sweep(1.17) is {Marker:.5f,Reverse:true}&&
+              BowlingRelease.Sweep(1.56).Marker==0,"Continuous outward and return sweep");
         var good=BowlingRelease.Resolve(0,.5f);
         var early=BowlingRelease.Resolve(0,0);
         var late=BowlingRelease.Resolve(0,1);
@@ -48,5 +62,6 @@ internal static class BowlingChecks
         public int GetHashCode(BowlingPose p)=>p.Ball.GetHashCode();
     }
 }
+
 
 

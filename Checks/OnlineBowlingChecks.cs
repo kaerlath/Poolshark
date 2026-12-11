@@ -52,7 +52,8 @@ static class OnlineBowlingChecks
         var peers=guests.Select(g=>room.Join(g.Seat,g.GuestId,bowlingAware:true)!).ToArray();
         var latest=Latest(audience).Frame!;
         Check(latest.Session is {WaitingForPlayers:false}&&latest.Bowling?.Rolls.Length==8,"Everybody seated");
-        var command=new RelayAction("bowl",latest.Seq,Bowl:new(.48f,.48f,1,.85f,.5f));
+        float zone=latest.Bowling!.ReleaseCenter!.Value;
+        var command=new RelayAction("bowl",latest.Seq,Bowl:new(.48f,.48f,1,.85f,zone,true));
         room.Act(audience,command);
         Check(Latest(audience).Kind=="rejected","Viewer cannot bowl");
         room.Act(peers[1],command);
@@ -63,6 +64,7 @@ static class OnlineBowlingChecks
         room.Act(peers[0],command);
         var shot=Latest(audience).Frame!;
         var replay=shot.Bowling!.Replay!;
+        Check(replay.Shot.Target==.48f&&Math.Abs(shot.Bowling.ReleaseCenter!.Value-zone)>.054f,"Relay scores its own zone and advances it after a throw");
         Check(shot.Moving&&replay.Fallen==0&&replay.Number==1,"Relay owns gutter result");
         var wire=JsonSerializer.Serialize(shot,Wire.Json);
         var received=JsonSerializer.Deserialize<TableFrame>(wire,Wire.Json)!;
@@ -86,3 +88,4 @@ static class OnlineBowlingChecks
         Console.WriteLine("PASS bowling singles, team seating and totals, authority, spectator replay, reconnect, and tournament result");
     }
 }
+
