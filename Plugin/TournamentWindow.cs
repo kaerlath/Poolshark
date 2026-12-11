@@ -65,8 +65,8 @@ internal sealed partial class TableWindow
                 if(ImGui.RadioButton("Single elimination",eventFormat==Elimination.Single)) eventFormat=Elimination.Single;
                 ImGui.SameLine();
                 if(ImGui.RadioButton("Double elimination",eventFormat==Elimination.Double)) eventFormat=Elimination.Double;
-                PickCompetitionGame(ref eventOptions);
-                ImGui.TextDisabled(eventOptions.Darts is null?"Singles · one rack per match · random break · starts when full":
+                PickCompetitionGame(ref eventOptions,true);
+                ImGui.TextDisabled(eventOptions.Bowling is not null?"Head-to-head · ten frames · random first bowler · ties replayed":eventOptions.Darts is null?"Singles · one rack per match · random break · starts when full":
                     "Singles · one leg per match · random starter · starts when full");
                 ImGui.BeginDisabled(eventEntry is not null||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(eventTitle));
                 if(ImGui.Button("Open registration")) EnterEvent(null);

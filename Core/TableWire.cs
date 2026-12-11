@@ -4,7 +4,7 @@ namespace Poolshark.Core;
 
 public sealed record BallFrame(int Id,double X,double Y,bool Pocketed,float Qx,float Qy,float Qz,float Qw);
 public sealed record TableFrame(long Seq,int Tick,bool Moving,bool NeedsPlacement,bool Aborted,
-    bool CanCallEight,EightBallState State,Foul? Foul,BallFrame[] Balls,GuestPresence[]? Guests=null,MatchOptions Options=default,int[]? Sunk=null,AimFrame? Aim=null,ShotClockFrame? Clock=null,SessionFrame? Session=null,MatchFeedEntry[]? Feed=null,bool Tournament=false,DartFrame? Darts=null);
+    bool CanCallEight,EightBallState State,Foul? Foul,BallFrame[] Balls,GuestPresence[]? Guests=null,MatchOptions Options=default,int[]? Sunk=null,AimFrame? Aim=null,ShotClockFrame? Clock=null,SessionFrame? Session=null,MatchFeedEntry[]? Feed=null,bool Tournament=false,DartFrame? Darts=null,BowlingFrame? Bowling=null);
 public sealed record DartFrame(int Home,int Away,int Shooter,int DartsUsed,int? Winner,long ThrowNumber,DartThrow[] Visit,ScoredDart? Last,
     string? ResultHome=null,string? ResultAway=null);
 public sealed record MatchFeedEntry(int Rack,string Text);
@@ -13,11 +13,11 @@ public sealed record ChallengeEntry(string GuestId,string Name);
 public sealed record SessionFrame(int Rack,int HomeWins,int AwayWins,int ShooterSeat,int[] NextSeats,int[] ReadySeats,bool WaitingForPlayers,
     SessionParticipant[]? Standings=null,ChallengeEntry[]? Challenges=null);
 public sealed record RelayNotice(string Kind,int Seat=-1,TableFrame? Frame=null,string? Error=null,bool CanEndTable=false,int? CurrentSeat=null,string? GuestId=null);
-public sealed record RelayAction(string Kind,long Seq,double Angle=0,double Speed=0,double X=0,double Y=0,bool Call=false,int? CalledBall=null,int? CalledPocket=null,bool Push=false,double Elevation=0,CueStyle Cue=CueStyle.Maple,DartInput? Dart=null);
+public sealed record RelayAction(string Kind,long Seq,double Angle=0,double Speed=0,double X=0,double Y=0,bool Call=false,int? CalledBall=null,int? CalledPocket=null,bool Push=false,double Elevation=0,CueStyle Cue=CueStyle.Maple,DartInput? Dart=null,BowlingInput? Bowl=null);
 
 public sealed record LobbyTable(string Code,string Title,int Seats,int Viewers,MatchOptions Options=default,int[]? TeamSeats=null,bool Tournament=false);
-public sealed record LobbyRequest(string Name,string? Title=null,bool Spectate=false,MatchOptions Options=default,CueStyle Cue=CueStyle.Maple,int? Team=null,bool SupportsRotation=false,bool SupportsDarts=false);
-public sealed record GuestTicket(string Code,string GuestId,string Token,int Seat,bool Owner=false,bool Darts=false);
+public sealed record LobbyRequest(string Name,string? Title=null,bool Spectate=false,MatchOptions Options=default,CueStyle Cue=CueStyle.Maple,int? Team=null,bool SupportsRotation=false,bool SupportsDarts=false,bool SupportsBowling=false);
+public sealed record GuestTicket(string Code,string GuestId,string Token,int Seat,bool Owner=false,bool Darts=false,bool Bowling=false);
 public sealed record GuestPresence(string GuestId,string Name,int Seat,bool Connected,CueStyle Cue=CueStyle.Maple);
 public sealed record ShotClockFrame(int SecondsLeft,int PlayerOneTimeouts,int PlayerTwoTimeouts,int? LastTimedOutSeat,bool Running);
 public sealed record AimFrame(int Seat,double Angle,double Speed,double Elevation,CueStyle Cue);

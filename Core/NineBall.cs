@@ -6,23 +6,26 @@ public enum TableStyle { Graphite, TournamentBlue, Walnut, ArtDeco, Heritage, Ca
 public enum CueStyle { Maple, Ebony, Rosewood, Azure, EmeraldBrass, VioletPearl, EmberCopper, IceSilver, MidnightGold, CherryIvory, JadeLacquer, Prism }
 public enum BreakChoice { Alternate, First, Second, Random }
 public enum GuideMode { Off, Limited, Full }
-public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null,bool WinnerStays=false,DartDistance? Darts=null)
+public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null,bool WinnerStays=false,DartDistance? Darts=null,BowlingFormat? Bowling=null)
 {
     public GuideMode EffectiveGuide=>AimGuide??(Guides?GuideMode.Full:GuideMode.Off);
     public MatchOptions WithGuide(GuideMode mode)=>this with { AimGuide=mode,Guides=mode==GuideMode.Full };
-    public int SeatsRequired => Doubles?4:2;
+    public int SeatsRequired => Bowling is { } b?BowlingMatch.Seats(b):Doubles?4:2;
+    public bool TeamPlay=>Doubles||Bowling is { } b&&BowlingMatch.Teams(b);
+    public string FormatLabel=>TeamPlay?$"{SeatsRequired/2}v{SeatsRequired/2}":Bowling is null?"Singles":$"{SeatsRequired}-player singles";
     public bool Valid => Enum.IsDefined(Game) && Enum.IsDefined(Skill) && Enum.IsDefined(Table) && Enum.IsDefined(Break) &&
         (AimGuide is null || Enum.IsDefined(AimGuide.Value)) && ShotClockSeconds is (0 or 60) && (!WinnerStays||!Doubles) &&
         (Darts is null || (Enum.IsDefined(Darts.Value)&&!Doubles&&ShotClockSeconds==0&&Game==GameKind.EightBall&&Skill==Skill.Slop)) &&
-        (Game!=GameKind.NineBall || Skill==Skill.Slop);
+        (Game!=GameKind.NineBall || Skill==Skill.Slop) &&
+        (Bowling is null || Enum.IsDefined(Bowling.Value)&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0);
     public int Breaker(int rack) => Break switch
     {
         BreakChoice.First=>0,BreakChoice.Second=>1,
         BreakChoice.Random=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(2),
         _=>(rack-1)%2
     };
-    public string GameLabel => Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
-    public string SkillLabel => Darts is not null?"Double out":Game==GameKind.NineBall?"Standard":Skill switch
+    public string GameLabel => Bowling is not null?"Bowling":Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
+    public string SkillLabel => Bowling is not null?"Ten-pin":Darts is not null?"Double out":Game==GameKind.NineBall?"Standard":Skill switch
         { Skill.CallEightPocket=>"Call the 8 pocket",Skill.CallBallAndPocket=>"Call ball + pocket",_=>"Slop" };
 }
 

@@ -126,7 +126,7 @@ internal sealed partial class TableWindow
         dl.PushClipRect(min,max,true);
         dl.AddText(new(statusX,min.Y),reserved?Gold:available?Mint:CircuitMuted,status);
         dl.AddText(min+new Vector2(0,ImGui.GetTextLineHeightWithSpacing()),CircuitMuted,
-            $"{entry.Options.GameLabel} · {(entry.Tournament?"Tournament":entry.Options.Doubles?"2v2":"Singles")} · {entry.Seats}/{entry.Options.SeatsRequired} seated · {entry.Viewers} watching");
+            $"{entry.Options.GameLabel} · {(entry.Tournament?"Tournament":entry.Options.FormatLabel)} · {entry.Seats}/{entry.Options.SeatsRequired} seated · {entry.Viewers} watching");
         dl.PopClipRect();
         if(ImGui.IsItemHovered()) ImGui.SetTooltip(entry.Title);
         ImGui.PopID();
@@ -136,7 +136,7 @@ internal sealed partial class TableWindow
         ImGui.TextDisabled("SELECTED TABLE");
         AccentText(table.Title);
         var o=table.Options;
-        ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.Doubles?"Scotch doubles":o.WinnerStays?"Winner stays":"Singles")} · {o.SkillLabel}");
+        ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.WinnerStays?"Winner stays":o.FormatLabel)} · {o.SkillLabel}");
         ImGui.TextWrapped(o.Darts is DartDistance d?$"{d} · {DartFlick.Metres(d):0.00} m":
             $"{StyleName(o.Table)} · Guides: {o.EffectiveGuide} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
         ImGui.TextWrapped($"{table.Seats}/{o.SeatsRequired} seated · {table.Viewers} watching");
@@ -150,11 +150,11 @@ internal sealed partial class TableWindow
         else if(!table.Tournament&&table.Seats<o.SeatsRequired)
         {
             ImGui.BeginDisabled(string.IsNullOrWhiteSpace(guestName));
-            if(o.Doubles)
+            if(o.TeamPlay)
             {
                 for(int i=0;i<2;i++)
                 {
-                    if(table.TeamSeats?.ElementAtOrDefault(i)>=2) continue;
+                    if(table.TeamSeats?.ElementAtOrDefault(i)>=o.SeatsRequired/2) continue;
                     if(playerAction) ImGui.SameLine();
                     if(CyanButton($"Join Team {i+1}")) OpenPublicTable(table,false,i);
                     playerAction=true;
@@ -172,7 +172,7 @@ internal sealed partial class TableWindow
         if(playerAction?ImGui.Button("Watch table"):CyanButton("Watch table")) OpenPublicTable(table,true);
         ImGui.EndDisabled();
         ImGui.EndDisabled();
-        if(o.Darts is null) DrawTablePreview(table.Options.Table,unit);
+        if(o.Darts is null&&o.Bowling is null) DrawTablePreview(table.Options.Table,unit);
     }
     private void OpenPublicTable(LobbyTable? table,bool watch=false,int? team=null)
     {
@@ -194,16 +194,16 @@ internal sealed partial class TableWindow
             ImGui.InputText("Table name",ref title,80);
             PickCompetitionGame(ref createOptions);
             var doubles=createOptions.Doubles;
-            if(createOptions.Darts is null&&ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
+            if(createOptions.Darts is null&&createOptions.Bowling is null&&ImGui.Checkbox("Scotch doubles (2 vs 2)",ref doubles))
                 createOptions=createOptions with {Doubles=doubles,WinnerStays=!doubles&&createOptions.WinnerStays};
-            if(!doubles)
+            if(!doubles&&createOptions.Bowling is null&&createOptions.Darts is null)
             {
                 var rotation=createOptions.WinnerStays;
                 if(ImGui.Checkbox("Winner stays",ref rotation)) createOptions=createOptions with {WinnerStays=rotation};
                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("A queued spectator takes the losing seat after the rack. Scores follow players, not seats.");
             }
-            PickBreaker(ref createOptions,createOptions.Doubles);
-            if(createOptions.Darts is null&&ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
+            if(createOptions.Bowling is null) PickBreaker(ref createOptions,createOptions.Doubles);
+            if(createOptions.Darts is null&&createOptions.Bowling is null&&ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
             { OpenCollection(1,TableDestination.Public); reopenCreate=true; ImGui.CloseCurrentPopup(); }
             ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(title));
             if(CyanButton("Create public table")) { OpenPublicTable(null); ImGui.CloseCurrentPopup(); }

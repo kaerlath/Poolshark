@@ -28,21 +28,34 @@ internal sealed partial class TableWindow
     private long dartSeenThrow=-1,dartOnlineFlight,dartPendingSeq=-1,dartSendTime;
     private int dartSeenReject;
 
-    private static void PickCompetitionGame(ref MatchOptions options)
+    private static void PickCompetitionGame(ref MatchOptions options,bool tournament=false)
     {
         bool useDarts=options.Darts is not null;
         ImGui.SetNextItemWidth(136);
-        if(ImGui.BeginCombo("Discipline",useDarts?"Darts 501":"Pool"))
+        if(ImGui.BeginCombo("Discipline",options.Bowling is not null?"Bowling":useDarts?"Darts 501":"Pool"))
         {
-            if(ImGui.Selectable("Pool",!useDarts)) options=options with {Darts=null};
+            if(ImGui.Selectable("Pool",!useDarts&&options.Bowling is null)) options=options with {Darts=null,Bowling=null};
+            if(ImGui.Selectable("Bowling",options.Bowling is not null)) options=new MatchOptions(Bowling:BowlingFormat.Singles2,Break:BreakChoice.Random);
             if(ImGui.Selectable("Darts 501",useDarts)) options=options with
-            {Darts=DartDistance.Regulation,Game=GameKind.EightBall,Skill=Skill.Slop,Doubles=false,ShotClockSeconds=0};
+            {Bowling=null,Darts=DartDistance.Regulation,Game=GameKind.EightBall,Skill=Skill.Slop,Doubles=false,ShotClockSeconds=0};
             ImGui.EndCombo();
         }
         if(options.Darts is DartDistance distance)
         {
             PickDartDistance(ref distance);
             options=options with {Darts=distance};
+        }
+        else if(options.Bowling is not null)
+        {
+            if(!tournament&&ImGui.BeginCombo("Format",options.FormatLabel))
+            {
+                foreach(var mode in Enum.GetValues<BowlingFormat>())
+                {
+                    var candidate=options with {Bowling=mode};
+                    if(ImGui.Selectable(candidate.FormatLabel,mode==options.Bowling)) options=candidate;
+                }
+                ImGui.EndCombo();
+            }
         }
         else PickOptions(ref options);
     }

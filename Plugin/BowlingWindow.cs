@@ -14,7 +14,9 @@ internal sealed partial class TableWindow
     private bool BowlingDuo=>bowlingOpponent!=0;
     private double bowlingCpuDue;
     private readonly Stopwatch bowlingClock=Stopwatch.StartNew();
-    private double bowlingSince;
+    private double bowlingSince, bowlSentAt;
+    private long seenBowl=-1, sentBowlSeq=-1;
+    private string seenBowlRoom="";
     private float bowlingBoard, bowlingTarget, bowlingHook;
     private BowlingCard[] bowlingCards=[new(),new()];
     private BowlingRoll? bowlingRoll;
@@ -40,18 +42,53 @@ internal sealed partial class TableWindow
         bowlingCpuDue=0;
     }
 
-    private void DrawBowling(float unit)
+    private void DrawBowling(float unit,TableFrame? live=null)
     {
-        DisplayHeading("BOWLING  /  AFTER HOURS");
-        if(ImGui.Button("New game##bowling")) ResetBowling();
-        ImGui.SameLine();
-        if(PickArcadeOpponent("bowling-cpu",ref bowlingOpponent,true,unit)) ResetBowling();
-        ImGui.SameLine();
-        ImGui.TextDisabled("Tester preview · ten-pin");
+        var net=live?.Bowling;
+        DisplayHeading(net is null?"BOWLING  /  AFTER HOURS":"BOWLING  /  ONLINE");
+        if(net is null)
+        {
+            if(ImGui.Button("New game##bowling")) ResetBowling();
+            ImGui.SameLine();
+            if(PickArcadeOpponent("bowling-cpu",ref bowlingOpponent,true,unit)) ResetBowling();
+        }
+        else
+        {
+            if(seenBowlRoom!=room)
+            {
+                ResetBowling(); seenBowlRoom=room; seenBowl=sentBowlSeq=-1;
+            }
+            if(net.Replay is { } replay)
+            {
+                if(seenBowl!=replay.Number)
+                {
+                    bowlingAnimating=true; bowlingMeter=bowlingRelease=bowlingDrag=false;
+                    bowlingBefore=replay.Standing;
+                    bowlingRoll=replay.Shot.Release(replay.Standing);
+                    bowlingSince=BowlingTime-replay.ElapsedMs/1000d;
+                    seenBowl=replay.Number;
+                }
+            }
+            else bowlingAnimating=false;
+            if(live!.Tournament&&!net.Complete) DrawForfeit();
+            if(online.Seat<0) DrawWatcherActions();
+            if(!online.Connected&&seats.Find(url,room) is { } saved&&ImGui.SmallButton("Reconnect to seat"))
+            {
+                seenBowl=-1; ConnectSeat(saved,true);
+            }
+            if(net.Complete&&live is {Tournament:false,Session:{ } session}&&online.Seat>=0&&online.Connected)
+            {
+                bool ready=session.ReadySeats.Contains(online.Seat);
+                if(ImGui.Button(ready?"Cancel ready":"Ready for another game"))
+                    online.Send(new(ready?"unready-rack":"ready-rack",session.Rack));
+                ImGui.SameLine();
+                ImGui.TextDisabled($"Ready {session.ReadySeats.Length}/{live.Options.SeatsRequired}");
+            }
+        }
         var card=bowlingCards[bowlingPlayer];
         var roll=bowlingRoll;
         double elapsed=BowlingTime-bowlingSince;
-        if(bowlingAnimating&&roll is not null&&elapsed>=(roll.Frames.Length-1)*BowlingLane.ReplayStep+.45)
+        if(net is null&&bowlingAnimating&&roll is not null&&elapsed>=(roll.Frames.Length-1)*BowlingLane.ReplayStep+.45)
         {
             card.Roll(roll.Fallen);
             bowlingAnimating=false;
@@ -60,7 +97,7 @@ internal sealed partial class TableWindow
                 bowlingPlayer=1-bowlingPlayer;
             card=bowlingCards[bowlingPlayer];
         }
-        bool cpu=bowlingOpponent>=2&&bowlingPlayer==1&&!card.Complete;
+        bool cpu=net is null&&bowlingOpponent>=2&&bowlingPlayer==1&&!card.Complete;
         if(cpu&&!bowlingAnimating)
         {
             if(bowlingCpuDue==0) bowlingCpuDue=BowlingTime+.75;
@@ -71,8 +108,19 @@ internal sealed partial class TableWindow
                 roll=bowlingRoll; elapsed=0;
             }
         }
-        var done=bowlingCards[0].Complete&&(!BowlingDuo||bowlingCards[1].Complete);
-        if(done && BowlingDuo)
+        var done=net?.Complete??(bowlingCards[0].Complete&&(!BowlingDuo||bowlingCards[1].Complete));
+        bool canAct=net is null||online.Connected&&live!.Session?.WaitingForPlayers!=true&&online.Seat==net.Shooter&&
+            (sentBowlSeq!=live.Seq||BowlingTime-bowlSentAt>2);
+        if(net is not null)
+        {
+            if(done) ImGui.TextUnformatted(net.Winner is int winner?
+                (live!.Options.TeamPlay?$"Team {winner+1} wins":$"{SeatName(live!,winner)} wins"):"Game tied");
+            else ImGui.TextUnformatted(!online.Connected?"Disconnected":live!.Session?.WaitingForPlayers==true?
+                "Waiting for all seats to connect":$"{SeatName(live!,net.Shooter)} · Frame {net.Frame+1}");
+            if(live!.Options.TeamPlay) ImGui.TextUnformatted($"Team 1  {net.Scores[0]}     Team 2  {net.Scores[1]}");
+            DrawDartFeedButton(unit);
+        }
+        else if(done && BowlingDuo)
         {
             int a=bowlingCards[0].TotalThrough(9)??0, b=bowlingCards[1].TotalThrough(9)??0;
             ImGui.TextUnformatted(a==b?"Game over · Tie":$"Game over · {BowlingPlayer(a>b?0:1)} wins");
@@ -80,21 +128,21 @@ internal sealed partial class TableWindow
         else ImGui.TextUnformatted(done?"Game complete":$"{BowlingPlayer(bowlingPlayer)} · Frame {card.Frame+1}");
         if(ImGui.BeginTable("##bowling-score",11,ImGuiTableFlags.Borders))
         {
-            for(int row=0;row<(BowlingDuo?2:1);row++)
+            for(int row=0;row<(net?.Rolls.Length??(BowlingDuo?2:1));row++)
             {
-                ImGui.TableNextRow(); ImGui.TableNextColumn(); ImGui.TextUnformatted(bowlingOpponent>=2?(row==0?"YOU":"CPU"):$"P{row+1}");
+                ImGui.TableNextRow(); ImGui.TableNextColumn(); ImGui.TextUnformatted(net is not null?$"{(live!.Options.TeamPlay?$"T{row%2+1} · ":"")}{SeatName(live,row)}":bowlingOpponent>=2?(row==0?"YOU":"CPU"):$"P{row+1}");
                 for(int f=0;f<10;f++)
                 {
                     ImGui.TableNextColumn();
-                    var r=bowlingCards[row].Rolls(f);
+                    IReadOnlyList<int> r=net?.Rolls[row][f]??bowlingCards[row].Rolls(f);
                     var marks=string.Concat(r.Select((n,i)=>n==10?"X":i>0&&r[i-1]!=10&&r[i-1]+n==10&&(i==1||r[0]==10)?"/":n==0?"–":n.ToString()));
                     ImGui.TextUnformatted(r.Count==0?$"{f+1}":marks);
-                    ImGui.TextDisabled(bowlingCards[row].TotalThrough(f)?.ToString()??" ");
+                    ImGui.TextDisabled((net is null?bowlingCards[row].TotalThrough(f):net.Totals[row][f])?.ToString()??" ");
                 }
             }
             ImGui.EndTable();
         }
-        ImGui.BeginDisabled(bowlingAnimating||done||cpu);
+        ImGui.BeginDisabled(bowlingAnimating||done||cpu||!canAct);
         ImGui.SetNextItemWidth(130*unit);
         if(ImGui.SliderFloat("Hook",ref bowlingHook,-1,1,"%+.2f")) bowlingMeter=bowlingRelease=false;
         ImGui.SameLine();
@@ -106,7 +154,10 @@ internal sealed partial class TableWindow
             {
                 var release=BowlingRelease.Resolve(bowlingTarget,meter);
                 bowlingFeedback=release.Feedback;
-                StartBowlingRoll(card,new(bowlingBoard,release.Target,bowlingHook,bowlingPower));
+                if(net is null) StartBowlingRoll(card,new(bowlingBoard,release.Target,bowlingHook,bowlingPower));
+                else if(online.Send(new("bowl",live!.Seq,Bowl:new(bowlingBoard,bowlingTarget,bowlingHook,bowlingPower,meter))))
+                { sentBowlSeq=live.Seq; bowlSentAt=BowlingTime; }
+                bowlingMeter=bowlingRelease=false;
                 bowlingBoard=bowlingTarget=bowlingHook=0;
             }
             else if(bowlingMeter)
@@ -146,8 +197,8 @@ internal sealed partial class TableWindow
             var f=Math.Clamp((y+1.35f)/(BowlingLane.End+1.35f),0,1);
             return new(cx+x*half*(1-.68f*f)/.61f,origin.Y+size.Y*(.96f-.84f*f));
         }
-        if(!ImGui.IsMouseDown(ImGuiMouseButton.Left)||bowlingAnimating||done||cpu) bowlingDrag=false;
-        if(!bowlingAnimating&&!done&&!cpu&&ImGui.IsItemClicked())
+        if(!ImGui.IsMouseDown(ImGuiMouseButton.Left)||bowlingAnimating||done||cpu||!canAct) bowlingDrag=false;
+        if(!bowlingAnimating&&!done&&!cpu&&canAct&&ImGui.IsItemClicked())
         {
             var m=ImGui.GetIO().MousePos;
             if(m.Y>=At(0,1.05f).Y) bowlingDrag=true;
@@ -180,7 +231,7 @@ internal sealed partial class TableWindow
             float x=i*.135f,y=BowlingLane.Arrows-Math.Abs(i)*.12f;
             dl.AddTriangleFilled(At(x,y+.15f),At(x-.018f,y-.11f),At(x+.018f,y-.11f),0xff4d3d33);
         }
-        if(!bowlingAnimating&&!done&&!cpu)
+        if(!bowlingAnimating&&!done&&!cpu&&canAct)
         {
             dl.AddLine(At(bowlingBoard,0),At(bowlingTarget,BowlingLane.Arrows),0xffeaffac,1.5f*unit);
             dl.AddCircleFilled(At(bowlingTarget,BowlingLane.Arrows),4*unit,0xffeaffac);
@@ -203,7 +254,7 @@ internal sealed partial class TableWindow
         // Profile samples describe a rounded head, narrow banded neck, and flared belly.
         for(int i=9;i>=0;i--)
         {
-            if(((pose.HasValue?bowlingBefore:card.Standing)&(1<<i))==0) continue;
+            if(((pose.HasValue?bowlingBefore:net?.Standing??card.Standing)&(1<<i))==0) continue;
             var home=BowlingLane.Pin(i);
             var p=pose is { } current&&nextPose is { } next?Vector2.Lerp(current.Pins[i],next.Pins[i],blend):home;
             var foot=At(p.X,p.Y);
@@ -233,5 +284,6 @@ internal sealed partial class TableWindow
         dl.AddCircleFilled(stripe,radius*.24f,0xfff2d1a2);
     }
 }
+
 
 

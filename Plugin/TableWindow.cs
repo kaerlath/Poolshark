@@ -174,6 +174,11 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 DrawLobby(unit);
                 return;
             }
+            if(onlineMode&&frame is {Bowling:not null} bowlFrame)
+            {
+                DrawBowling(unit,bowlFrame);
+                return;
+            }
             if(onlineMode&&frame is {Darts:not null} dartFrame)
             {
                 DrawDarts(unit,dartFrame);

@@ -66,3 +66,11 @@ In **Darts → Local 501** or **Bowling**, pick a Beginner, Intermediate, or
 Advanced computer opponent from the **Opponent** menu. Changing the opponent
 starts a new game. Computer matches are local only.
 
+
+### Online bowling
+
+Create a Bowling room from **Public Lobby**. Singles supports two, three, or
+four players. Team rooms support 2v2 and 4v4. Each player bowls a full frame
+before the next seat, and team scoring adds the individual ten-frame scores.
+Spectators see the same roll and scorecard. Bowling tournament brackets use
+head-to-head singles matches. A tie in a tournament is replayed.

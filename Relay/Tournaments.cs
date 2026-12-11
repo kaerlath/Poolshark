@@ -39,7 +39,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
-        if(name is null||title is null||input.Size is not (4 or 8 or 16)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.WinnerStays)
+        if(name is null||title is null||input.Size is not (4 or 8 or 16)||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
             return Results.BadRequest();
         lock(gate)
         {
@@ -50,7 +50,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
             e.Organizer=player.Token;
             e.Players.Add(player);
             events.Add(e.Code,e);
-            return Results.Ok(new TournamentTicket(e.Code,player.Token,true,e.Request.Options.Darts is not null));
+            return Results.Ok(new TournamentTicket(e.Code,player.Token,true,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null));
         }
     }
     public IResult Enter(string code,TournamentRequest input)
@@ -61,6 +61,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
         {
             Advance();
             if(!events.TryGetValue(code,out var e)||e.Cancelled) return Results.NotFound();
+            if(e.Request.Options.Bowling is not null&&!input.SupportsBowling) return Results.Conflict();
             if(e.Request.Options.Darts is not null&&!input.SupportsDarts) return Results.Conflict();
             if(e.Bracket is not null||e.Players.Any(p=>string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase))) return Results.Conflict();
             var entrant=new Entrant(name,Tokens.New());
@@ -75,7 +76,7 @@ internal sealed class Tournaments(ConcurrentDictionary<string,Room> rooms,Cancel
                 e.Bracket=new(e.Request.Size,e.Request.Format);
                 Advance();
             }
-            return Results.Ok(new TournamentTicket(e.Code,entrant.Token,false,e.Request.Options.Darts is not null));
+            return Results.Ok(new TournamentTicket(e.Code,entrant.Token,false,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null));
         }
     }
     public IResult Get(string code,string? auth)
