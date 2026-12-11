@@ -9,14 +9,13 @@ internal sealed partial class TableWindow
     private int pokerCount=4,pokerRaise=40;
     private ComputerSkill pokerSkill=ComputerSkill.Intermediate;
     private long pokerDue;
+    private int pokerActiveSeats=4;
     private void ResetPoker()
     {
-        poker=new();poker.Sit(0,"You",2000);
+        pokerActiveSeats=pokerCount;poker=new();poker.Sit(0,"You",2000);
         for(int i=1;i<pokerCount;i++)poker.Sit(i,$"CPU {i}",2000);
         pokerDue=0;pokerRaise=40;
     }
-    private static string PokerCard(int c)=>"23456789TJQKA"[c%13].ToString()+new[]{"♣","♦","♥","♠"}[c/13];
-    private static string PokerCards(IEnumerable<int> cards)=>string.Join("  ",cards.Select(PokerCard));
     private void DrawPoker(float unit,TableFrame? live=null)
     {
         DisplayHeading("HOLD’EM  /  AFTER HOURS");
@@ -26,12 +25,14 @@ internal sealed partial class TableWindow
             ImGui.SetNextItemWidth(95*unit);
             ImGui.SliderInt("Seats",ref pokerCount,2,10);
             ImGui.SameLine();
+            ImGui.SetNextItemWidth(133*unit);
             if(ImGui.BeginCombo("Bot skill",pokerSkill.ToString()))
             {
                 foreach(var skill in Enum.GetValues<ComputerSkill>())
                     if(ImGui.Selectable(skill.ToString(),skill==pokerSkill))pokerSkill=skill;
                 ImGui.EndCombo();
             }
+            ImGui.SameLine();
             if(ImGui.Button("New table")||poker.View(0).Seats[0] is null)ResetPoker();
             ImGui.SameLine();
             ImGui.BeginDisabled(poker.Street!=PokerStreet.Complete);
@@ -66,25 +67,8 @@ internal sealed partial class TableWindow
             DrawDartFeedButton(unit);
         }
         var v=live?.Poker??poker.View(0);
-        ImGui.Separator();
-        DisplayHeading(v.Board.Length==0?"◆   ◆   ◆   ◆   ◆":PokerCards(v.Board));
-        ImGui.TextUnformatted($"Hand {v.Hand}  ·  {v.Street}  ·  Pot {v.Pot}");
-        if(v.Result.Length>0)AccentText(v.Result);
-        if(ImGui.BeginTable("##poker-seats",2,ImGuiTableFlags.BordersInner|ImGuiTableFlags.RowBg))
-        {
-            for(int i=0;i<(live?.Options.Poker??pokerCount);i++)
-            {
-                ImGui.TableNextColumn();
-                if(v.Seats[i] is not { } s){ImGui.TextDisabled("Open seat");continue;}
-                var name=$"{(i==v.Actor?"▶ ":"")}{s.Name}{(i==v.Button?" · Dealer":"")}";
-                AccentText(name);
-                ImGui.TextUnformatted($"{s.Stack} chips{(s.Bet>0?$" · Bet {s.Bet}":"")}{(s.Folded?" · Folded":!s.InHand?" · Waiting":"")}");
-                if(s.Revealed is { } shown)ImGui.TextUnformatted(PokerCards(shown));
-            }
-            ImGui.EndTable();
-        }
-        if(v.Hole is { } hole){ImGui.Separator();DisplayHeading($"YOUR CARDS  ·  {PokerCards(hole)}");}
         int viewer=live is null?0:online.Seat;
+        DrawPokerFelt(v,live?.Options.Poker??pokerActiveSeats,viewer,unit,live is null||online.Connected);
         if(viewer<0||v.Actor!=viewer||live is not null&&!online.Connected)return;
         void Act(PokerMove move,int target=0)
         {
