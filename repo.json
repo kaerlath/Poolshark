@@ -3,17 +3,17 @@
         "Author":  "Lynnaes Krasikaz",
         "Name":  "Poolshark",
         "InternalName":  "Poolshark",
-        "AssemblyVersion":  "0.14.0.0",
+        "AssemblyVersion":  "0.14.1.0",
         "Description":  "Practice, eight-ball with selectable called shots, and nine-ball in a browsable multiplayer lobby.",
         "ApplicableVersion":  "any",
         "DalamudApiLevel":  15,
-        "Punchline":  "A full-size pool table in a native Dalamud window.",
+        "Punchline":  "8-ball, 9-ball, darts, and bowling games in an individual or team setting, including tournament play!",
         "RepoUrl":  "https://github.com/kaerlath/Poolshark",
         "IsHide":  false,
         "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/kaerlath/Poolshark/releases/download/v0.14.0/Poolshark-0.14.0.zip",
-        "DownloadLinkUpdate":  "https://github.com/kaerlath/Poolshark/releases/download/v0.14.0/Poolshark-0.14.0.zip",
-        "LastUpdate":  "1796959073",
+        "DownloadLinkInstall":  "https://github.com/kaerlath/Poolshark/releases/download/v0.14.1/Poolshark-0.14.1.zip",
+        "DownloadLinkUpdate":  "https://github.com/kaerlath/Poolshark/releases/download/v0.14.1/Poolshark-0.14.1.zip",
+        "LastUpdate":  "1796959378",
         "IconUrl":  "https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png"
     }
 ]

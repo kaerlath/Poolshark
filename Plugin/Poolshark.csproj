@@ -1,10 +1,11 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.14.0.0</Version>
+    <Version>0.14.1.0</Version>
     <Author>Lynnaes Krasikaz</Author>
     <Name>Poolshark</Name>
-    <Punchline>A full-size pool table in a native Dalamud window.</Punchline>
+    <Punchline>8-ball, 9-ball, darts, and bowling games in an individual or team setting, including tournament play!</Punchline>
     <Description>Practice, local and online eight-ball and nine-ball, darts, and ten-pin bowling. Open with /pool or /poolshark. Add help for controls and credits.</Description>
+    <IconUrl>https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png</IconUrl>
     <Tags>billiards;pool;practice</Tags>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -13,9 +14,11 @@
     <Content Include="../LICENSE" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../NOTICE" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../HELP.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../icon.png" Link="images/icon.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
+
 
 
 
