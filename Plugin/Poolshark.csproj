@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.16.3.0</Version>
+    <Version>0.16.4.0</Version>
     <Author>Lynnaes Krasikaz</Author>
     <Name>Poolshark</Name>
     <Punchline>8-ball, 9-ball, darts, and bowling games in an individual or team setting, including tournament play!</Punchline>
@@ -18,6 +18,7 @@
     <Content Include="Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
+
 
 
 

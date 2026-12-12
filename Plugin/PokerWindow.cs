@@ -84,6 +84,7 @@ internal sealed partial class TableWindow
         string betRoom=live is null?"local":room;
         if(pokerBetRoom!=betRoom||pokerBetHand!=v.Hand)
         { pokerBetRoom=betRoom;pokerBetHand=v.Hand;pokerRaise=0; }
+        if(live is not null)DrawPokerPlayClock(v,unit);
         int clicked=DrawPokerFelt(v,live?.Options.Poker??pokerActiveSeats,viewer,unit,live is null||online.Connected);
         if(clicked>=0&&live is {Tournament:false})
             online.Send(new("poker-sit",live.Seq,Poker:new(PokerMove.Check,clicked)));

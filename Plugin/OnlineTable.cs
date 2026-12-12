@@ -96,7 +96,8 @@ internal sealed class OnlineTable : IDisposable
                 }
                 if(message?.Redirect is { } moved) Interlocked.Exchange(ref c.Redirect,moved);
                 if(message?.CurrentSeat is int changed) c.Seat=changed;
-                if(message?.Frame is { Balls.Length:10 or 16 } frame) c.Frame=frame;
+                if(message?.Frame is { Balls.Length:10 or 16 } frame&&!(message.Kind=="rejected"&&frame.Poker is not null))
+                    c.Frame=frame.Poker is { } poker?frame with {Poker=poker with {ReceivedAt=Environment.TickCount64}}:frame;
                 if(message?.Error is string error) { c.Status=error; if(message.Kind=="rejected") c.Rejected++; }
                 else if(message?.Kind=="frame" && c.Seat!=-2)
                     c.Status=c.Seat<0?"Spectating":$"Connected as Player {c.Seat+1}";

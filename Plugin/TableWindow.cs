@@ -208,17 +208,22 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                     localStarted=true; lastUiClock=Environment.TickCount64;
                 }
             }
-            DrawClock();
+            var shotClock=CurrentShotClock();
             var avail=ImGui.GetContentRegionAvail();
             bool wide=avail.X>=(IsMatch?920:725)*unit&&avail.Y>=350*unit;
-            float naturalGutter=(avail.X-Math.Max(0,(avail.Y-138*unit)/1.55f*2.82f))*.5f;
+            float naturalGutter=(avail.X-Math.Max(0,(avail.Y-138*unit-(shotClock is null?0:ClockStripHeight(unit)))/1.55f*2.82f))*.5f;
             float left=wide?Math.Clamp(naturalGutter,140*unit,188*unit):0,right=wide&&IsMatch?196*unit:0;
             Vector2 layoutStart=ImGui.GetCursorScreenPos();
             float central=avail.X-left-right;
-            float scale=Math.Max(1,Math.Min(central/2.82f, (avail.Y-138*unit)/1.55f));
+            float scale=Math.Max(1,Math.Min(central/2.82f, (avail.Y-138*unit-(shotClock is null?0:ClockStripHeight(unit)))/1.55f));
             Vector2 size=new(2.82f*scale,1.55f*scale);
             float boardX=Math.Clamp((avail.X-size.X)*.5f,left,Math.Max(left,avail.X-right-size.X));
             ImGui.SetCursorPosX(ImGui.GetCursorPosX()+boardX);
+            if(shotClock is { } timed)
+            {
+                DrawShotClock(timed,size.X,unit);
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX()+boardX);
+            }
             var start=ImGui.GetCursorScreenPos();
             ImGui.InvisibleButton("##bed",size,ImGuiButtonFlags.MouseButtonLeft|ImGuiButtonFlags.MouseButtonRight);
             var dl=ImGui.GetWindowDrawList();
@@ -638,21 +643,6 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             if(ImGui.Selectable(choice.ToString(),mode==choice)) { mode=choice; changed=true; }
         ImGui.EndCombo();
         return changed;
-    }
-
-    private void DrawClock()
-    {
-        if(!IsMatch || Options.ShotClockSeconds==0) return;
-        var c=onlineMode?frame?.Clock:new ShotClockFrame((int)Math.Ceiling(match.TimeLeft),
-            match.Timeouts(0),match.Timeouts(1),match.LastTimedOutSeat,localStarted&&!game.Active&&!match.Aborted&&
-            match.State.Phase!=EightBallPhase.Finished);
-        if(c is null) return;
-        string display=c.Running?$"{c.SecondsLeft/60}:{c.SecondsLeft%60:00}":game.Active?"Paused while balls roll":
-            RulesState.Phase==EightBallPhase.Finished?"Rack ended":"Waiting to start";
-        var expired=c.LastTimedOutSeat is int seat?$"  /  P{seat+1} ran out of time":"";
-        var text=$"{display}   /   Timeouts P1 {c.PlayerOneTimeouts}/3  ·  P2 {c.PlayerTwoTimeouts}/3{expired}";
-        if(c.Running&&c.SecondsLeft<=10) ImGui.TextColored(new Vector4(1,.57f,.37f,1),text);
-        else ImGui.TextUnformatted(text);
     }
 
     private void DrawFineAim(float unit)

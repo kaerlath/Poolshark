@@ -62,6 +62,7 @@ static class PokerChecks
         var ap=Latest(first).Frame!;
         var bp=Latest(second).Frame!;
         Check(pub.Poker is {Hand:1,Actor:0,Hole:null}&&pub.Poker.Seats.All(s=>s?.Revealed is null),"No private cards in spectator view");
+        Check(pub.Poker?.ActionMs is >0 and <=25000&&ap.Poker?.ActionMs is >0 and <=25000,"Relay exposes running play timer to players and spectators");
         Check(ap.Poker?.Hole is {Length:2} ac&&bp.Poker?.Hole is {Length:2} bc&&!ac.Intersect(bc).Any(),"Distinct private recipient snapshots");
         var joined=room.Claim("C",false)!;
         var third=room.Join(2,joined.GuestId,pokerAware:true)!;
@@ -71,7 +72,7 @@ static class PokerChecks
         var current=Latest(first).Frame!;
         room.Act(first,new("poker-leave",current.Seq));
         var end=Latest(observer).Frame!.Poker!;
-        Check(end.Street==PokerStreet.Complete&&end.Result.Contains("B"),"Leave folds and hand settles");
+        Check(end.Street==PokerStreet.Complete&&end.ActionMs is null&&end.Result.Contains("B"),"Leave folds and hand settles");
         Check(Latest(first).CurrentSeat==-1,"Former player becomes spectator");
         room.Act(observer,new("poker-sit",Latest(third).Frame!.Seq,Poker:new(PokerMove.Check,3)));
         var seated=Latest(observer);
@@ -99,6 +100,7 @@ static class PokerChecks
         Console.WriteLine("PASS Hold'em ranking, side pots, ten-seat bots, private snapshots, join, leave and reconnect");
     }
 }
+
 
 
 

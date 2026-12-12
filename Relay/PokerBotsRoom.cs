@@ -13,7 +13,7 @@ sealed partial class Room
         foreach(int seat in onlinePokerBots.Keys)
             if(v.Seats[seat] is { } bot)
                 v.Seats[seat]=bot with {Bot=!guests.Any(g=>g.Seat==seat)};
-        return v;
+        return v with {ActionMs=v.Actor>=0?(int)Math.Clamp(pokerDeadline-Environment.TickCount64,0,int.MaxValue):null};
     }
 
     private bool RefreshPokerBots()

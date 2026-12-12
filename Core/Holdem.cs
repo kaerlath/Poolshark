@@ -6,7 +6,11 @@ public enum PokerStreet { Preflop, Flop, Turn, River, Complete }
 public enum PokerMove { Fold, Check, Call, RaiseTo }
 public sealed record PokerSeatView(string Name,int Stack,int Bet,bool InHand,bool Folded,int[]? Revealed,bool Bot=false);
 public sealed record PokerView(long Hand,int Button,int Actor,PokerStreet Street,int Pot,int[] Board,PokerSeatView?[] Seats,
-    int[]? Hole,int ToCall,int MinRaiseTo,int MaxRaiseTo,string Result,int BigBlind=20);
+    int[]? Hole,int ToCall,int MinRaiseTo,int MaxRaiseTo,string Result,int BigBlind=20,int? ActionMs=null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long ReceivedAt { get; init; }
+}
 public static class PokerRank
 {
     public static int Best(IReadOnlyList<int> cards)
