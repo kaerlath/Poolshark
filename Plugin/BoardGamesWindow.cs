@@ -61,16 +61,19 @@ internal sealed partial class TableWindow
         if(state.Rolls==0)boardHeld=0;
         string Player(int seat)=>live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
         string heading=state.Kind switch {BoardGameKind.FiveDice=>"FIVE DICE",BoardGameKind.CrosswordTiles=>"CROSSWORD TILES",BoardGameKind.Mystery=>"MIDNIGHT CASE",_=>"COLOR MATCH"};
-        AccentText(heading);
+        if(state.Kind!=BoardGameKind.FiveDice)AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         bool canAct=!state.Finished&&!waiting&&viewer==actor&&(live is null||online.Connected);
-        if(state.Finished)
-            ImGui.TextWrapped(state.Winners.Length==0?"Game over":
-                $"{(state.Winners.Length==1?"Winner":"Tie")} · {string.Join(" / ",state.Winners.Select(Player))}");
-        else ImGui.TextWrapped(waiting?"Waiting for all active players to connect":$"{Player(actor)} to play");
-        ImGui.TextWrapped(string.Join("  |  ",Enumerable.Range(0,state.SeatCount)
-            .Select(i=>$"{Player(i)} · {(state.ColorMatch is { } colors?$"{colors.HandCounts[i]} cards":state.Mystery is { } mystery?(mystery.Eliminated[i]?"Evidence only":"Investigating"):state.Totals[i].ToString())}{(state.Conceded[i]?" · Conceded":"")}")));
-        if(state.Message.Length>0)ImGui.TextWrapped(state.Message);
+        if(state.Kind!=BoardGameKind.FiveDice)
+        {
+            if(state.Finished)
+                ImGui.TextWrapped(state.Winners.Length==0?"Game over":
+                    $"{(state.Winners.Length==1?"Winner":"Tie")} · {string.Join(" / ",state.Winners.Select(Player))}");
+            else ImGui.TextWrapped(waiting?"Waiting for all active players to connect":$"{Player(actor)} to play");
+            ImGui.TextWrapped(string.Join("  |  ",Enumerable.Range(0,state.SeatCount)
+                .Select(i=>$"{Player(i)} · {(state.ColorMatch is { } colors?$"{colors.HandCounts[i]} cards":state.Mystery is { } mystery?(mystery.Eliminated[i]?"Evidence only":"Investigating"):state.Totals[i].ToString())}{(state.Conceded[i]?" · Conceded":"")}")));
+            if(state.Message.Length>0)ImGui.TextWrapped(state.Message);
+        }
         if(boardError.Length>0)ImGui.TextWrapped(boardError);
         void Act(BoardMove move)
         {
@@ -103,7 +106,7 @@ internal sealed partial class TableWindow
                 ImGui.EndPopup();
             }
         }
-        if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,viewer,canAct,unit,gameKey,Player,Act);
+        if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,viewer,canAct,unit,gameKey,waiting,Player,Act);
         else
         {
             if(live is null&&!localBoardBots&&!state.Finished&&!boardLocalRevealed)

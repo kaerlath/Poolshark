@@ -7,7 +7,7 @@ public sealed record LetterPlacement(int Cell,int RackIndex,char Letter=' ');
 public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null);
 public sealed record BoardGameView(BoardGameKind Kind,int Turn,int SeatCount,bool Finished,int[] Winners,bool[] Conceded,
     int[] Totals,string Message,int[]? Dice=null,int Rolls=0,int?[][]? Cards=null,string? Grid=null,
-    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0);
+    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null);
 
 public sealed partial class BoardGame
 {
@@ -33,6 +33,7 @@ public sealed partial class BoardGame
     private readonly char[] grid=new char[GridSize*GridSize];
     private readonly bool[] blanks=new bool[GridSize*GridSize];
     private readonly int[] dice=new int[5];
+    private int[]? lastScoredDice;
     private int turn,rolls,passes,diceHeld;
     private bool finished;
     private string message="";
@@ -77,7 +78,7 @@ public sealed partial class BoardGame
             kind==BoardGameKind.FiveDice?[..dice]:null,rolls,
             kind==BoardGameKind.FiveDice?cards.Select(c=>c.ToArray()).ToArray():null,
             kind==BoardGameKind.CrosswordTiles?new string(grid):null,
-            kind==BoardGameKind.CrosswordTiles&&Active(viewer)&&!finished?new string(racks[viewer].ToArray()):null,bag.Count,kind==BoardGameKind.ColorMatch?GetColorView(viewer):null,kind==BoardGameKind.Mystery?GetMysteryView(viewer):null,rolls>0?diceHeld:0);
+            kind==BoardGameKind.CrosswordTiles&&Active(viewer)&&!finished?new string(racks[viewer].ToArray()):null,bag.Count,kind==BoardGameKind.ColorMatch?GetColorView(viewer):null,kind==BoardGameKind.Mystery?GetMysteryView(viewer):null,rolls>0?diceHeld:0,finished&&lastScoredDice is not null?[..lastScoredDice]:null);
     }
 
     public bool Apply(int seat,BoardMove move,out string error)
@@ -114,6 +115,7 @@ public sealed partial class BoardGame
             return false;
         var card=cards[turn];
         int points=DiceScore(dice,move.Value);
+        lastScoredDice=[..dice];
         card[move.Value]=points;
         int upper=card.Take(6).Sum(v=>v??0);
         scores[turn]=card.Sum(v=>v??0)+(upper>=63?35:0);

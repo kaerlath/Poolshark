@@ -22,6 +22,17 @@ static class BoardGameChecks
         Check(dice.Apply(0,new("score",12),out _)&&dice.Turn==1&&dice.View(-1).Rolls==0&&dice.View(-1).DiceHeld==0,"Score advances turn");
         Check(dice.Apply(0,new("concede"),out _)&&dice.View(-1).Winners.SequenceEqual([1]),"Concede awards game");
 
+        var solo=new BoardGame(BoardGameKind.FiveDice,1);
+        int[] finalFaces=[];
+        for(int category=0;category<BoardGame.DiceCategories.Count;category++)
+        {
+            Check(solo.Apply(0,new("roll"),out _),"Five Dice accepts a fresh roll");
+            finalFaces=solo.View(0).Dice!;
+            Check(solo.Apply(0,new("score",category),out _),"Five Dice records the category");
+        }
+        Check(solo.View(-1) is {Finished:true,FinalDice:{ } finalDice}&&finalDice.SequenceEqual(finalFaces),
+            "The final scorecard preserves the final scored roll for spectators");
+
         bool placed=false;
         for(int retry=0;retry<25&&!placed;retry++)
         {
