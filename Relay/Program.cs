@@ -260,6 +260,7 @@ sealed partial class Room
     private int? Winner=>bowling is not null?bowling.Winner:darts is null?match.State.Winner:darts.Winner;
     private bool Finished=>bowling is not null?bowling.Complete:darts is null?match.Aborted||match.State.Phase==EightBallPhase.Finished:darts.Winner is not null;
     private bool AllConnected=>Enumerable.Range(0,SeatCount).All(i=>peers.Any(p=>p.Role==i));
+    private bool CanChangeDoublesSeats=>Title is not null&&match.Options.Doubles&&!tournament;
     private bool Waiting=>(match.Options.Doubles||tournament||WinnerStays||IsDarts||IsBowling)&&!AllConnected || awaitingReplacement;
     private bool ClockRunning=>clockArmed&&!Waiting&&!match.Table.Active&&!Finished;
     private int ShooterSeat=>bowling?.Shooter??darts?.Shooter??(match.Table.Active?movingSeat:nextSeats[match.State.Shooter]);
@@ -540,6 +541,11 @@ sealed partial class Room
                 else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Poker action is no longer legal."));
                 return;
             }
+            if(command.Kind is "doubles-stand" or "doubles-sit")
+            {
+                ChangeDoublesSeat(p,command);
+                return;
+            }
             if(command.Kind is "ready-rack" or "unready-rack")
             {
                 // Presence changes the frame sequence, but not the completed rack being accepted.
@@ -732,7 +738,7 @@ sealed partial class Room
             Feed=[..feed], Tournament=tournament,
             Session=Title is null?null:new(rack,wins[0],wins[1],ShooterSeat,[..nextSeats],[..readySeats.Order()],Waiting,
                 WinnerStays?[..standings.Values.OrderByDescending(s=>s.Wins).ThenBy(s=>s.Losses).ThenBy(s=>s.Name)]:null,
-                WinnerStays?[..challenges.Select(id=>guests.First(g=>g.GuestId==id)).Select(g=>new ChallengeEntry(g.GuestId,g.Name))]:null),
+                WinnerStays?[..challenges.Select(id=>guests.First(g=>g.GuestId==id)).Select(g=>new ChallengeEntry(g.GuestId,g.Name))]:null,CanChangeSeats:CanChangeDoublesSeats),
             Clock=match.Options.ShotClockSeconds==0?null:new((int)Math.Ceiling(match.TimeLeft),
                 match.Timeouts(0),match.Timeouts(1),match.LastTimedOutSeat,
                 ClockRunning),
@@ -741,6 +747,7 @@ sealed partial class Room
         var notice=new RelayNotice("frame",Frame:latest);
         foreach(var p in peers) p.Out.Writer.TryWrite(poker is not null
             ?notice with {CurrentSeat=p.Role,Frame=latest with {Poker=PokerSnapshot(p.Role)}}
+            :CanChangeDoublesSeats?notice with {CurrentSeat=p.Role,CurrentOwner=guests.Any(g=>g.GuestId==p.GuestId&&g.Owner)}
             :WinnerStays?notice with {CurrentSeat=p.Role}:notice);
     }
     private GuestPresence[] PrivateRoster() =>

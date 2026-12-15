@@ -135,6 +135,7 @@ static class RoomChecks
         Console.WriteLine("PASS player-seat ticket retention, same-ticket stale socket takeover and mid-shot resume");
         Require(publicRoom.Join(host.Seat,host.GuestId) is null,"closed table rejects previous player");
         await PersistentDoubles(ct);
+        await DoublesSeatChanges(ct);
         NamedPrivateSpectators(ct);
         await WinnerStays(ct);
         Console.WriteLine("PASS guest identities, duplicate-name seats, spectator role, safe public listings and reconnect");
@@ -221,6 +222,48 @@ static class RoomChecks
         Require(Latest(late).Guests!.Any(g=>g.Seat==0&&!g.Connected&&g.Name=="Lynnaes Krasikaz @ Mateus"),"disconnected seat retains name");
         room.Close();
         Console.WriteLine("PASS named private players and spectators, shared result/feed and late spectator result");
+    }
+
+    private static async Task DoublesSeatChanges(CancellationToken ct)
+    {
+        var room = new Room(["one", "two"], "watch", ct, "Flexible doubles", new(ShotClockSeconds: 60, Doubles: true));
+        var owner = room.Claim("Host", false, owner: true)!;
+        var successor = room.Claim("Successor", false, team: 1)!;
+        var partner = room.Claim("Partner", false, team: 0)!;
+        var fourth = room.Claim("Fourth", false, team: 1)!;
+        var watcher = room.Claim("Watcher", true)!;
+        var hostPeer = room.Join(0, owner.GuestId)!;
+        var successorPeer = room.Join(1, successor.GuestId)!;
+        var partnerPeer = room.Join(2, partner.GuestId)!;
+        room.Join(3, fourth.GuestId);
+        var watchPeer = room.Join(-1, watcher.GuestId)!;
+        static RelayNotice Latest(Peer peer)
+        {
+            RelayNotice? result = null;
+            while (peer.Out.Reader.TryRead(out var notice)) result = notice;
+            return result ?? throw new Exception("Missing doubles notification");
+        }
+
+        var first = Latest(watchPeer).Frame!;
+        room.Act(hostPeer, new("doubles-stand", first.Seq));
+        var waiting = Latest(watchPeer).Frame!;
+        Require(waiting.Session is { CanChangeSeats: true, WaitingForPlayers: true } &&
+            waiting.Clock is { Running: false }, "standing pauses the rack and clock");
+        var ownership = Latest(successorPeer);
+        Require(ownership.CurrentOwner == true && Latest(hostPeer) is { CurrentSeat: -1, CurrentOwner: false },
+            "ownership transfers to a seated player and the old host becomes a spectator");
+        Require(room.CloseAsOwner("Bearer " + owner.Token) == OwnerClosure.Denied, "old host cannot close the table");
+        room.Act(watchPeer, new("doubles-sit", waiting.Seq, TargetSeat: 0));
+        var resumed = Latest(watchPeer);
+        Require(resumed.CurrentSeat == 0 && resumed.Frame!.Session is { WaitingForPlayers: false, Rack: 1, ShooterSeat: 0 },
+            "spectator takes the chosen chair and the rack resumes at the same turn");
+        room.Act(partnerPeer, new("doubles-stand", resumed.Frame!.Seq));
+        var vacancy = Latest(hostPeer).Frame!;
+        await Task.Delay(85, ct);
+        room.Act(hostPeer, new("doubles-sit", vacancy.Seq, TargetSeat: 2));
+        Require(Latest(hostPeer) is { CurrentSeat: 2, CurrentOwner: false }, "old host can rejoin with the original connection");
+        Require(room.CloseAsOwner("Bearer " + successor.Token) == OwnerClosure.Closed, "new host can close the table");
+        Console.WriteLine("PASS doubles seat replacement, paused rack, host handoff and former host rejoin");
     }
 
     private static async Task PersistentDoubles(CancellationToken ct)

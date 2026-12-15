@@ -11,9 +11,9 @@ public sealed record MatchFeedEntry(int Rack,string Text);
 public sealed record SessionParticipant(string GuestId,string Name,int Wins,int Losses);
 public sealed record ChallengeEntry(string GuestId,string Name);
 public sealed record SessionFrame(int Rack,int HomeWins,int AwayWins,int ShooterSeat,int[] NextSeats,int[] ReadySeats,bool WaitingForPlayers,
-    SessionParticipant[]? Standings=null,ChallengeEntry[]? Challenges=null);
-public sealed record RelayNotice(string Kind,int Seat=-1,TableFrame? Frame=null,string? Error=null,bool CanEndTable=false,int? CurrentSeat=null,string? GuestId=null,GuestTicket? Redirect=null);
-public sealed record RelayAction(string Kind,long Seq,double Angle=0,double Speed=0,double X=0,double Y=0,bool Call=false,int? CalledBall=null,int? CalledPocket=null,bool Push=false,double Elevation=0,CueStyle Cue=CueStyle.Maple,DartInput? Dart=null,BowlingInput? Bowl=null,PokerAction? Poker=null);
+    SessionParticipant[]? Standings=null,ChallengeEntry[]? Challenges=null,bool CanChangeSeats=false);
+public sealed record RelayNotice(string Kind,int Seat=-1,TableFrame? Frame=null,string? Error=null,bool CanEndTable=false,int? CurrentSeat=null,string? GuestId=null,GuestTicket? Redirect=null,bool? CurrentOwner=null);
+public sealed record RelayAction(string Kind,long Seq,double Angle=0,double Speed=0,double X=0,double Y=0,bool Call=false,int? CalledBall=null,int? CalledPocket=null,bool Push=false,double Elevation=0,CueStyle Cue=CueStyle.Maple,DartInput? Dart=null,BowlingInput? Bowl=null,PokerAction? Poker=null,int? TargetSeat=null);
 public sealed record PokerAction(PokerMove Move,int Target=0);
 
 public sealed record LobbyTable(string Code,string Title,int Seats,int Viewers,MatchOptions Options=default,int[]? TeamSeats=null,bool Tournament=false);

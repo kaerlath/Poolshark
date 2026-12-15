@@ -5,11 +5,14 @@ namespace Poolshark;
 
 internal sealed partial class TableWindow
 {
+    private bool lastObservedOwner;
+
     private void TrackRole()
     {
         int seat=online.Seat;
-        if(seat==-2||seat==lastObservedSeat||!online.Connected||room.Length==0||token.Length==0) return;
+        if(seat==-2||(seat==lastObservedSeat&&online.Owner==lastObservedOwner)||!online.Connected||room.Length==0||token.Length==0) return;
         lastObservedSeat=seat;
+        lastObservedOwner=online.Owner;
         var ticket=new SavedSeat(url,room,token,seat,online.Owner);
         watchTickets.RemoveAll(t=>SameRelay(t.Url,url)&&t.Table==room&&t.Token==token);
         if(seat>=0) seats.Remember(ticket);

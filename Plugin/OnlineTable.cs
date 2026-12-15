@@ -95,6 +95,7 @@ internal sealed class OnlineTable : IDisposable
                     c.Status=message.Seat<0?"Spectating":$"Connected as Player {message.Seat+1}";
                 }
                 if(message?.Redirect is { } moved) Interlocked.Exchange(ref c.Redirect,moved);
+                if(message?.CurrentOwner is bool owner)c.Owner=owner;
                 if(message?.CurrentSeat is int changed) c.Seat=changed;
                 if(message?.Frame is { Balls.Length:10 or 16 } frame&&!(message.Kind=="rejected"&&frame.Poker is not null))
                     c.Frame=frame.Poker is { } poker?frame with {Poker=poker with {ReceivedAt=Environment.TickCount64}}:frame;
@@ -120,7 +121,7 @@ internal sealed class OnlineTable : IDisposable
     public bool Send(RelayAction action)
     {
         var c=link;
-        bool watchAction=action.Kind is "challenge" or "cancel-challenge" or "poker-sit";
+        bool watchAction=action.Kind is "challenge" or "cancel-challenge" or "poker-sit" or "doubles-sit";
         if(!Connected || c is null || (c.Seat<0)!=watchAction || !c.Sending.Wait(0)) return false;
         _=Transmit(c,action);
         return true;

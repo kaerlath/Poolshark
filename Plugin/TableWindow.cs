@@ -108,7 +108,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         if(!open) { CancelDartGesture(); if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
-        { seats.Remember(candidate with {Seat=online.Seat,Owner=candidate.Owner||online.Owner}); pendingSeatCheck=null; }
+        { seats.Remember(candidate with {Seat=online.Seat,Owner=online.Owner}); pendingSeatCheck=null; }
         if(online.TakeRedirect() is { } moved)
         {
             if(seats.Find(url,room)?.Token==token) seats.Forget(url,room);
@@ -335,6 +335,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
             if(wide) DrawMatchSidebars(layoutStart,avail.X,left,right,size.Y,unit);
             else DrawCompactMatchPanels(unit);
+            if(onlineMode&&frame is {Session.CanChangeSeats:true} doublesFrame)
+                DrawDoublesSeatControls(doublesFrame);
             if(onlineMode&&online.Seat==-1)
                 DrawWatcherActions();
             else
@@ -531,6 +533,21 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             {
                 ImGui.SameLine();
                 ImGui.TextUnformatted($"Ready {session.ReadySeats.Length}/{f.Options.SeatsRequired}");
+                if(f.Options.Doubles)
+                {
+                    var ready = new List<string>();
+                    var waiting = new List<string>();
+                    for (int seat = 0; seat < f.Options.SeatsRequired; seat++)
+                    {
+                        string name = SeatName(f, seat, showAway: true);
+                        if (f.Guests is not null && !f.Guests.Any(guest => guest.Seat == seat))
+                            name = $"Open seat {seat + 1}";
+                        (session.ReadySeats.Contains(seat) ? ready : waiting).Add(name);
+                    }
+                    ImGui.TextWrapped($"Ready: {(ready.Count == 0 ? "Nobody yet" : string.Join(" · ", ready))}");
+                    if (waiting.Count > 0)
+                        ImGui.TextWrapped($"Waiting: {string.Join(" · ", waiting)}");
+                }
             }
         }
         ImGui.TextWrapped(f.Options.Doubles
