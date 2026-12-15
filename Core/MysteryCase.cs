@@ -16,7 +16,7 @@ public sealed partial class BoardGame
     public static IReadOnlyList<string> CaseSuspects {get;}=Array.AsReadOnly(new[]{
         "Mara Vale","Nico Bell","Imani Cross","Felix Strand","Tessa Quill","Ren Oakes"});
     public static IReadOnlyList<string> CaseItems {get;}=Array.AsReadOnly(new[]{
-        "Spare key","Canvas satchel","Trapdoor lever","Delivery cart","Blank folio","Blackout switch"});
+        "Dagger","Spear","Torch","Spellbook","Sword","Rope"});
     public static IReadOnlyList<string> CaseLocations=>CaseBoard.Names;
     private List<CaseEvidence>[] caseHands=[];
     private List<CaseDisclosure>[] caseDisclosures=[];

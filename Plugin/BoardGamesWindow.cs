@@ -61,10 +61,10 @@ internal sealed partial class TableWindow
         if(state.Rolls==0)boardHeld=0;
         string Player(int seat)=>live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
         string heading=state.Kind switch {BoardGameKind.FiveDice=>"FIVE DICE",BoardGameKind.CrosswordTiles=>"CROSSWORD TILES",BoardGameKind.Mystery=>"MIDNIGHT CASE",_=>"COLOR MATCH"};
-        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch))AccentText(heading);
+        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         bool canAct=!state.Finished&&!waiting&&viewer==actor&&(live is null||online.Connected);
-        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch))
+        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery))
         {
             if(state.Finished)
                 ImGui.TextWrapped(state.Winners.Length==0?"Game over":
@@ -116,7 +116,7 @@ internal sealed partial class TableWindow
             }
             if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
             else if(state.Kind==BoardGameKind.ColorMatch)DrawColorMatch(state,viewer,waiting,canAct,unit,gameKey,Player,Act);
-            else DrawMystery(state,viewer,canAct,unit,Player,Act);
+            else DrawMystery(state,viewer,waiting,canAct,unit,gameKey,Player,Act);
         }
     }
 

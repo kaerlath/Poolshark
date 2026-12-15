@@ -10,7 +10,10 @@ internal sealed partial class TableWindow
         if(localBoard is not {Finished:false,ActionSeat:>0} game){boardBotDue=0;return;}
         long now=Environment.TickCount64;
         if(boardBotDue==0){boardBotDue=now+450;return;}
-        if(now<boardBotDue||game.View(-1).Kind==BoardGameKind.FiveDice&&now<diceAnimationEnd)return;
+        if(now<boardBotDue)return;
+        var kind=game.View(-1).Kind;
+        if(kind==BoardGameKind.FiveDice&&now<diceAnimationEnd)return;
+        if(kind==BoardGameKind.Mystery&&now-caseRollStarted<CaseRollDuration)return;
         if(boardBotTask is null)
         {
             var skill=boardBotSkill;
