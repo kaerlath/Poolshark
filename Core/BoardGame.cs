@@ -7,7 +7,7 @@ public sealed record LetterPlacement(int Cell,int RackIndex,char Letter=' ');
 public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null);
 public sealed record BoardGameView(BoardGameKind Kind,int Turn,int SeatCount,bool Finished,int[] Winners,bool[] Conceded,
     int[] Totals,string Message,int[]? Dice=null,int Rolls=0,int?[][]? Cards=null,string? Grid=null,
-    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null);
+    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null,int[]? BlankCells=null);
 
 public sealed partial class BoardGame
 {
@@ -78,7 +78,8 @@ public sealed partial class BoardGame
             kind==BoardGameKind.FiveDice?[..dice]:null,rolls,
             kind==BoardGameKind.FiveDice?cards.Select(c=>c.ToArray()).ToArray():null,
             kind==BoardGameKind.CrosswordTiles?new string(grid):null,
-            kind==BoardGameKind.CrosswordTiles&&Active(viewer)&&!finished?new string(racks[viewer].ToArray()):null,bag.Count,kind==BoardGameKind.ColorMatch?GetColorView(viewer):null,kind==BoardGameKind.Mystery?GetMysteryView(viewer):null,rolls>0?diceHeld:0,finished&&lastScoredDice is not null?[..lastScoredDice]:null);
+            kind==BoardGameKind.CrosswordTiles&&Active(viewer)&&!finished?new string(racks[viewer].ToArray()):null,bag.Count,kind==BoardGameKind.ColorMatch?GetColorView(viewer):null,kind==BoardGameKind.Mystery?GetMysteryView(viewer):null,rolls>0?diceHeld:0,finished&&lastScoredDice is not null?[..lastScoredDice]:null,
+            kind==BoardGameKind.CrosswordTiles?Enumerable.Range(0,grid.Length).Where(i=>blanks[i]).ToArray():null);
     }
 
     public bool Apply(int seat,BoardMove move,out string error)

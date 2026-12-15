@@ -46,6 +46,17 @@ static class BoardGameChecks
             }
         }
         Check(placed,"ENABLE accepts a legal opening word");
+        BoardGame? blankGame=null;
+        for(int retry=0;retry<160&&blankGame is null;retry++)
+        {
+            var candidate=new BoardGame(BoardGameKind.CrosswordTiles,2);
+            string rack=candidate.View(0).Rack!;
+            int blank=rack.IndexOf('?'),t=rack.IndexOf('T');
+            if(blank>=0&&t>=0&&candidate.Apply(0,new("place",Tiles:[new(84,blank,'A'),new(85,t)]),out _))
+                blankGame=candidate;
+        }
+        Check(blankGame?.View(-1) is {BlankCells:[84],Rack:null} blankView&&blankView.Grid![84]=='A'&&blankView.Totals[0]==2,
+            "Committed blanks retain zero value and reveal their board position without exposing racks");
 
         using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var room=new Room(["a","b"],"view",stop.Token,"Crossword",new(BoardGame:BoardGameKind.CrosswordTiles));
