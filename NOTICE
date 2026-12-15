@@ -17,3 +17,7 @@ Poolshark's table, controls, and document assets are new. No upstream web,
 referenced by the verification harness are read from a separate checkout.
 
 
+
+Crossword Tiles uses ENABLE1 (Enhanced North American Benchmark Lexicon) by
+Alan Beale and M. Leo Cooper, released into the public domain.
+Source mirror: https://github.com/dolph/dictionary/blob/master/enable1.txt

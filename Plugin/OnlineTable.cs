@@ -57,6 +57,9 @@ internal sealed class OnlineTable : IDisposable
         current.Socket.Options.SetRequestHeader("X-Poolshark-Darts","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Bowling","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Poker","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Board","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Color-Match","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Mystery-Travel","1");
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         if(displayName?.Trim() is {Length:>0 and <=64} name)
             current.Socket.Options.SetRequestHeader("X-Poolshark-Display",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name)));
@@ -97,7 +100,7 @@ internal sealed class OnlineTable : IDisposable
                 if(message?.Redirect is { } moved) Interlocked.Exchange(ref c.Redirect,moved);
                 if(message?.CurrentOwner is bool owner)c.Owner=owner;
                 if(message?.CurrentSeat is int changed) c.Seat=changed;
-                if(message?.Frame is { Balls.Length:10 or 16 } frame&&!(message.Kind=="rejected"&&frame.Poker is not null))
+                if(message?.Frame is { Balls.Length:10 or 16 } frame&&!(message.Kind=="rejected"&&(frame.Poker is not null||frame.Board is not null)))
                     c.Frame=frame.Poker is { } poker?frame with {Poker=poker with {ReceivedAt=Environment.TickCount64}}:frame;
                 if(message?.Error is string error) { c.Status=error; if(message.Kind=="rejected") c.Rejected++; }
                 else if(message?.Kind=="frame" && c.Seat!=-2)

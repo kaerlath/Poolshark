@@ -48,7 +48,7 @@ internal sealed partial class Tournaments(ConcurrentDictionary<string,Room> room
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
-        if(name is null||title is null||(input.Options.Poker is not null?input.Size is <2 or >50||!input.SupportsPoker:input.Size is not (4 or 8 or 16))||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.PokerBots!=0||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
+        if(name is null||title is null||(input.Options.Poker is not null?input.Size is <2 or >50||!input.SupportsPoker:input.Size is not (4 or 8 or 16))||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.PokerBots!=0||input.Options.BoardGame is not null||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
             return Results.BadRequest();
         lock(gate)
         {

@@ -167,6 +167,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         {
             if(!shown) return;
             DrawNavigation(unit);
+            if(boardMode) { DrawBoardGames(unit); return; }
             if(pokerMode) { DrawPoker(unit); return; }
             if(bowlingMode) { DrawBowling(unit); return; }
             if(dartsMode)
@@ -180,6 +181,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 DrawLobby(unit);
                 return;
             }
+            if(onlineMode&&frame is {Board:not null} boardFrame) { DrawBoardGames(unit,boardFrame); return; }
             if(onlineMode&&frame is {Poker:not null} pokerFrame) { DrawPoker(unit,pokerFrame); return; }
             if(onlineMode&&frame is {Bowling:not null} bowlFrame)
             {
@@ -505,7 +507,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         lastObservedSeat=-2;
         ResetAim(); shownSeq=-1; shownShooter=-1;
         string name=string.IsNullOrWhiteSpace(guestName)?characterLabel():guestName;
-        pokerMode=bowlingMode=dartsMode=false; dartSeenThrow=-1; CancelDartGesture();
+        boardMode=pokerMode=bowlingMode=dartsMode=false; dartSeenThrow=-1; CancelDartGesture();
         online.Connect(url,room,token,resume,name);
         showConnect=false;
         lobbyStatus="";

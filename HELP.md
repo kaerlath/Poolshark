@@ -88,3 +88,29 @@ Tournament Hold'em is a freezeout for up to 50 entrants. No chip refills.
 Tables consolidate between hands, and spectators at closed tables follow
 the players. Casual public rooms can have optional mixed-skill CPU seats.
 Click a CPU seat while watching to take it on the next hand.
+
+## Board Games
+
+Open **Board Games**, choose **Five Dice** or **Crossword Tiles**, and
+choose local play or create a public room. Five Dice offers solo practice
+and public rooms for two through six. Crossword Tiles supports two through
+four, including local pass-and-play. Public rooms start when all seats
+connect. Spectators see the public board and scores. Concede drops you
+from the turn order, and play continues while two or more players remain.
+
+Five Dice allows three rolls per turn. Click dice to keep them and choose
+an unused score category to end the turn. Crossword Tiles uses the ENABLE
+English word list and its own 13×13 bonus layout. Select a rack tile, then
+a square. Specify a letter when playing a blank. You can also exchange
+selected tiles while at least seven tiles remain in the bag, or pass.
+
+**Color Match** supports two through six players, with local pass-and-play
+and online rooms. Match color or rank to empty your hand. Special cards
+skip or reverse play, make the next player draw cards, or change the active
+color. Draw penalties do not stack. Burst (+4) requires having no card of
+the active color. Call last card before playing down to one card.
+Spectators see hand counts, the discard and active color. Hands are private.
+
+For any board game, choose a CPU difficulty and **Play against computer**.
+The Seats control sets the total seats. All seats except yours are CPU
+players in that local mode.

@@ -1,19 +1,19 @@
 [
-    {
-        "Author":  "Lynnaes Krasikaz",
-        "Name":  "Poolshark",
-        "InternalName":  "Poolshark",
-        "AssemblyVersion":  "0.16.5.0",
-        "Description":  "Practice, eight-ball with selectable called shots, and nine-ball in a browsable multiplayer lobby.",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "Punchline":  "8-ball, 9-ball, darts, and bowling games in an individual or team setting, including tournament play!",
-        "RepoUrl":  "https://github.com/kaerlath/Poolshark",
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/kaerlath/Poolshark/releases/download/v0.16.5/Poolshark-0.16.5.zip",
-        "DownloadLinkUpdate":  "https://github.com/kaerlath/Poolshark/releases/download/v0.16.5/Poolshark-0.16.5.zip",
-        "LastUpdate":  "1797314146",
-        "IconUrl":  "https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png"
-    }
+  {
+    "Author": "Lynnaes Krasikaz",
+    "Name": "Poolshark",
+    "InternalName": "Poolshark",
+    "AssemblyVersion": "0.17.3.0",
+    "Description": "Practice, eight-ball with selectable called shots, and nine-ball in a browsable multiplayer lobby.",
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "Punchline": "8-ball, 9-ball, darts, and bowling games in an individual or team setting, including tournament play!",
+    "RepoUrl": "https://github.com/kaerlath/Poolshark",
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadLinkInstall": "https://github.com/kaerlath/Poolshark/releases/download/v0.17.3/Poolshark-0.17.3.zip",
+    "DownloadLinkUpdate": "https://github.com/kaerlath/Poolshark/releases/download/v0.17.3/Poolshark-0.17.3.zip",
+    "LastUpdate": "1797321820",
+    "IconUrl": "https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png"
+  }
 ]

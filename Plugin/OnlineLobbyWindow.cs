@@ -137,7 +137,7 @@ internal sealed partial class TableWindow
         AccentText(table.Title);
         var o=table.Options;
         ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.WinnerStays?"Winner stays":o.FormatLabel)} · {o.SkillLabel}");
-        ImGui.TextWrapped(o.Darts is DartDistance d?$"{d} · {DartFlick.Metres(d):0.00} m":
+        ImGui.TextWrapped(o.BoardGame is not null?"Turn-based · Spectators welcome":o.Darts is DartDistance d?$"{d} · {DartFlick.Metres(d):0.00} m":
             $"{StyleName(o.Table)} · Guides: {o.EffectiveGuide} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
         ImGui.TextWrapped($"{table.Seats}/{o.SeatsRequired} seated · {table.Viewers} watching");
         ImGui.BeginDisabled(LobbyBusy);
@@ -172,7 +172,7 @@ internal sealed partial class TableWindow
         if(playerAction?ImGui.Button("Watch table"):CyanButton("Watch table")) OpenPublicTable(table,true);
         ImGui.EndDisabled();
         ImGui.EndDisabled();
-        if(o.Darts is null&&o.Bowling is null&&o.Poker is null) DrawTablePreview(table.Options.Table,unit);
+        if(o.BoardGame is null&&o.Darts is null&&o.Bowling is null&&o.Poker is null) DrawTablePreview(table.Options.Table,unit);
     }
     private void OpenPublicTable(LobbyTable? table,bool watch=false,int? team=null)
     {
@@ -248,3 +248,4 @@ internal sealed partial class TableWindow
         }
     }
 }
+

@@ -1,0 +1,133 @@
+using Poolshark.Core;
+
+static class BoardGameChecks
+{
+    private static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
+    private static RelayNotice Last(Peer peer)
+    {
+        RelayNotice? last=null;
+        while(peer.Out.Reader.TryRead(out var item))last=item;
+        return last??throw new Exception("No board frame");
+    }
+
+    public static async Task Run()
+    {
+        Check(!new MatchOptions(BoardGame:BoardGameKind.CrosswordTiles,BoardSeats:5).Valid,"Crossword rejects fifth seat");
+        Check(new MatchOptions(BoardGame:BoardGameKind.FiveDice,BoardSeats:6).Valid,"Five Dice supports six");
+        Check(BoardGame.DiceScore([2,2,3,3,3],8)==25&&BoardGame.DiceScore([2,3,4,5,6],10)==40,"Dice scores");
+        var dice=new BoardGame(BoardGameKind.FiveDice,2);
+        Check(!dice.Apply(1,new("roll"),out _)&&dice.Apply(0,new("roll"),out _),"Turn order");
+        int[] original=dice.View(0).Dice!;
+        Check(dice.Apply(0,new("roll",31),out _)&&dice.View(0).Dice!.SequenceEqual(original),"Held dice persist");
+        Check(dice.Apply(0,new("score",12),out _)&&dice.Turn==1&&dice.View(-1).Rolls==0,"Score advances turn");
+        Check(dice.Apply(0,new("concede"),out _)&&dice.View(-1).Winners.SequenceEqual([1]),"Concede awards game");
+
+        bool placed=false;
+        for(int retry=0;retry<25&&!placed;retry++)
+        {
+            var tiles=new BoardGame(BoardGameKind.CrosswordTiles,2);
+            var rack=tiles.View(0).Rack!;
+            for(int a=0;a<rack.Length&&!placed;a++)for(int b=0;b<rack.Length&&!placed;b++)
+            {
+                if(a==b||rack[a]=='?'||rack[b]=='?')continue;
+                placed=tiles.Apply(0,new("place",Tiles:[new(84,a),new(85,b)]),out _);
+                if(placed)Check(tiles.View(-1).Totals[0]==2*(BoardGame.LetterValue(rack[a])+BoardGame.LetterValue(rack[b])),"Center bonus scores once");
+            }
+        }
+        Check(placed,"ENABLE accepts a legal opening word");
+
+        using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var room=new Room(["a","b"],"view",stop.Token,"Crossword",new(BoardGame:BoardGameKind.CrosswordTiles));
+        var aGuest=room.Claim("A",false,owner:true)!;
+        var bGuest=room.Claim("B",false)!;
+        var guest=room.Claim("Watch",true)!;
+        var watch=room.Join(-1,guest.GuestId,boardAware:true)!;
+        var aPeer=room.Join(0,aGuest.GuestId,boardAware:true)!;
+        var pre=Last(watch).Frame!;
+        Check(pre.Session!.WaitingForPlayers&&pre.Board!.Rack is null,"Observer sees public board before start");
+        var bPeer=room.Join(1,bGuest.GuestId,boardAware:true)!;
+        var live=Last(watch).Frame!;
+        Check(!live.Session!.WaitingForPlayers&&live.Board!.Rack is null&&Last(aPeer).Frame!.Board!.Rack!.Length==7,
+            "Spectator never receives racks, seated player gets their rack");
+        room.Act(watch,new("board-act",live.Seq,Board:new("pass")));
+        Check(Last(watch).Kind=="rejected","Spectator cannot act");
+        room.Leave(bPeer);
+        var paused=Last(watch).Frame!;
+        Check(paused.Session!.WaitingForPlayers,"Disconnect pauses the board");
+        var returning=room.Join(1,bGuest.GuestId,true,boardAware:true)!;
+        var resumed=Last(returning).Frame!;
+        Check(!resumed.Session!.WaitingForPlayers&&resumed.Board!.Rack!.Length==7,"Reconnect restores private rack");
+        room.Act(returning,new("board-act",resumed.Seq,Board:new("concede")));
+        Check(Last(watch).Frame!.Board is {Finished:true,Winners:[0],Rack:null},"Concession updates spectators and selects winner");
+        room.Close();
+        await Task.CompletedTask;
+        var mystery=new BoardGame(BoardGameKind.Mystery,3);
+        var hands=Enumerable.Range(0,3).Select(i=>mystery.View(i).Mystery!.Hand!).ToArray();
+        Check(hands.All(hand=>hand.Length==6)&&hands.SelectMany(hand=>hand).Distinct().Count()==18,"Mystery deals unique evidence");
+        Check(mystery.View(-1).Mystery is {Hand:null,Disclosures:null,Solution:null},"Mystery spectators see no secret evidence");
+        Check(CaseBoard.Doors.Count(door=>door.Room==7)==4&&CaseBoard.Reachable(6,4)[7]==4&&
+            CaseBoard.Reachable(7,4)[8]==4&&!CaseBoard.Reachable(6,3).ContainsKey(7),"South destinations take four moves");
+        for(int a=0;a<CaseBoard.RoomCount;a++)
+        for(int b=a+1;b<CaseBoard.RoomCount;b++)
+            Check(CaseBoard.Reachable(a,400)[b]==CaseBoard.Reachable(b,400)[a],"Road distances are symmetric");
+        var traveler=new BoardGame(BoardGameKind.Mystery,3);
+        Check(traveler.Apply(0,new("roll"),out _),"Investigator rolls");
+        var rolled=traveler.View(0).Mystery!;
+        int road=rolled.Destinations.First(node=>!CaseBoard.IsRoom(node));
+        Check(rolled.Roll is >=1 and <=6&&!traveler.Apply(0,new("move",9999),out _)&&
+            traveler.Apply(0,new("move",road),out _)&&traveler.Turn==1&&traveler.View(-1).Mystery!.Locations[0]==road,
+            "Travel validates destinations and preserves a token when its turn ends on a road");
+        Check(CaseBoard.Shortcut(0)==8&&CaseBoard.Shortcut(8)==0&&CaseBoard.Shortcut(2)==6&&CaseBoard.Shortcut(6)==2&&
+            mystery.Apply(0,new("shortcut",8),out _),"Opposite-corner ferries work before rolling");
+        const int destination=8;
+        var held=hands[1].Concat(hands[2]).First(card=>card.Category<2);
+        var inquiry=new CaseTheory(held.Category==0?held.Index:0,held.Category==1?held.Index:0,destination);
+        Check(mystery.Apply(0,new("inquire",Theory:inquiry),out _)&&mystery.AwaitingCaseResponse,"Matching evidence starts a refutation");
+        int responder=mystery.ActionSeat;
+        var options=mystery.View(responder).Mystery!.ReplyOptions!;
+        Check(options.Length>0&&mystery.View(0).Mystery!.ReplyOptions is null&&mystery.View(-1).Mystery!.ReplyOptions is null,
+            "Only the respondent sees eligible evidence");
+        Check(mystery.AutoRefuteCase()&&mystery.View(0).Mystery!.Disclosures is [{Seat:var source,Card:var shown}]&&
+            source==responder&&options.Contains(shown)&&mystery.View(-1).Mystery!.Disclosures is null&&
+            mystery.View(responder).Mystery!.Disclosures is [],"Only investigator receives the private refutation");
+        var dealt=hands.SelectMany(hand=>hand).ToHashSet();
+        int Missing(int category,int size)=>Enumerable.Range(0,size).Single(i=>!dealt.Contains(new(category,i)));
+        var solution=new CaseTheory(Missing(0,6),Missing(1,6),Missing(2,9));
+        var wrong=solution with {Suspect=(solution.Suspect+1)%6};
+        int accuser=mystery.ActionSeat;
+        Check(mystery.Apply(accuser,new("accuse",Theory:wrong),out _)&&
+            mystery.View(-1).Mystery is {Solution:null} unresolved&&unresolved.Eliminated[accuser],"A wrong accusation keeps the solution private");
+        int winner=mystery.ActionSeat;
+        Check(mystery.Apply(winner,new("accuse",Theory:solution),out _)&&mystery.View(-1).Winners.SequenceEqual([winner])&&
+            mystery.View(-1).Mystery!.Solution==solution,"A correct accusation reveals the solution and winner");
+        Console.WriteLine("PASS Midnight Case movement, private evidence, accusations and scoring");
+        foreach(var kind in Enum.GetValues<BoardGameKind>())
+        {
+            var game=new BoardGame(kind,kind==BoardGameKind.Mystery?3:2);
+            var rng=new Random(411);
+            int steps=0;
+            while(!game.Finished&&steps++<1000)
+            {
+                var move=game.ChooseBotMove((ComputerSkill)(steps%3),rng);
+                Check(game.Apply(game.ActionSeat,move,out var error),$"{kind} CPU selects a legal move: {error}");
+            }
+            Check(game.Finished,$"{kind} CPUs finish a game");
+        }
+        var colorRoom=new Room(["a","b"],"view",CancellationToken.None,"Color Match",new(BoardGame:BoardGameKind.ColorMatch));
+        var ca=colorRoom.Claim("A",false,owner:true)!;
+        var cb=colorRoom.Claim("B",false)!;
+        var cw=colorRoom.Claim("Observer",true)!;
+        Check(colorRoom.Join(0,ca.GuestId,boardAware:true) is null,"Older board clients cannot open a Color Match room");
+        var cp=colorRoom.Join(0,ca.GuestId,boardAware:true,colorMatchAware:true)!;
+        colorRoom.Join(1,cb.GuestId,boardAware:true,colorMatchAware:true);
+        var co=colorRoom.Join(-1,cw.GuestId,boardAware:true,colorMatchAware:true)!;
+        Check(Last(co).Frame!.Board!.ColorMatch is {Hand:null,Playable:null,HandCounts:[7,7]}&&
+            Last(cp).Frame!.Board!.ColorMatch!.Hand!.Length==7,"Color Match keeps hands private");
+        colorRoom.Close();
+        Console.WriteLine("PASS Color Match privacy and all three CPU difficulties across board games");
+        Console.WriteLine("PASS board seat limits, dice scoring and holds, ENABLE word scoring, spectator privacy, reconnect and concede");
+    }
+}
+
+
+
