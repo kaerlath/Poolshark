@@ -4,7 +4,7 @@ using Poolshark.Core;
 
 namespace Poolshark;
 
-internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel,PoolFonts fonts) : IDisposable
+internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSettings,Func<string> characterLabel,PoolFonts fonts,Dalamud.Plugin.Services.ITextureProvider textures,string assetDirectory) : IDisposable
 {
     private readonly Practice practice = new();
     private readonly Match match = new(new(AimGuide:GuideMode.Limited));

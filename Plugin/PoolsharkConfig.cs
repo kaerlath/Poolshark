@@ -12,6 +12,8 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     public GuideMode? PracticeAimGuide { get; set; }
     public float DartSensitivity { get; set; }=1;
     public string CustomRelay { get; set; }="";
+    public int FiveDiceSkin { get; set; }
+    public int FiveDiceFelt { get; set; }
     public List<SavedTournament> TournamentAccess { get; set; }=[];
 }
 

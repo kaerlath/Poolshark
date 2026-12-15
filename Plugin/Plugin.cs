@@ -11,14 +11,14 @@ public sealed class Plugin : IDalamudPlugin
     private readonly TableWindow window;
     private readonly List<string> registered = new();
 
-    public Plugin(IDalamudPluginInterface pi, ICommandManager commands,IPlayerState player)
+    public Plugin(IDalamudPluginInterface pi, ICommandManager commands,IPlayerState player,ITextureProvider textures)
     {
         this.pi = pi; this.commands = commands;
         var settings=pi.GetPluginConfig() as PoolsharkConfig??new();
         if(!Enum.IsDefined(settings.Cue)) settings.Cue=default;
         if(!Enum.IsDefined(settings.PracticeTable)) settings.PracticeTable=default;
         var fonts=new PoolFonts(pi.UiBuilder,pi.AssemblyLocation.DirectoryName??AppContext.BaseDirectory);
-        window=new TableWindow(settings,()=>pi.SavePluginConfig(settings),()=>player.IsLoaded ? $"{player.CharacterName} @ {player.HomeWorld.ValueNullable?.Name.ToString() ?? "Unknown"}" : "",fonts);
+        window=new TableWindow(settings,()=>pi.SavePluginConfig(settings),()=>player.IsLoaded ? $"{player.CharacterName} @ {player.HomeWorld.ValueNullable?.Name.ToString() ?? "Unknown"}" : "",fonts,textures,pi.AssemblyLocation.DirectoryName??AppContext.BaseDirectory);
         try
         {
             foreach(var name in new[] { "/pool", "/poolshark" })
