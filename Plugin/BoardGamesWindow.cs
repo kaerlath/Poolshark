@@ -103,7 +103,7 @@ internal sealed partial class TableWindow
                 ImGui.EndPopup();
             }
         }
-        if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,viewer,canAct,unit,Act);
+        if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,viewer,canAct,unit,gameKey,Player,Act);
         else
         {
             if(live is null&&!localBoardBots&&!state.Finished&&!boardLocalRevealed)
@@ -183,61 +183,6 @@ internal sealed partial class TableWindow
                 if(ImGui.SmallButton("Watch")){onlineMode=true;OpenPublicTable(entry,true);}
                 ImGui.EndDisabled();
                 ImGui.Separator();ImGui.PopID();
-            }
-        }
-        ImGui.EndChild();
-    }
-
-    private void DrawFiveDice(BoardGameView state,int viewer,bool canAct,float unit,Action<BoardMove> act)
-    {
-        var dice=state.Dice!;
-        for(int i=0;i<5;i++)
-        {
-            if(i>0)ImGui.SameLine();
-            bool held=(boardHeld&(1<<i))!=0;
-            var start=ImGui.GetCursorScreenPos();
-            float size=42*unit;
-            ImGui.BeginDisabled(!canAct||state.Rolls==0||state.Rolls>=3);
-            if(ImGui.InvisibleButton($"##die-{i}",new(size)))boardHeld^=1<<i;
-            ImGui.EndDisabled();
-            var dl=ImGui.GetWindowDrawList();
-            dl.AddRectFilled(start,start+new Vector2(size),held?0xff9feaf2:0xffebdfcd,7*unit);
-            if(dice[i]>0)
-            {
-                void Pip(float x,float y)=>dl.AddCircleFilled(start+new Vector2(x,y)*size,3*unit,0xff2e2018);
-                if(dice[i]%2==1)Pip(.5f,.5f);
-                if(dice[i]>=2){Pip(.28f,.28f);Pip(.72f,.72f);}
-                if(dice[i]>=4){Pip(.28f,.72f);Pip(.72f,.28f);}
-                if(dice[i]==6){Pip(.28f,.5f);Pip(.72f,.5f);}
-            }
-        }
-        ImGui.SameLine();
-        ImGui.BeginDisabled(!canAct||state.Rolls>=3);
-        if(ImGui.Button(state.Rolls==0?"Roll dice":$"Roll again ({3-state.Rolls} left)"))act(new("roll",boardHeld));
-        ImGui.EndDisabled();
-        ImGui.TextDisabled("Click dice to hold them. Choose an unused score row to end your turn.");
-        if(ImGui.BeginChild("##dice-scorecard",new(0,0),true))
-        {
-            if(ImGui.BeginTable("##dice-scores",state.SeatCount+1,ImGuiTableFlags.Borders|ImGuiTableFlags.RowBg))
-            {
-                ImGui.TableSetupColumn("Category");
-                for(int i=0;i<state.SeatCount;i++)ImGui.TableSetupColumn($"Seat {i+1}");
-                ImGui.TableHeadersRow();
-                for(int row=0;row<BoardGame.DiceCategories.Count;row++)
-                {
-                    ImGui.TableNextRow();ImGui.TableNextColumn();ImGui.TextUnformatted(BoardGame.DiceCategories[row]);
-                    for(int i=0;i<state.SeatCount;i++)
-                    {
-                        ImGui.TableNextColumn();
-                        int? score=state.Cards![i][row];
-                        if(i==viewer&&canAct&&state.Rolls>0&&!score.HasValue)
-                        {
-                            if(ImGui.SmallButton($"{BoardGame.DiceScore(dice,row)}##dice-score-{row}"))act(new("score",row));
-                        }
-                        else ImGui.TextUnformatted(score?.ToString()??"—");
-                    }
-                }
-                ImGui.EndTable();
             }
         }
         ImGui.EndChild();

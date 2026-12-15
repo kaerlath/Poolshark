@@ -7,7 +7,7 @@ public sealed record LetterPlacement(int Cell,int RackIndex,char Letter=' ');
 public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null);
 public sealed record BoardGameView(BoardGameKind Kind,int Turn,int SeatCount,bool Finished,int[] Winners,bool[] Conceded,
     int[] Totals,string Message,int[]? Dice=null,int Rolls=0,int?[][]? Cards=null,string? Grid=null,
-    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null);
+    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0);
 
 public sealed partial class BoardGame
 {
@@ -33,7 +33,7 @@ public sealed partial class BoardGame
     private readonly char[] grid=new char[GridSize*GridSize];
     private readonly bool[] blanks=new bool[GridSize*GridSize];
     private readonly int[] dice=new int[5];
-    private int turn,rolls,passes;
+    private int turn,rolls,passes,diceHeld;
     private bool finished;
     private string message="";
 
@@ -77,7 +77,7 @@ public sealed partial class BoardGame
             kind==BoardGameKind.FiveDice?[..dice]:null,rolls,
             kind==BoardGameKind.FiveDice?cards.Select(c=>c.ToArray()).ToArray():null,
             kind==BoardGameKind.CrosswordTiles?new string(grid):null,
-            kind==BoardGameKind.CrosswordTiles&&Active(viewer)&&!finished?new string(racks[viewer].ToArray()):null,bag.Count,kind==BoardGameKind.ColorMatch?GetColorView(viewer):null,kind==BoardGameKind.Mystery?GetMysteryView(viewer):null);
+            kind==BoardGameKind.CrosswordTiles&&Active(viewer)&&!finished?new string(racks[viewer].ToArray()):null,bag.Count,kind==BoardGameKind.ColorMatch?GetColorView(viewer):null,kind==BoardGameKind.Mystery?GetMysteryView(viewer):null,rolls>0?diceHeld:0);
     }
 
     public bool Apply(int seat,BoardMove move,out string error)
@@ -106,7 +106,8 @@ public sealed partial class BoardGame
     {
         if(move.Kind=="roll"&&rolls<3&&move.Value is >=0 and <=31)
         {
-            for(int i=0;i<5;i++)if(rolls==0||(move.Value&(1<<i))==0)dice[i]=RandomNumberGenerator.GetInt32(1,7);
+            diceHeld=rolls==0?0:move.Value;
+            for(int i=0;i<5;i++)if((diceHeld&(1<<i))==0)dice[i]=RandomNumberGenerator.GetInt32(1,7);
             rolls++;message=$"Seat {turn+1} rolled.";return true;
         }
         if(move.Kind!="score"||rolls==0||move.Value<0||move.Value>=DiceCategories.Count||cards[turn][move.Value].HasValue)

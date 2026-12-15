@@ -18,8 +18,8 @@ static class BoardGameChecks
         var dice=new BoardGame(BoardGameKind.FiveDice,2);
         Check(!dice.Apply(1,new("roll"),out _)&&dice.Apply(0,new("roll"),out _),"Turn order");
         int[] original=dice.View(0).Dice!;
-        Check(dice.Apply(0,new("roll",31),out _)&&dice.View(0).Dice!.SequenceEqual(original),"Held dice persist");
-        Check(dice.Apply(0,new("score",12),out _)&&dice.Turn==1&&dice.View(-1).Rolls==0,"Score advances turn");
+        Check(dice.Apply(0,new("roll",31),out _)&&dice.View(0).Dice!.SequenceEqual(original)&&dice.View(-1).DiceHeld==31,"Held dice persist");
+        Check(dice.Apply(0,new("score",12),out _)&&dice.Turn==1&&dice.View(-1).Rolls==0&&dice.View(-1).DiceHeld==0,"Score advances turn");
         Check(dice.Apply(0,new("concede"),out _)&&dice.View(-1).Winners.SequenceEqual([1]),"Concede awards game");
 
         bool placed=false;
