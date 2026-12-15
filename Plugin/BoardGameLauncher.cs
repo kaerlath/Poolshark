@@ -1,0 +1,226 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Poolshark.Core;
+
+namespace Poolshark;
+
+internal sealed partial class TableWindow
+{
+    private sealed record BoardLauncherGame(BoardGameKind Kind,string Title,string Cover,string Description,
+        string Players,string[] Rules);
+
+    private static readonly BoardLauncherGame[] BoardLauncherGames=
+    [
+        new(BoardGameKind.FiveDice,"Five Dice","five-dice.png",
+            "Build scoring combinations with five dice. Decide what to keep now and which categories to save for later.",
+            "Solo practice · 2–6 players",
+            ["Roll up to three times per turn.","Hold the dice you want to keep between rolls.",
+             "Score one unused category. Highest total wins."]),
+        new(BoardGameKind.CrosswordTiles,"Crossword Tiles","crossword-tiles.png",
+            "Turn your letter rack into connected words on a 13 × 13 board. Bonus squares reward careful placement.",
+            "2–4 players · English word list",
+            ["Select a rack tile and place it on the board.","Build a valid word and use letter or word bonuses.",
+             "Exchange tiles when the bag allows it, or pass."]),
+        new(BoardGameKind.ColorMatch,"Color Match","color-match.png",
+            "Empty your hand by matching the active color or rank. Action cards can change the direction and force extra draws.",
+            "2–6 players · Private hands",
+            ["Match the color or rank on the discard pile.","Draw a card or use an action card when allowed.",
+             "Call last card before going down to one. First out wins."]),
+        new(BoardGameKind.Mystery,BoardGame.MysteryTitle,"final-final-fantasy.png",
+            "Travel between nine destinations, question suspects, and use your private evidence to solve the case.",
+            "3–6 players · Deduction and private evidence",
+            ["Roll the die to travel. Enter a destination to make an inquiry.",
+             "Track which suspects, weapons, and locations you can rule out.",
+             "Make a final accusation when you think you know all three."])
+    ];
+
+    private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
+        => textures.GetFromFile(Path.Combine(assetDirectory,"BoardCovers",game.Cover)).GetWrapOrDefault();
+
+    private void DrawBoardGameTabs(float unit)
+    {
+        float right=ImGui.GetCursorScreenPos().X+ImGui.GetContentRegionAvail().X;
+        using var face=fonts.Display?.Push();
+        for(int i=0;i<BoardLauncherGames.Length;i++)
+        {
+            var game=BoardLauncherGames[i];
+            if(localBoard is not null)
+            {
+                if(i>0&&ImGui.GetItemRectMax().X+ImGui.CalcTextSize(game.Title).X+22*unit<=right)ImGui.SameLine();
+                if(NavTab(game.Title,game.Kind==selectedBoardGame,unit))ChooseBoardGame(game.Kind);
+                continue;
+            }
+
+            const float thumbnail=33;
+            float height=43*unit;
+            float width=ImGui.CalcTextSize(game.Title).X+(thumbnail+24)*unit;
+            if(i>0&&ImGui.GetItemRectMax().X+width+ImGui.GetStyle().ItemSpacing.X<=right)ImGui.SameLine();
+            bool selected=game.Kind==selectedBoardGame;
+            ImGui.PushStyleColor(ImGuiCol.Button,selected?0xff504322:0xff34291d);
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xff655033);
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive,0xff745840);
+            if(ImGui.Button($"##board-launcher-{game.Kind}",new(width,height)))ChooseBoardGame(game.Kind);
+            ImGui.PopStyleColor(3);
+            var p=ImGui.GetItemRectMin();
+            var draw=ImGui.GetWindowDrawList();
+            var origin=p+new Vector2(5*unit);
+            if(GetBoardCover(game) is { } cover)
+                draw.AddImage(cover.Handle,origin,origin+new Vector2(thumbnail*unit));
+            float textWidth=ImGui.CalcTextSize(game.Title).X;
+            PokerLabel(draw,game.Title,p+new Vector2((thumbnail+12)*unit+textWidth/2,height/2),
+                ImGui.GetFontSize(),selected?CircuitCyan:0xffebdfd4);
+            if(selected)draw.AddRect(p,p+new Vector2(width,height),CircuitCyan,4*unit);
+            if(ImGui.IsItemHovered())ImGui.SetTooltip(game.Title);
+        }
+    }
+
+    private void DrawBoardDirectory(float unit)
+    {
+        var game=BoardLauncherGames.First(entry=>entry.Kind==selectedBoardGame);
+        if(!lobbyOpened)
+        {
+            lobbyOpened=true;
+            if(string.IsNullOrWhiteSpace(guestName))guestName=characterLabel();
+            RefreshLobby();
+        }
+        if(ImGui.BeginChild("##board-launcher-content",Vector2.Zero,false))
+        {
+            float width=ImGui.GetContentRegionAvail().X;
+            bool wide=width>=850*unit;
+            bool split=width>=530*unit;
+            if(split)
+            {
+                if(ImGui.BeginTable("##board-launcher",wide?3:2,ImGuiTableFlags.SizingStretchProp|ImGuiTableFlags.BordersInnerV))
+                {
+                    ImGui.TableSetupColumn("Cover",ImGuiTableColumnFlags.WidthStretch,1.13f);
+                    ImGui.TableSetupColumn("Quick rules",ImGuiTableColumnFlags.WidthStretch,.85f);
+                    if(wide)ImGui.TableSetupColumn("Start playing",ImGuiTableColumnFlags.WidthStretch,.79f);
+                    ImGui.TableNextColumn();DrawBoardCover(game,unit);
+                    ImGui.TableNextColumn();ImGui.TableSetBgColor(ImGuiTableBgTarget.CellBg,0xff312418);DrawBoardOverview(game);
+                    if(wide){ImGui.TableNextColumn();ImGui.TableSetBgColor(ImGuiTableBgTarget.CellBg,0xff312418);DrawBoardSetup();}
+                    ImGui.EndTable();
+                }
+                if(!wide)DrawBoardSetup();
+            }
+            else
+            {
+                DrawBoardCover(game,unit);
+                DrawBoardOverview(game);
+                DrawBoardSetup();
+            }
+            if(localBoard is null)DrawBoardPublicRooms(unit);
+        }
+        ImGui.EndChild();
+    }
+
+    private void DrawBoardCover(BoardLauncherGame game,float unit)
+    {
+        float size=Math.Min(ImGui.GetContentRegionAvail().X,500*unit);
+        if(GetBoardCover(game) is { } cover)
+        {
+            ImGui.Image(cover.Handle,new Vector2(size));
+            return;
+        }
+
+        DisplayHeading(game.Title);
+        ImGui.TextDisabled("Loading cover…");
+        ImGui.Dummy(new(0,Math.Min(size,160*unit)));
+    }
+
+    private void DrawBoardOverview(BoardLauncherGame game)
+    {
+        DisplayHeading(game.Title);
+        ImGui.TextWrapped(game.Description);
+        ImGui.Spacing();
+        ImGui.TextWrapped(game.Players);
+        ImGui.Spacing();
+        AccentText("HOW TO PLAY");
+        for(int i=0;i<game.Rules.Length;i++)ImGui.TextWrapped($"{i+1}. {game.Rules[i]}");
+    }
+
+    private void DrawBoardSetup()
+    {
+        DisplayHeading("Start playing");
+        ImGui.TextUnformatted("Seats");
+        ImGui.SetNextItemWidth(-1);
+        ImGui.SliderInt("##board-seats",ref boardSeats,selectedBoardGame==BoardGameKind.Mystery?3:2,
+            selectedBoardGame==BoardGameKind.CrosswordTiles?4:6);
+        ImGui.TextUnformatted("CPU difficulty");
+        ImGui.SetNextItemWidth(-1);
+        if(ImGui.BeginCombo("##board-cpu-skill",boardBotSkill.ToString()))
+        {
+            foreach(var skill in Enum.GetValues<ComputerSkill>())
+                if(ImGui.Selectable(skill.ToString(),skill==boardBotSkill))boardBotSkill=skill;
+            ImGui.EndCombo();
+        }
+        if(CyanButton("Play against computer")){StartBoardGame(true);return;}
+        if(ImGui.Button(selectedBoardGame==BoardGameKind.FiveDice?"Solo practice":"Local pass-and-play"))
+        {StartBoardGame(false);return;}
+
+        ImGui.Spacing();
+        AccentText("HOST A PUBLIC ROOM");
+        ImGui.TextUnformatted("Display name");
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputText("##board-guest",ref guestName,96);
+        ImGui.TextUnformatted("Room name");
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputText("##board-room",ref boardRoomTitle,80);
+        ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(boardRoomTitle));
+        if(ImGui.Button("Create public room"))
+        {
+            onlineMode=true;showConnect=false;pendingUrl=LobbyUrl;lobbyStatus="Creating room…";
+            joining=lobby.Enter(pendingUrl,null,new(guestName.Trim(),boardRoomTitle.Trim(),
+                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardSeats),Cue:settings.Cue));
+        }
+        ImGui.EndDisabled();
+    }
+
+    private void StartBoardGame(bool bots)
+    {
+        int seats=!bots&&selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats;
+        localBoard=new(selectedBoardGame,seats);
+        localBoardBots=bots;
+        boardLocalRevealed=false;
+        boardBotTask=null;
+        boardBotDue=0;
+        boardLocalSequence++;
+        ResetBoardDraft();
+    }
+
+    private void DrawBoardPublicRooms(float unit)
+    {
+        ImGui.Spacing();
+        ImGui.Separator();
+        AccentText("PUBLIC ROOMS");
+        ImGui.SameLine();
+        if(ImGui.SmallButton("Refresh rooms"))RefreshLobby();
+        if(lobbyStatus.Length>0)ImGui.TextWrapped(lobbyStatus);
+        if(ImGui.BeginChild("##board-room-list",new(0,Math.Max(100*unit,ImGui.GetContentRegionAvail().Y)),true))
+        {
+            var rooms=listings.Where(entry=>entry.Options.BoardGame==selectedBoardGame).ToArray();
+            if(rooms.Length==0&&!LobbyBusy)ImGui.TextDisabled("No public rooms for this game.");
+            foreach(var entry in rooms)
+            {
+                ImGui.PushID(entry.Code);
+                ImGui.TextWrapped($"{entry.Title} · {entry.Seats}/{entry.Options.SeatsRequired} seated · {entry.Viewers} watching");
+                ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName));
+                if(seats.Find(LobbyUrl,entry.Code) is { } saved)
+                {
+                    if(ImGui.SmallButton("Reconnect")){onlineMode=true;ConnectSeat(saved,true);}
+                    ImGui.SameLine();
+                }
+                else if(entry.Seats<entry.Options.SeatsRequired)
+                {
+                    if(ImGui.SmallButton("Join")){onlineMode=true;OpenPublicTable(entry);}
+                    ImGui.SameLine();
+                }
+                if(ImGui.SmallButton("Watch")){onlineMode=true;OpenPublicTable(entry,true);}
+                ImGui.EndDisabled();
+                ImGui.Separator();ImGui.PopID();
+            }
+        }
+        ImGui.EndChild();
+    }
+
+}
+

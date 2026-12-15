@@ -33,17 +33,7 @@ internal sealed partial class TableWindow
         DisplayHeading("BOARD GAMES  /  AFTER HOURS");
         if(live is null)
         {
-            if(NavTab("Five Dice",selectedBoardGame==BoardGameKind.FiveDice,unit))
-                ChooseBoardGame(BoardGameKind.FiveDice);
-            ImGui.SameLine();
-            if(NavTab("Crossword Tiles",selectedBoardGame==BoardGameKind.CrosswordTiles,unit))
-                ChooseBoardGame(BoardGameKind.CrosswordTiles);
-            ImGui.SameLine();
-            if(NavTab("Color Match",selectedBoardGame==BoardGameKind.ColorMatch,unit))
-                ChooseBoardGame(BoardGameKind.ColorMatch);
-            ImGui.SameLine();
-            if(NavTab(BoardGame.MysteryTitle,selectedBoardGame==BoardGameKind.Mystery,unit))
-                ChooseBoardGame(BoardGameKind.Mystery);
+            DrawBoardGameTabs(unit);
             if(localBoard is null){DrawBoardDirectory(unit);return;}
             if(ImGui.SmallButton("Back to game selection")){localBoard=null;boardBotTask=null;ResetBoardDraft();return;}
             if(localBoardBots)TickLocalBoardBot();
@@ -124,71 +114,6 @@ internal sealed partial class TableWindow
     {
         if(kind==selectedBoardGame)return;
         selectedBoardGame=kind;localBoard=null;boardBotTask=null;boardSeats=Math.Clamp(boardSeats,kind==BoardGameKind.Mystery?3:2,kind==BoardGameKind.CrosswordTiles?4:6);ResetBoardDraft();
-    }
-
-    private void DrawBoardDirectory(float unit)
-    {
-        ImGui.SetNextItemWidth(120*unit);
-        ImGui.SliderInt("Room seats",ref boardSeats,selectedBoardGame==BoardGameKind.Mystery?3:2,selectedBoardGame==BoardGameKind.CrosswordTiles?4:6);
-        if(ImGui.Button(selectedBoardGame==BoardGameKind.FiveDice?"Solo practice":"Local pass-and-play"))
-        {
-            localBoard=new(selectedBoardGame,selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats);
-            localBoardBots=false;boardLocalRevealed=false;boardLocalSequence++;ResetBoardDraft();return;
-        }
-        ImGui.SetNextItemWidth(145*unit);
-        if(ImGui.BeginCombo("CPU difficulty",boardBotSkill.ToString()))
-        {
-            foreach(var skill in Enum.GetValues<ComputerSkill>())
-                if(ImGui.Selectable(skill.ToString(),skill==boardBotSkill))boardBotSkill=skill;
-            ImGui.EndCombo();
-        }
-        ImGui.SameLine();
-        if(ImGui.Button("Play against computer"))
-        {
-            localBoard=new(selectedBoardGame,boardSeats);localBoardBots=true;
-            boardBotTask=null;boardBotDue=0;boardLocalSequence++;ResetBoardDraft();return;
-        }
-        ImGui.Separator();
-        AccentText("PUBLIC BOARD GAME ROOMS");
-        if(!lobbyOpened){lobbyOpened=true;if(string.IsNullOrWhiteSpace(guestName))guestName=characterLabel();RefreshLobby();}
-        ImGui.SetNextItemWidth(220*unit);
-        ImGui.InputText("Display name##board",ref guestName,96);
-        ImGui.SetNextItemWidth(220*unit);
-        ImGui.InputText("Room name##board",ref boardRoomTitle,80);
-        ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(boardRoomTitle));
-        if(CyanButton("Create public room"))
-        {
-            onlineMode=true;showConnect=false;pendingUrl=LobbyUrl;lobbyStatus="Creating room…";
-            joining=lobby.Enter(pendingUrl,null,new(guestName.Trim(),boardRoomTitle.Trim(),
-                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardSeats),Cue:settings.Cue));
-        }
-        ImGui.EndDisabled();
-        ImGui.SameLine();
-        if(ImGui.SmallButton("Refresh rooms"))RefreshLobby();
-        if(lobbyStatus.Length>0)ImGui.TextWrapped(lobbyStatus);
-        if(ImGui.BeginChild("##board-room-list",new(0,0),true))
-        {
-            foreach(var entry in listings.Where(x=>x.Options.BoardGame==selectedBoardGame))
-            {
-                ImGui.PushID(entry.Code);
-                ImGui.TextWrapped($"{entry.Title} · {entry.Seats}/{entry.Options.SeatsRequired} seated · {entry.Viewers} watching");
-                ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName));
-                if(seats.Find(LobbyUrl,entry.Code) is { } saved)
-                {
-                    if(ImGui.SmallButton("Reconnect")){onlineMode=true;ConnectSeat(saved,true);}
-                    ImGui.SameLine();
-                }
-                else if(entry.Seats<entry.Options.SeatsRequired)
-                {
-                    if(ImGui.SmallButton("Join")){onlineMode=true;OpenPublicTable(entry);}
-                    ImGui.SameLine();
-                }
-                if(ImGui.SmallButton("Watch")){onlineMode=true;OpenPublicTable(entry,true);}
-                ImGui.EndDisabled();
-                ImGui.Separator();ImGui.PopID();
-            }
-        }
-        ImGui.EndChild();
     }
 
 }
