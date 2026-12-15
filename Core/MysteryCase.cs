@@ -13,6 +13,7 @@ public sealed record MysteryView(CaseStage Stage,int Actor,int[] Locations,int R
 
 public sealed partial class BoardGame
 {
+    public const string MysteryTitle="The Final Final Fantasy";
     public static IReadOnlyList<string> CaseSuspects {get;}=Array.AsReadOnly(new[]{
         "Mara Vale","Nico Bell","Imani Cross","Felix Strand","Tessa Quill","Ren Oakes"});
     public static IReadOnlyList<string> CaseItems {get;}=Array.AsReadOnly(new[]{

@@ -91,7 +91,7 @@ Click a CPU seat while watching to take it on the next hand.
 
 ## Board Games
 
-Open **Board Games**, choose **Five Dice** or **Crossword Tiles**, and
+Open **Board Games**, choose a game, and
 choose local play or create a public room. Five Dice offers solo practice
 and public rooms for two through six. Crossword Tiles supports two through
 four, including local pass-and-play. Public rooms start when all seats
@@ -103,6 +103,8 @@ an unused score category to end the turn. Crossword Tiles uses the ENABLE
 English word list and its own 13×13 bonus layout. Select a rack tile, then
 a square. Specify a letter when playing a blank. You can also exchange
 selected tiles while at least seven tiles remain in the bag, or pass.
+
+**The Final Final Fantasy** is a deduction game for three through six players. Roll to travel, enter a location to make an inquiry, and track your clues in the private notebook.
 
 **Color Match** supports two through six players, with local pass-and-play
 and online rooms. Match color or rank to empty your hand. Special cards

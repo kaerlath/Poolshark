@@ -30,7 +30,7 @@ internal sealed partial class TableWindow
             caseRollMotion=DiceMotion.For((uint)Random.Shared.NextInt64(0,1L<<32),0,1,CaseRollDuration);
         }
         bool rolling=caseRollStarted!=0&&now-caseRollStarted<CaseRollDuration;
-        DisplayHeading("Midnight Case");
+        DisplayHeading(BoardGame.MysteryTitle);
         string turn=state.Finished
             ?state.Winners.Length==0?"Case unsolved":state.Winners[0]==viewer?"You solved the case":$"{player(state.Winners[0])} solved the case"
             :waiting?"Waiting for players":mystery.Actor==viewer?"Your turn":$"{player(mystery.Actor)} to play";
@@ -67,6 +67,7 @@ internal sealed partial class TableWindow
                     ImGui.TableNextColumn();
                     DrawCaseTravel(state,viewer,canAct,rolling,now,unit,player,act);
                     ImGui.TableNextColumn();
+                    DrawCaseCast(state,viewer,player);
                     DrawCaseEvidence(mystery,viewer,game,unit,player);
                     ImGui.EndTable();
                 }
@@ -74,6 +75,7 @@ internal sealed partial class TableWindow
             else
             {
                 DrawCaseTravel(state,viewer,canAct,rolling,now,unit,player,act);
+                DrawCaseCast(state,viewer,player);
                 DrawCaseEvidence(mystery,viewer,game,unit,player);
             }
         }
@@ -118,6 +120,31 @@ internal sealed partial class TableWindow
         ImGui.SetCursorScreenPos(p+new Vector2(0,height+7*unit));
         ImGui.Dummy(Vector2.Zero);
         if(!state.Finished&&canAct&&!rolling)DrawCaseActions(mystery,state.Turn,unit,act);
+    }
+
+    private static void DrawCaseCast(BoardGameView state,int viewer,Func<int,string> player)
+    {
+        AccentText("CAST");
+        if(ImGui.BeginTable("##case-cast",2,ImGuiTableFlags.RowBg|ImGuiTableFlags.SizingStretchProp))
+        {
+            ImGui.TableSetupColumn("Suspect",ImGuiTableColumnFlags.WidthStretch,1);
+            ImGui.TableSetupColumn("Played by",ImGuiTableColumnFlags.WidthStretch,1.25f);
+            ImGui.TableHeadersRow();
+            for(int suspect=0;suspect<BoardGame.CaseSuspects.Count;suspect++)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                if(suspect==viewer)ImGui.TextColored(CircuitCyan,BoardGame.CaseSuspects[suspect]);
+                else ImGui.TextWrapped(BoardGame.CaseSuspects[suspect]);
+                ImGui.TableNextColumn();
+                if(suspect>=state.SeatCount)ImGui.TextDisabled("Unassigned");
+                else if(state.Conceded[suspect])ImGui.TextWrapped($"{player(suspect)} · Conceded");
+                else if(suspect==viewer)ImGui.TextColored(CircuitCyan,"You");
+                else ImGui.TextWrapped(player(suspect));
+            }
+            ImGui.EndTable();
+        }
+        ImGui.Spacing();
     }
 
     private void DrawCaseEvidence(MysteryView mystery,int viewer,string game,float unit,Func<int,string> player)
@@ -332,7 +359,8 @@ internal sealed partial class TableWindow
         }
         if(ImGui.IsItemHovered()&&target>=0)
         {
-            var occupants=Enumerable.Range(0,state.SeatCount).Where(seat=>mystery.Locations[seat]==target).Select(player);
+            var occupants=Enumerable.Range(0,state.SeatCount).Where(seat=>mystery.Locations[seat]==target)
+                .Select(seat=>$"{BoardGame.CaseSuspects[seat]} · {(seat==viewer?"You":player(seat))}");
             string names=string.Join(", ",occupants);
             if(reachable.ContainsKey(target))
             {

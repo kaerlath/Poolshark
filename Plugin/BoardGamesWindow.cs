@@ -42,7 +42,7 @@ internal sealed partial class TableWindow
             if(NavTab("Color Match",selectedBoardGame==BoardGameKind.ColorMatch,unit))
                 ChooseBoardGame(BoardGameKind.ColorMatch);
             ImGui.SameLine();
-            if(NavTab("Midnight Case",selectedBoardGame==BoardGameKind.Mystery,unit))
+            if(NavTab(BoardGame.MysteryTitle,selectedBoardGame==BoardGameKind.Mystery,unit))
                 ChooseBoardGame(BoardGameKind.Mystery);
             if(localBoard is null){DrawBoardDirectory(unit);return;}
             if(ImGui.SmallButton("Back to game selection")){localBoard=null;boardBotTask=null;ResetBoardDraft();return;}
@@ -60,7 +60,7 @@ internal sealed partial class TableWindow
         if(boardDraftKey!=key){boardDraftKey=key;ResetBoardDraft();}
         if(state.Rolls==0)boardHeld=0;
         string Player(int seat)=>live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
-        string heading=state.Kind switch {BoardGameKind.FiveDice=>"FIVE DICE",BoardGameKind.CrosswordTiles=>"CROSSWORD TILES",BoardGameKind.Mystery=>"MIDNIGHT CASE",_=>"COLOR MATCH"};
+        string heading=state.Kind switch {BoardGameKind.FiveDice=>"FIVE DICE",BoardGameKind.CrosswordTiles=>"CROSSWORD TILES",_=>"COLOR MATCH"};
         if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         bool canAct=!state.Finished&&!waiting&&viewer==actor&&(live is null||online.Connected);
