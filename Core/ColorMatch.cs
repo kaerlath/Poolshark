@@ -8,7 +8,7 @@ public sealed record ColorCard(int Id,int Color,ColorCardKind Kind,int Number=0)
     public bool Wild=>Color<0;
 }
 public sealed record ColorMatchView(ColorCard Top,int Color,int Direction,int Deck,int[] HandCounts,
-    ColorCard[]? Hand,int[]? Playable,int? DrawnCard);
+    ColorCard[]? Hand,int[]? Playable,int? DrawnCard,ColorCard? Previous=null);
 
 public sealed partial class BoardGame
 {
@@ -85,7 +85,7 @@ public sealed partial class BoardGame
         return new(discards[^1],activeColor,direction,drawPile.Count,colorHands.Select(h=>h.Count).ToArray(),
             own?colorHands[viewer].ToArray():null,
             own&&viewer==turn?colorHands[viewer].Where(ColorLegal).Select(c=>c.Id).ToArray():null,
-            own&&viewer==turn&&drawnCard>=0?drawnCard:null);
+            own&&viewer==turn&&drawnCard>=0?drawnCard:null,discards.Count>1?discards[^2]:null);
     }
 
     private bool ApplyColor(BoardMove move,out string error)

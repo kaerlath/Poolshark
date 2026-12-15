@@ -131,7 +131,11 @@ static class BoardGameChecks
             while(!game.Finished&&steps++<1000)
             {
                 var move=game.ChooseBotMove((ComputerSkill)(steps%3),rng);
+                var prior=kind==BoardGameKind.ColorMatch&&move.Kind=="play"?game.View(-1).ColorMatch:null;
                 Check(game.Apply(game.ActionSeat,move,out var error),$"{kind} CPU selects a legal move: {error}");
+                if(prior is {Deck:>4})
+                    Check(game.View(-1).ColorMatch is {Hand:null,Previous:{ } previous}&&previous==prior.Top,
+                        "A played card exposes the prior discard to spectators without exposing hands");
             }
             Check(game.Finished,$"{kind} CPUs finish a game");
         }
