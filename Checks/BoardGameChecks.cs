@@ -94,15 +94,35 @@ static class BoardGameChecks
         Check(Last(watch).Frame!.Session!.ReadySeats.Length==0,"A player can cancel readiness");
         aPeer.LastAction=long.MinValue;
         room.Act(aPeer,new("ready-rack",round));
+        aPeer.LastAction=long.MinValue;
+        room.Act(aPeer,new("board-stand",round));
+        var stood=Last(watch).Frame!;
+        Check(aPeer.Role==-1&&stood.Session!.ReadySeats.Length==0&&
+            !stood.Guests!.Any(p=>p.Seat==0),"Standing as host opens the seat and cancels readiness");
+
+        watch.LastAction=long.MinValue;
+        room.Act(watch,new("board-sit",round,TargetSeat:1));
+        Check(Last(watch).Kind=="rejected"&&watch.Role==-1,"An occupied seat cannot be claimed");
+
+        watch.LastAction=long.MinValue;
+        room.Act(watch,new("board-sit",round,TargetSeat:0));
+        var taken=Last(watch);
+        Check(taken.CurrentSeat==0&&taken.Frame!.Board is
+            {Finished:true,Winners:[0],CompletedPlayers:["A","B"],CompletedViewer:-1,Rack:null},
+            "A spectator takes the seat without inheriting the previous player's result");
+
+        watch.LastAction=long.MinValue;
+        room.Act(watch,new("ready-rack",round));
         returning.LastAction=long.MinValue;
         room.Act(returning,new("ready-rack",round));
-        var replay=Last(watch).Frame!;
+        var replay=Last(aPeer).Frame!;
         Check(replay.Session is {ReadySeats:[],WaitingForPlayers:false}&&replay.Session.Rack==round+1&&
-            replay.Board is {Finished:false,Rack:null,Conceded:[false,false]}&&Last(aPeer).Frame!.Board!.Rack!.Length==7,
-            "Unanimous readiness restarts the same room and deals private racks");
+            replay.Board is {Finished:false,Rack:null,Conceded:[false,false],CompletedPlayers:null}&&
+            Last(watch).Frame!.Board!.Rack!.Length==7,
+            "Replacement and remaining player can ready up while the previous player spectates");
         returning.LastAction=long.MinValue;
-        room.Act(returning,new("ready-rack",round));
-        Check(Last(returning).Kind=="rejected","Readiness from the completed round cannot affect the replay");
+        room.Act(returning,new("board-stand",round));
+        Check(Last(returning).Kind=="rejected"&&returning.Role==1,"The next live game locks seating");
         room.Close();
         await Task.CompletedTask;
         var mystery=new BoardGame(BoardGameKind.Mystery,3);

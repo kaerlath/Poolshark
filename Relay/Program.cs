@@ -563,6 +563,11 @@ sealed partial class Room
                 else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:IsBoard?"Ready up after the current game ends.":"Ready up after the current rack ends."));
                 return;
             }
+            if(command.Kind is "board-stand" or "board-sit")
+            {
+                ChangeBoardSeat(p,command);
+                return;
+            }
             if(boardGame is not null)
             {
                 string error="Wait for the board game to start or for your turn.";
@@ -658,6 +663,7 @@ sealed partial class Room
         if(match.Options.BoardGame is { } board)
         {
             boardGame=new(board,SeatCount);
+            completedBoardSeats=null;
             boardStarted=true;
             evidenceDeadline=0;
             Note($"New game. {Name(boardGame.ActionSeat)} to play.");
@@ -760,9 +766,11 @@ sealed partial class Room
             Note($"{SideName(winner)} won the {(IsBowling?"game":IsDarts?"leg":"rack")}.");
         }
         if(WinnerStays&&Winner is int retainedWinner) RotateChallenger(retainedWinner);
+        if(boardGame is {Finished:true}&&completedBoardSeats is null)
+            completedBoardSeats=Enumerable.Range(0,SeatCount).Select(seat=>(guests.FirstOrDefault(g=>g.Seat==seat)?.GuestId,Name(seat))).ToArray();
         latest=TableWire.Capture(match,seq) with { Aim=aim,
             Moving=BowlMoving||match.Table.Active,
-            Board=boardGame?.View(-1),
+            Board=boardGame is null?null:BoardSnapshot(null),
             Poker=poker is null?null:PokerSnapshot(-1),
             Bowling=bowling is null?null:bowling.Snapshot(bowlReplay is { } replay?replay with {ElapsedMs=(int)Math.Clamp(Environment.TickCount64-bowlStart,0,replay.DurationMs)}:null) with {ReleaseCenter=bowlCenter},
             State=darts is null?match.State:new(darts.Winner is null?EightBallPhase.Assigned:EightBallPhase.Finished,darts.Shooter,BallGroup.Open,Winner:darts.Winner),
@@ -779,7 +787,7 @@ sealed partial class Room
             new GuestPresence(g.GuestId,g.Name,g.Seat,peers.Any(p=>p.GuestId==g.GuestId),g.Cue)).ToArray() };
         var notice=new RelayNotice("frame",Frame:latest);
         foreach(var p in peers) p.Out.Writer.TryWrite(boardGame is not null
-            ?notice with {Frame=latest with {Board=boardGame.View(p.Role)}}
+            ?notice with {CurrentSeat=p.Role,Frame=latest with {Board=BoardSnapshot(p)}}
             :poker is not null
             ?notice with {CurrentSeat=p.Role,Frame=latest with {Poker=PokerSnapshot(p.Role)}}
             :CanChangeDoublesSeats?notice with {CurrentSeat=p.Role,CurrentOwner=guests.Any(g=>g.GuestId==p.GuestId&&g.Owner)}

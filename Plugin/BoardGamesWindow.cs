@@ -49,7 +49,8 @@ internal sealed partial class TableWindow
         if(state.ColorMatch is {Hand: { } hand})key+=":"+string.Join(",",hand.Select(c=>c.Id));
         if(boardDraftKey!=key){boardDraftKey=key;ResetBoardDraft();}
         if(state.Rolls==0)boardHeld=0;
-        string Player(int seat)=>live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
+        int resultViewer=state.CompletedViewer??viewer;
+        string Player(int seat)=>state.CompletedPlayers is { } names?names[seat]:live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
         const string heading="CROSSWORD TILES";
         if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
@@ -113,11 +114,26 @@ internal sealed partial class TableWindow
                         boardError="Could not update rematch readiness.";
                     ImGui.EndDisabled();
                     ImGui.SameLine();
+                    ImGui.BeginDisabled(!online.Connected);
+                    if(ImGui.Button("Stand up")&&!online.Send(new("board-stand",session.Rack)))
+                        boardError="Could not leave the seat.";
+                    ImGui.EndDisabled();
+                    ImGui.SameLine();
+                }
+                else if(live.Guests is { } guests)
+                {
+                    foreach(int seat in Enumerable.Range(0,state.SeatCount).Where(i=>!guests.Any(g=>g.Seat==i)))
+                    {
+                        ImGui.BeginDisabled(!online.Connected);
+                        if(CyanButton($"Take seat {seat+1}")&&!online.Send(new("board-sit",session.Rack,TargetSeat:seat)))
+                            boardError="Could not take the seat.";
+                        ImGui.EndDisabled();
+                    }
                 }
                 ImGui.TextUnformatted($"Ready {session.ReadySeats.Length}/{state.SeatCount}");
             }
         }
-        if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,viewer,canAct,unit,gameKey,waiting,Player,Act);
+        if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,resultViewer,canAct,unit,gameKey,waiting,Player,Act);
         else
         {
             if(live is null&&!localBoardBots&&!state.Finished&&!boardLocalRevealed)
@@ -126,8 +142,8 @@ internal sealed partial class TableWindow
                 canAct=false;
             }
             if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
-            else if(state.Kind==BoardGameKind.ColorMatch)DrawColorMatch(state,viewer,waiting,canAct,unit,gameKey,Player,Act);
-            else DrawMystery(state,viewer,waiting,canAct,unit,gameKey,Player,Act);
+            else if(state.Kind==BoardGameKind.ColorMatch)DrawColorMatch(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
+            else DrawMystery(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
         }
     }
 

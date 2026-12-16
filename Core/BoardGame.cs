@@ -7,7 +7,7 @@ public sealed record LetterPlacement(int Cell,int RackIndex,char Letter=' ');
 public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null);
 public sealed record BoardGameView(BoardGameKind Kind,int Turn,int SeatCount,bool Finished,int[] Winners,bool[] Conceded,
     int[] Totals,string Message,int[]? Dice=null,int Rolls=0,int?[][]? Cards=null,string? Grid=null,
-    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null,int[]? BlankCells=null,long ActionRevision=0);
+    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null,int[]? BlankCells=null,long ActionRevision=0,string[]? CompletedPlayers=null,int? CompletedViewer=null);
 
 public sealed partial class BoardGame
 {
