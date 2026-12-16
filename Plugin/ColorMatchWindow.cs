@@ -54,7 +54,7 @@ internal sealed partial class TableWindow
             shownColorDiscard=(game,v.Top.Id);
         }
         if(!canAct||v.Playable?.Contains(pendingWild)!=true)pendingWild=-1;
-        DisplayHeading("Color Match");
+        DisplayHeading(BoardGame.GemsTitle);
         string turn=state.Finished
             ?state.Winners.Length==0?"Match complete":state.Winners.Length>1?"Tie":state.Winners[0]==viewer?"You win":$"{player(state.Winners[0])} wins"
             :waiting?"Waiting for players":state.Turn==viewer?"Your turn":$"{player(state.Turn)} to play";
@@ -180,7 +180,7 @@ internal sealed partial class TableWindow
         }
         ImGui.EndChild();
         ImGui.PopStyleColor(2);
-        ImGui.TextWrapped("Match the active color or rank. Burst (+4) requires a hand with no card in the active color.");
+        ImGui.TextWrapped("Match the active color or rank. Burst (+4) is wild and can be played regardless of the active color.");
     }
 
     private static void DrawColorCardFace(ImDrawListPtr draw,ColorCard? card,Vector2 p,Vector2 size,float unit,bool highlighted=false)
@@ -195,8 +195,8 @@ internal sealed partial class TableWindow
         draw.AddRect(p,p+size,highlighted?CircuitCyan:edge,rounding,ImDrawFlags.None,highlighted?2.5f*unit:unit);
         if(card is null)
         {
-            PokerLabel(draw,"CM",At(.5f,.48f),size.X*.46f,0xffe8ede9);
-            PokerLabel(draw,"COLOR MATCH",At(.5f,.86f),size.X*.114f,0xffe8ede9);
+            PokerLabel(draw,"G",At(.5f,.48f),size.X*.46f,0xffe8ede9);
+            PokerLabel(draw,"GEMS",At(.5f,.86f),size.X*.114f,0xffe8ede9);
             return;
         }
         string rank=ColorRank(card);

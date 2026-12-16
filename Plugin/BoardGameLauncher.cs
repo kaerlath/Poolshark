@@ -21,7 +21,7 @@ internal sealed partial class TableWindow
             "2–4 players · English word list",
             ["Select a rack tile and place it on the board.","Build a valid word and use letter or word bonuses.",
              "Exchange tiles when the bag allows it, or pass."]),
-        new(BoardGameKind.ColorMatch,"Color Match","color-match.png",
+        new(BoardGameKind.ColorMatch,BoardGame.GemsTitle,"color-match.png",
             "Empty your hand by matching the active color or rank. Action cards can change the direction and force extra draws.",
             "2–6 players · Private hands",
             ["Match the color or rank on the discard pile.","Draw a card or use an action card when allowed.",
@@ -175,9 +175,9 @@ internal sealed partial class TableWindow
         ImGui.EndDisabled();
     }
 
-    private void StartBoardGame(bool bots)
+    private void StartBoardGame(bool bots,int? replaySeats=null)
     {
-        int seats=!bots&&selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats;
+        int seats=replaySeats??(!bots&&selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats);
         localBoard=new(selectedBoardGame,seats);
         localBoardBots=bots;
         boardLocalRevealed=false;

@@ -43,14 +43,14 @@ internal sealed partial class TableWindow
         int viewer=live is null?(localBoardBots?0:actor):online.Seat;
         if(live is null&&state.Kind!=BoardGameKind.FiveDice&&!state.Finished&&(localBoardBots||boardLocalRevealed))
             state=localBoard!.View(viewer);
-        string gameKey=live is null?$"local:{boardLocalSequence}":room;
+        string gameKey=live is null?$"local:{boardLocalSequence}":$"{room}:{live.Session?.Rack??0}";
         string key=$"{gameKey}:{state.Kind}:{viewer}:{state.Turn}";
         if(state.Kind==BoardGameKind.CrosswordTiles)key+=$":{state.Grid}:{state.Rack}";
         if(state.ColorMatch is {Hand: { } hand})key+=":"+string.Join(",",hand.Select(c=>c.Id));
         if(boardDraftKey!=key){boardDraftKey=key;ResetBoardDraft();}
         if(state.Rolls==0)boardHeld=0;
         string Player(int seat)=>live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
-        string heading=state.Kind switch {BoardGameKind.FiveDice=>"FIVE DICE",BoardGameKind.CrosswordTiles=>"CROSSWORD TILES",_=>"COLOR MATCH"};
+        const string heading="CROSSWORD TILES";
         if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         bool canAct=!state.Finished&&!waiting&&viewer==actor&&(live is null||online.Connected);
@@ -94,6 +94,27 @@ internal sealed partial class TableWindow
                 ImGui.SameLine();
                 if(ImGui.Button("Keep playing"))ImGui.CloseCurrentPopup();
                 ImGui.EndPopup();
+            }
+        }
+        if(state.Finished)
+        {
+            if(live is null)
+            {
+                if(CyanButton("Play again")){StartBoardGame(localBoardBots,state.SeatCount);return;}
+            }
+            else if(live.Session is { } session&&!live.Tournament)
+            {
+                if(viewer>=0)
+                {
+                    bool ready=session.ReadySeats.Contains(viewer);
+                    ImGui.BeginDisabled(!online.Connected);
+                    if(CyanButton(ready?"Cancel ready":"Ready for rematch")&&
+                       !online.Send(new(ready?"unready-rack":"ready-rack",session.Rack)))
+                        boardError="Could not update rematch readiness.";
+                    ImGui.EndDisabled();
+                    ImGui.SameLine();
+                }
+                ImGui.TextUnformatted($"Ready {session.ReadySeats.Length}/{state.SeatCount}");
             }
         }
         if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,viewer,canAct,unit,gameKey,waiting,Player,Act);

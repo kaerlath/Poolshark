@@ -80,7 +80,29 @@ static class BoardGameChecks
         var resumed=Last(returning).Frame!;
         Check(!resumed.Session!.WaitingForPlayers&&resumed.Board!.Rack!.Length==7,"Reconnect restores private rack");
         room.Act(returning,new("board-act",resumed.Seq,Board:new("concede")));
-        Check(Last(watch).Frame!.Board is {Finished:true,Winners:[0],Rack:null},"Concession updates spectators and selects winner");
+        var complete=Last(watch).Frame!;
+        Check(complete.Board is {Finished:true,Winners:[0],Rack:null},"Concession updates spectators and selects winner");
+        int round=complete.Session!.Rack;
+        watch.LastAction=long.MinValue;
+        room.Act(watch,new("ready-rack",round));
+        Check(Last(watch).Kind=="rejected","Spectators cannot ready");
+        aPeer.LastAction=long.MinValue;
+        room.Act(aPeer,new("ready-rack",round));
+        Check(Last(watch).Frame is {Board.Finished:true,Session.ReadySeats:[0]},"Board waits for all seats");
+        aPeer.LastAction=long.MinValue;
+        room.Act(aPeer,new("unready-rack",round));
+        Check(Last(watch).Frame!.Session!.ReadySeats.Length==0,"A player can cancel readiness");
+        aPeer.LastAction=long.MinValue;
+        room.Act(aPeer,new("ready-rack",round));
+        returning.LastAction=long.MinValue;
+        room.Act(returning,new("ready-rack",round));
+        var replay=Last(watch).Frame!;
+        Check(replay.Session is {ReadySeats:[],WaitingForPlayers:false}&&replay.Session.Rack==round+1&&
+            replay.Board is {Finished:false,Rack:null,Conceded:[false,false]}&&Last(aPeer).Frame!.Board!.Rack!.Length==7,
+            "Unanimous readiness restarts the same room and deals private racks");
+        returning.LastAction=long.MinValue;
+        room.Act(returning,new("ready-rack",round));
+        Check(Last(returning).Kind=="rejected","Readiness from the completed round cannot affect the replay");
         room.Close();
         await Task.CompletedTask;
         var mystery=new BoardGame(BoardGameKind.Mystery,3);
@@ -139,6 +161,38 @@ static class BoardGameChecks
             }
             Check(game.Finished,$"{kind} CPUs finish a game");
         }
+        bool burstPlayed=false;
+        for(int retry=0;retry<160&&!burstPlayed;retry++)
+        {
+            var gems=new BoardGame(BoardGameKind.ColorMatch,3);
+            var start=gems.View(0);
+            var hand=start.ColorMatch!.Hand!;
+            var burst=hand.FirstOrDefault(card=>card.Kind==ColorCardKind.Burst);
+            if(burst is null||!hand.Any(card=>card.Color==start.ColorMatch.Color))continue;
+            Check(!gems.Apply(1,new("play",burst.Id,Color:2),out _)&&gems.View(0).ActionRevision==start.ActionRevision,
+                "An out-of-turn play leaves inactivity tracking unchanged");
+            Check(start.ColorMatch.Playable!.Contains(burst.Id)&&gems.Apply(0,new("play",burst.Id,Color:2),out _),
+                "Burst remains playable while holding the active color");
+            var result=gems.View(-1);
+            Check(result.ColorMatch is {Color:2,HandCounts:[6,11,7]}&&result.Turn==2&&
+                result.ActionRevision==start.ActionRevision+1,"Burst changes color, skips the target after four cards, and records activity");
+            burstPlayed=true;
+        }
+        Check(burstPlayed,"Gems checks its unrestricted Burst rule");
+        bool drewWithBurst=false;
+        for(int retry=0;retry<160&&!drewWithBurst;retry++)
+        {
+            var gems=new BoardGame(BoardGameKind.ColorMatch,3);
+            var burst=gems.View(0).ColorMatch!.Hand!.FirstOrDefault(card=>card.Kind==ColorCardKind.Burst);
+            if(burst is null)continue;
+            Check(gems.Apply(0,new("draw"),out _)&&gems.Turn==0&&gems.View(0).ColorMatch!.DrawnCard is not null,
+                "Drawing with Burst in hand leaves the option to play or pass");
+            Check(gems.View(0).ColorMatch!.Playable!.Contains(burst.Id)&&gems.Apply(0,new("play",burst.Id,Color:1),out _),
+                "A held Burst is available after drawing");
+            drewWithBurst=true;
+        }
+        Check(drewWithBurst,"Gems checks Burst after drawing");
+
         var colorRoom=new Room(["a","b"],"view",CancellationToken.None,"Color Match",new(BoardGame:BoardGameKind.ColorMatch));
         var ca=colorRoom.Claim("A",false,owner:true)!;
         var cb=colorRoom.Claim("B",false)!;

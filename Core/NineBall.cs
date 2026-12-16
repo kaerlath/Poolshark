@@ -25,7 +25,7 @@ public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Ski
         BreakChoice.Random=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(2),
         _=>(rack-1)%2
     };
-    public string GameLabel => BoardGame is { } board?(board switch {BoardGameKind.FiveDice=>"Five Dice",BoardGameKind.CrosswordTiles=>"Crossword Tiles",BoardGameKind.Mystery=>Poolshark.Core.BoardGame.MysteryTitle,_=>"Color Match"}):Poker is not null?"Texas Hold'em":Bowling is not null?"Bowling":Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
+    public string GameLabel => BoardGame is { } board?(board switch {BoardGameKind.FiveDice=>"Five Dice",BoardGameKind.CrosswordTiles=>"Crossword Tiles",BoardGameKind.Mystery=>Poolshark.Core.BoardGame.MysteryTitle,_=>Poolshark.Core.BoardGame.GemsTitle}):Poker is not null?"Texas Hold'em":Bowling is not null?"Bowling":Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
     public string SkillLabel => BoardGame is not null?"Board Games":Poker is not null?"No-limit / Play chips":Bowling is not null?"Ten-pin":Darts is not null?"Double out":Game==GameKind.NineBall?"Standard":Skill switch
         { Skill.CallEightPocket=>"Call the 8 pocket",Skill.CallBallAndPocket=>"Call ball + pocket",_=>"Slop" };
 }

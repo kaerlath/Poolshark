@@ -105,6 +105,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             }
         }
         help.Draw();
+        DrawBoardTurnReminders(stamp);
         if(!open) { CancelDartGesture(); if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)

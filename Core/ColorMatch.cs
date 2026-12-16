@@ -16,8 +16,9 @@ public sealed partial class BoardGame
     private readonly List<ColorCard> drawPile=[];
     private readonly List<ColorCard> discards=[];
     private int activeColor, direction=1, drawnCard=-1, emptyPasses;
+    public const string GemsTitle="Gems";
     public static string ColorName(int color)=>color switch
-    {0=>"Crimson",1=>"Amber",2=>"Jade",3=>"Indigo",_=>"Wild"};
+    {0=>"Ruby",1=>"Amber",2=>"Jade",3=>"Indigo",_=>"Wild"};
 
     private void InitializeColorMatch()
     {
@@ -71,8 +72,8 @@ public sealed partial class BoardGame
 
     private bool ColorLegal(ColorCard card)
     {
+        if(card.Kind==ColorCardKind.Burst)return true;
         if(drawnCard>=0&&card.Id!=drawnCard)return false;
-        if(card.Kind==ColorCardKind.Burst)return colorHands[turn].All(c=>c.Color!=activeColor);
         var top=discards[^1];
         return card.Wild||card.Color==activeColor||
             (card.Kind==ColorCardKind.Number&&top.Kind==ColorCardKind.Number?card.Number==top.Number:
@@ -99,7 +100,7 @@ public sealed partial class BoardGame
             {
                 hand.Add(next);drawnCard=next.Id;emptyPasses=0;
                 message=$"Seat {turn+1} drew a card.";
-                if(ColorLegal(next))return true;
+                if(ColorLegal(next)||hand.Any(card=>card.Kind==ColorCardKind.Burst))return true;
             }
             else
             {

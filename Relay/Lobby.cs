@@ -48,7 +48,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         if(name is null||!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1)) return Results.BadRequest(new { error="Enter a guest name and valid team." });
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
         if(room.IsMystery&&!input.SupportsMysteryTravel) return Results.Conflict(new {error=$"Update Poolshark to join {BoardGame.MysteryTitle}."});
-        if(room.IsColorMatch&&!input.SupportsColorMatch) return Results.Conflict(new {error="Update Poolshark to join Color Match."});
+        if(room.IsColorMatch&&!input.SupportsColorMatch) return Results.Conflict(new {error=$"Update Poolshark to join {BoardGame.GemsTitle}."});
         if(room.IsBoard&&!input.SupportsBoard) return Results.Conflict(new {error="Update Poolshark to join board games."});
         if(room.IsPoker&&!input.SupportsPoker) return Results.Conflict();
         if(room.IsBowling&&!input.SupportsBowling) return Results.Conflict(new {error="Update Poolshark to join bowling."});

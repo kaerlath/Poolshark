@@ -214,7 +214,7 @@ sealed partial class Room
     private bool nextDartVisit;
     private long dartNumber, lastDartAt;
     private string? dartResultHome,dartResultAway;
-    private readonly BoardGame? boardGame;
+    private BoardGame? boardGame;
     private bool boardStarted;
     public bool IsBoard=>boardGame is not null;
     public bool IsColorMatch=>match.Options.BoardGame==BoardGameKind.ColorMatch;
@@ -267,7 +267,7 @@ sealed partial class Room
     private int ConnectionLimit=>tournament&&IsPoker?128:18;
     private int SeatCount=>match.Options.SeatsRequired;
     private int? Winner=>bowling is not null?bowling.Winner:darts is null?match.State.Winner:darts.Winner;
-    private bool Finished=>bowling is not null?bowling.Complete:darts is null?match.Aborted||match.State.Phase==EightBallPhase.Finished:darts.Winner is not null;
+    private bool Finished=>boardGame?.Finished??(bowling is not null?bowling.Complete:darts is null?match.Aborted||match.State.Phase==EightBallPhase.Finished:darts.Winner is not null);
     private bool AllConnected=>Enumerable.Range(0,SeatCount).All(i=>peers.Any(p=>p.Role==i));
     private bool CanChangeDoublesSeats=>Title is not null&&match.Options.Doubles&&!tournament;
     private bool Waiting=>(match.Options.Doubles||tournament||WinnerStays||IsDarts||IsBowling)&&!AllConnected || awaitingReplacement;
@@ -551,6 +551,18 @@ sealed partial class Room
                 else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Poker action is no longer legal."));
                 return;
             }
+            if(command.Kind is "ready-rack" or "unready-rack")
+            {
+                // Presence changes the frame sequence, but not the completed rack being accepted.
+                if(!tournament&&peers.Contains(p)&&p.Role>=0&&p.Role<SeatCount&&Finished&&command.Seq==rack)
+                {
+                    if(command.Kind=="ready-rack") readySeats.Add(p.Role); else readySeats.Remove(p.Role);
+                    if(readySeats.Count==SeatCount&&AllConnected) Rerack();
+                    Publish();
+                }
+                else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:IsBoard?"Ready up after the current game ends.":"Ready up after the current rack ends."));
+                return;
+            }
             if(boardGame is not null)
             {
                 string error="Wait for the board game to start or for your turn.";
@@ -568,18 +580,6 @@ sealed partial class Room
             if(command.Kind is "doubles-stand" or "doubles-sit")
             {
                 ChangeDoublesSeat(p,command);
-                return;
-            }
-            if(command.Kind is "ready-rack" or "unready-rack")
-            {
-                // Presence changes the frame sequence, but not the completed rack being accepted.
-                if(!tournament&&peers.Contains(p)&&p.Role>=0&&p.Role<SeatCount&&Finished&&command.Seq==rack)
-                {
-                    if(command.Kind=="ready-rack") readySeats.Add(p.Role); else readySeats.Remove(p.Role);
-                    if(readySeats.Count==SeatCount&&AllConnected) Rerack();
-                    Publish();
-                }
-                else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Ready up after the current rack ends."));
                 return;
             }
             if(command.Kind=="forfeit"&&tournament)
@@ -655,6 +655,14 @@ sealed partial class Room
     private bool Rerack()
     {
         ++rack; breaker=match.Options.Breaker(rack); scored=rotated=false; rotatedFrom=rotatedTo=null; readySeats.Clear();
+        if(match.Options.BoardGame is { } board)
+        {
+            boardGame=new(board,SeatCount);
+            boardStarted=true;
+            evidenceDeadline=0;
+            Note($"New game. {Name(boardGame.ActionSeat)} to play.");
+            return true;
+        }
         aim=null; match.Rack(breaker);
         if(match.Options.Bowling is { } format)
         {

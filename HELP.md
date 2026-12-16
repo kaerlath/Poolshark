@@ -97,6 +97,7 @@ and public rooms for two through six. Crossword Tiles supports two through
 four, including local pass-and-play. Public rooms start when all seats
 connect. Spectators see the public board and scores. Concede drops you
 from the turn order, and play continues while two or more players remain.
+If you have a pending turn for one minute, a dismissible reminder appears.
 
 Five Dice allows three rolls per turn. Click dice to keep them and choose
 an unused score category to end the turn. Crossword Tiles uses the ENABLE
@@ -106,11 +107,10 @@ selected tiles while at least seven tiles remain in the bag, or pass.
 
 **The Final Final Fantasy** is a deduction game for three through six players. Roll to travel, enter a location to make an inquiry, and track your clues in the private notebook.
 
-**Color Match** supports two through six players, with local pass-and-play
-and online rooms. Match color or rank to empty your hand. Special cards
+**Gems** supports two through six players, with local pass-and-play
+and online rooms. Match color or rank to empty your hand. The four colors are Ruby, Amber, Jade, and Indigo. Special cards
 skip or reverse play, make the next player draw cards, or change the active
-color. Draw penalties do not stack. Burst (+4) requires having no card of
-the active color. Call last card before playing down to one card.
+color. Draw penalties do not stack. Burst (+4) can be played regardless of the active color. Call last card before playing down to one card.
 Spectators see hand counts, the discard and active color. Hands are private.
 
 For any board game, choose a CPU difficulty and **Play against computer**.
