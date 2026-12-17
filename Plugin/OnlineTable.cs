@@ -60,6 +60,7 @@ internal sealed class OnlineTable : IDisposable
         current.Socket.Options.SetRequestHeader("X-Poolshark-Board","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Color-Match","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Mystery-Travel","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Guild","1");
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         if(displayName?.Trim() is {Length:>0 and <=64} name)
             current.Socket.Options.SetRequestHeader("X-Poolshark-Display",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name)));
@@ -124,7 +125,7 @@ internal sealed class OnlineTable : IDisposable
     public bool Send(RelayAction action)
     {
         var c=link;
-        bool watchAction=action.Kind is "challenge" or "cancel-challenge" or "poker-sit" or "doubles-sit";
+        bool watchAction=action.Kind is "challenge" or "cancel-challenge" or "poker-sit" or "doubles-sit" or "board-sit";
         if(!Connected || c is null || (c.Seat<0)!=watchAction || !c.Sending.Wait(0)) return false;
         _=Transmit(c,action);
         return true;

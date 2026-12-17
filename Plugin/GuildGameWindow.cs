@@ -1,0 +1,375 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Poolshark.Core;
+
+namespace Poolshark;
+
+internal sealed partial class TableWindow
+{
+    private int guildRounds=12,guildSelected,guildRoute,guildOfferGold,guildBid;
+    private bool guildShowHoldings,openGuildOffer;
+    private readonly HashSet<int> guildOfferDeeds=[];
+    private long displayedGuildOffer;
+    private string displayedGuildGame="";
+    private long shownGuildMove,guildMoveAt,guildDiceAt;
+    private int lastGuildActor=-1;
+    private string lastGuildPhase="";
+    private readonly DiceMotion[] guildDiceMotion=new DiceMotion[2];
+    private static readonly int[] guildRoundChoices=[8,12,16,0];
+
+    private void DrawGuildFormat()
+    {
+        ImGui.TextUnformatted("Game length");
+        ImGui.SetNextItemWidth(-1);
+        if(!ImGui.BeginCombo("##guild-rounds",guildRounds==0?"Last player standing":$"{guildRounds} rounds"))return;
+        foreach(int rounds in guildRoundChoices)
+            if(ImGui.Selectable(rounds==0?"Last player standing":$"{rounds} rounds",guildRounds==rounds))guildRounds=rounds;
+        ImGui.EndCombo();
+    }
+
+    private void DrawGuildGame(BoardGameView state,int viewer,int resultViewer,bool waiting,bool canAct,float unit,
+        string game,Func<int,string> player,Action<BoardMove> act)
+    {
+        if(state.Guild is not { } view)return;
+        long now=Environment.TickCount64;
+        if(displayedGuildGame!=game)
+        {
+            displayedGuildGame=game;guildSelected=guildRoute=0;guildMoveAt=0;guildDiceAt=0;
+            shownGuildMove=view.MoveNumber;displayedGuildOffer=0;lastGuildActor=-1;lastGuildPhase="";
+        }
+        if(view.MoveNumber!=shownGuildMove){shownGuildMove=view.MoveNumber;guildMoveAt=now;}
+        if(view.Actor!=lastGuildActor||view.Phase!=lastGuildPhase)
+        {
+            if(view.Phase=="route")
+            {
+                guildDiceAt=now;guildRoute=0;
+                uint seed=(uint)Random.Shared.NextInt64(0,1L<<32);
+                for(int i=0;i<2;i++)guildDiceMotion[i]=DiceMotion.For(seed,i,2,950);
+            }
+            lastGuildActor=view.Actor;lastGuildPhase=view.Phase;
+        }
+        bool rolling=guildDiceAt!=0&&now-guildDiceAt<950;
+        bool moving=guildMoveAt!=0&&now-guildMoveAt<view.LastRoute.Length*135;
+        DisplayHeading(BoardGame.GuildTitle);
+        AccentText(state.Finished
+            ?state.Winners.Length==1?(state.Winners[0]==resultViewer?"You win":$"{player(state.Winners[0])} wins"):"Game complete"
+            :waiting?"Waiting for players":view.Actor==viewer?"Your turn":$"{player(view.Actor)} to play");
+        ImGui.SameLine();
+        ImGui.TextUnformatted(view.RoundLimit==0?$"Round {view.Round} · Last player standing":$"Round {view.Round} / {view.RoundLimit}");
+        if(ImGui.BeginChild("##guild-layout",Vector2.Zero,false))
+        {
+            if(ImGui.GetContentRegionAvail().X>=740*unit&&ImGui.BeginTable("##guild-board-columns",2,ImGuiTableFlags.SizingStretchProp))
+            {
+                ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthStretch,1.7f);
+                ImGui.TableSetupColumn("Details",ImGuiTableColumnFlags.WidthStretch,1);
+                ImGui.TableNextColumn();DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,now,rolling,moving,act);
+                ImGui.TableNextColumn();DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,player,act);
+                ImGui.EndTable();
+            }
+            else
+            {
+                DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,now,rolling,moving,act);
+                DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,player,act);
+            }
+        }
+        ImGui.EndChild();
+
+    }
+
+    private static uint DistrictColor(string district)
+    {
+        uint[] colors=[0xff7b9d64,0xff5895bb,0xffad83a4,0xffbe925b,0xff88a8a4];
+        int hash=0;
+        foreach(char ch in district)hash=(hash*31+ch)&0xffff;
+        return colors[hash%colors.Length];
+    }
+
+    private void DrawGuildBoard(GuildView view,int viewer,bool canAct,float unit,long now,bool rolling,bool moving,Action<BoardMove> act)
+    {
+        float tile=Math.Max(1,Math.Min(ImGui.GetContentRegionAvail().X/12,66*unit));
+        var edge=ImGui.GetCursorScreenPos();
+        var origin=edge+new Vector2(Math.Max(0,(ImGui.GetContentRegionAvail().X-tile*12)*.5f),0);
+        Vector2 At(GuildSpace space)=>origin+new Vector2(space.X-1,space.Y-1)*tile;
+        var draw=ImGui.GetWindowDrawList();
+        draw.AddRectFilled(origin,origin+new Vector2(tile*12),0xff33291f,8*unit);
+        var route=view.Routes.Length>0&&!rolling?view.Routes[Math.Clamp(guildRoute,0,view.Routes.Length-1)]:[];
+        string district=BoardGame.GuildSpaces[guildSelected].District;
+        ImGui.PushStyleColor(ImGuiCol.Button,0);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive,0);
+        for(int id=0;id<BoardGame.GuildSpaces.Count;id++)
+        {
+            var space=BoardGame.GuildSpaces[id];
+            var p=At(space)+new Vector2(1);
+            float size=tile-2;
+            var end=p+new Vector2(size);
+            ImGui.SetCursorScreenPos(p);
+            if(ImGui.Button($"##guild-space-{id}",new(size)))
+            {
+                guildSelected=id;
+                if(viewer>=0&&view.Deeds[id].Owner>=0&&view.Deeds[id].Owner!=viewer&&view.Trade is null)
+                    openGuildOffer=true;
+            }
+            bool hover=ImGui.IsItemHovered();
+            uint fill=space.Price==0?0xff52442d:id<44?0xff89a1ba:0xff779d88;
+            if(view.Deeds[id].Pledged)fill=0xff7b8278;
+            draw.AddRectFilled(p,end,fill,4*unit);
+            if(space.District.Length>0)draw.AddRectFilled(p,p+new Vector2(size,3*unit),DistrictColor(space.District));
+            int step=Array.IndexOf(route,id);
+            if(step>=0||id==guildSelected||hover||guildShowHoldings&&viewer>=0&&view.Deeds[id].Owner==viewer||
+                district.Length>0&&district==space.District)
+                draw.AddRect(p,end,id==guildSelected||step>=0?CircuitCyan:0xffa0d3e0,4*unit);
+            draw.PushClipRect(p,end,true);
+            var words=space.Name.Split(' ',2);
+            uint ink=space.Price==0?0xffeaddc1:0xff281e14;
+            float font=Math.Min(ImGui.GetFontSize(),size*.217f);
+            PokerLabel(draw,words[0],p+new Vector2(size*.5f,size*.34f),font,ink);
+            if(words.Length>1)PokerLabel(draw,words[1],p+new Vector2(size*.5f,size*.59f),font,ink);
+            string value=step>=0?$"Step {step+1}":view.Deeds[id].Pledged?"Pledged":view.Deeds[id].Level==5?"Guildhall":
+                view.Deeds[id].Level>0?$"+{view.Deeds[id].Level}":space.Price>0?space.Price.ToString():id==0?"+200":"";
+            if(value.Length>0)PokerLabel(draw,value,p+new Vector2(size*.5f,size*.83f),font*.85f,ink);
+            draw.PopClipRect();
+            if(hover)ImGui.SetTooltip(space.Price>0?$"{space.Name} · {space.District} · {space.Price} gold":space.Name);
+        }
+        ImGui.PopStyleColor(3);
+        var tray=origin+new Vector2(3.25f,3.25f)*tile;
+        var trayEnd=origin+new Vector2(8.75f,8.75f)*tile;
+        draw.AddRectFilled(tray,trayEnd,0xff394b30,10*unit);
+        draw.AddRect(tray,trayEnd,0xff719199,10*unit);
+        var center=(tray+trayEnd)*.5f;
+        using(fonts.Display?.Push())PokerLabel(draw,"Guild & Gild",center-new Vector2(0,1.55f*tile),tile*.63f,0xffbde7ff);
+        for(int i=0;i<2;i++)
+        {
+            float elapsed=now-guildDiceAt;
+            float progress=rolling?guildDiceMotion[i].Progress(elapsed):1;
+            var offset=rolling?guildDiceMotion[i].Offset(progress,new(tile,tile)):Vector2.Zero;
+            var rotation=rolling?guildDiceMotion[i].Rotation(progress,Quaternion.Identity):Quaternion.Identity;
+            DrawTrayDie(draw,center+new Vector2((i==0?-.64f:.64f)*tile,-.12f*tile)+offset,tile*.74f,
+                view.Dice[i],rotation,false,TraySkins[^1],null);
+        }
+        ImGui.SetCursorScreenPos(center+new Vector2(-1.05f,1.16f)*tile);
+        ImGui.BeginDisabled(!canAct||view.Phase!="roll");
+        if(CyanButton("Roll dice"))act(new("roll"));
+        ImGui.EndDisabled();
+
+        uint[] seatColors=[0xffefe294,0xff92c3ed,0xffecbde0,0xffb0d497];
+        for(int seat=0;seat<view.Position.Length;seat++)
+        {
+            int node=view.Position[seat];
+            Vector2 position=At(BoardGame.GuildSpaces[node]);
+            if(moving&&seat==view.Mover)
+            {
+                float t=(now-guildMoveAt)/135f;
+                int step=Math.Min((int)t,view.LastRoute.Length-1);
+                var destination=At(BoardGame.GuildSpaces[view.LastRoute[step]]);
+                var prior=At(BoardGame.GuildSpaces[step==0?view.MoveOrigin:view.LastRoute[step-1]]);
+                position=Vector2.Lerp(prior,destination,t-step)-new Vector2(0,MathF.Sin((t-step)*MathF.PI)*tile*.14f);
+            }
+            var token=position+new Vector2((.17f+seat*.22f)*tile,.85f*tile);
+            draw.AddCircleFilled(token,tile*.143f,seatColors[seat]);
+            PokerLabel(draw,(seat+1).ToString(),token,tile*.21f,0xff242621);
+        }
+        ImGui.SetCursorScreenPos(edge+new Vector2(0,tile*12+7*unit));
+        ImGui.Dummy(Vector2.Zero);
+    }
+
+    private void DrawGuildSidebar(BoardGameView state,GuildView view,int viewer,bool canAct,bool waiting,
+        Func<int,string> player,Action<BoardMove> act)
+    {
+        for(int i=0;i<state.SeatCount;i++)
+            ImGui.TextWrapped($"{i+1} · {player(i)} · {view.Gold[i]} gold · {state.Totals[i]} net worth{(state.Conceded[i]?" · Out":"")}");
+        ImGui.Separator();
+        if(!state.Finished)DrawGuildActions(state,view,viewer,canAct,player,act);
+        var selected=BoardGame.GuildSpaces[guildSelected];
+        var deed=view.Deeds[guildSelected];
+        DisplayHeading(selected.Name);
+        if(selected.Price>0)
+        {
+            ImGui.TextWrapped($"{selected.District} · {selected.Price} gold · Rent {deed.Rent} · {(deed.Owner<0?"Unowned":player(deed.Owner))}");
+            foreach(int id in Enumerable.Range(0,BoardGame.GuildSpaces.Count).Where(i=>BoardGame.GuildSpaces[i].District==selected.District))
+            {
+                if(ImGui.Selectable($"{BoardGame.GuildSpaces[id].Name} · {(view.Deeds[id].Owner<0?"Unowned":player(view.Deeds[id].Owner))}##deed-{id}",id==guildSelected))
+                    guildSelected=id;
+            }
+            if(!state.Finished&&!waiting&&viewer>=0&&deed.Owner>=0&&deed.Owner!=viewer&&view.Trade is null&&
+                ImGui.Button("Make trade offer")){guildOfferGold=0;guildOfferDeeds.Clear();ImGui.OpenPopup("Offer a trade##guild");}
+        }
+        else ImGui.TextWrapped(selected.Name switch
+        {
+            "Guild Gate"=>"Collect 200 gold when you land here or pass it.",
+            "Fae Ring"=>"Third consecutive doubles or certain cards send you here for three turns.",
+            "Guild Favor" or "Road Encounter"=>"Draw an encounter card.",
+            "Tide Tax" or "Toll House"=>"Pay 40 gold to the treasury.",
+            "Market Levy"=>"Pay 60 gold to the treasury.",
+            _ when selected.Name.Contains("Passage")||selected.Name=="South Arcade"=>"Connects the inner and outer routes.",
+            _=>"Landing here has no fee."
+        });
+        if(ImGui.CollapsingHeader("My holdings"))
+        {
+            ImGui.Checkbox("Highlight my properties",ref guildShowHoldings);
+            for(int id=0;id<view.Deeds.Length;id++)
+            {
+                if(viewer<0||view.Deeds[id].Owner!=viewer)continue;
+                ImGui.PushID(id);
+                if(ImGui.Selectable($"{BoardGame.GuildSpaces[id].Name} · {view.Deeds[id].Rent} rent"))guildSelected=id;
+                if(canAct&&(view.Phase is "roll" or "manage" or "debt"))DrawGuildAssetActions(view,id,viewer,act);
+                ImGui.PopID();
+            }
+        }
+        if(view.Trade is { } offer)
+        {
+            if(offer.Buyer==viewer&&ImGui.Button("Withdraw trade offer"))act(new("withdraw"));
+            if(offer.Seller==viewer&&ImGui.Button("Review trade offer"))ImGui.OpenPopup("Incoming trade##guild");
+        }
+        AccentText("GUILD CONTRACTS");
+        foreach(string contract in view.Contracts)ImGui.TextWrapped(contract);
+        if(ImGui.CollapsingHeader("Table activity"))
+            foreach(string entry in view.Feed.Reverse())ImGui.TextWrapped(entry);
+        DrawGuildTrade(state,view,viewer,waiting,player,act);
+    }
+
+    private static void DrawGuildAssetActions(GuildView view,int id,int viewer,Action<BoardMove> act)
+    {
+        var deed=view.Deeds[id];
+        string district=BoardGame.GuildSpaces[id].District;
+        var group=Enumerable.Range(0,view.Deeds.Length).Where(i=>BoardGame.GuildSpaces[i].District==district)
+            .Select(i=>view.Deeds[i]).ToArray();
+        int cost=id<44?55:75;
+        if(view.Phase!="debt"&&deed.Level<5&&group.All(d=>d.Owner==viewer&&!d.Pledged&&d.Level>=deed.Level)&&
+            view.Gold[viewer]>=cost*(deed.Level==4?2:1)&&ImGui.SmallButton(deed.Level==4?$"Build Guildhall · {cost*2}":$"Renovate · {cost}"))
+            act(new("build",id));
+        if(deed.Level>0&&deed.Level==group.Max(d=>d.Level)&&ImGui.SmallButton("Sell improvement"))act(new("sell",id));
+        int pledge=BoardGame.GuildSpaces[id].Price/2;
+        if(!deed.Pledged&&group.All(d=>d.Level==0)&&ImGui.SmallButton($"Pledge · +{pledge}"))act(new("pledge",id));
+        int redeem=(pledge*11+9)/10;
+        if(deed.Pledged&&view.Gold[viewer]>=redeem&&ImGui.SmallButton($"Redeem · {redeem}"))act(new("redeem",id));
+    }
+
+    private void DrawGuildActions(BoardGameView state,GuildView view,int viewer,bool canAct,Func<int,string> player,Action<BoardMove> act)
+    {
+        ImGui.BeginDisabled(!canAct);
+        switch(view.Phase)
+        {
+            case "route":
+                for(int i=0;i<view.Routes.Length;i++)
+                {
+                    var route=view.Routes[i];
+                    int end=route[^1],gate=route.Count(id=>id==0)*200;
+                    if(ImGui.Selectable($"{BoardGame.GuildSpaces[end].Name} · {route.Length} moves · +{gate} gate gold##route-{i}",guildRoute==i))guildRoute=i;
+                }
+                if(CyanButton("Take highlighted route"))act(new("route",guildRoute));
+                break;
+            case "buy":
+                var land=BoardGame.GuildSpaces[view.Position[state.Turn]];
+                ImGui.TextUnformatted(land.Name);
+                ImGui.BeginDisabled(view.Gold[view.Actor]<land.Price);
+                if(CyanButton($"Buy · {land.Price} gold"))act(new("buy"));
+                ImGui.EndDisabled();
+                ImGui.SameLine();
+                if(ImGui.Button("Start auction"))act(new("auction"));
+                break;
+            case "auction":
+                ImGui.TextWrapped(view.AuctionLeader<0?"Opening bid from 10 gold":$"{player(view.AuctionLeader)} leads at {view.AuctionHigh} gold");
+                guildBid=Math.Max(guildBid,view.AuctionHigh+10);
+                ImGui.SetNextItemWidth(98);
+                ImGui.InputInt("Gold##guild-bid",ref guildBid);
+                ImGui.BeginDisabled(guildBid<view.AuctionHigh+10||guildBid>view.Gold[view.Actor]);
+                if(CyanButton("Bid"))act(new("bid",guildBid));
+                ImGui.EndDisabled();
+                ImGui.SameLine();
+                if(ImGui.Button("Pass auction"))act(new("pass-bid"));
+                break;
+            case "draw":
+                if(CyanButton("Draw encounter card"))act(new("draw"));
+                break;
+            case "card":
+                ImGui.TextWrapped(view.Encounter??"Encounter card");
+                string detail=view.Encounter switch
+                {
+                    "Masterwright Test"=>"Take 65 gold or roll for 150 gold on 4–6 and 40 gold otherwise.",
+                    "Broken Wagon"=>"Pay 20 gold or roll for a free repair on 4–6. Failure costs 45 gold.",
+                    "Escape the Fae"=>"Keep a card to leave the Fae Ring.",
+                    "A Fae Invitation"=>"Go to the Fae Ring for three turns.",
+                    "Festival Commission"=>"Collect 120 gold.",
+                    "Lost Courier"=>"Collect 65 gold.",
+                    _=>"Pay 35 gold."
+                };
+                ImGui.TextWrapped(detail);
+                if(CyanButton("Resolve card"))act(new("resolve"));
+                if(view.Encounter is "Masterwright Test" or "Broken Wagon")
+                {ImGui.SameLine();if(ImGui.Button("Roll for outcome"))act(new("risk"));}
+                break;
+            case "debt":
+                ImGui.TextWrapped($"You owe {view.Debt} gold. Sell improvements or pledge deeds under My holdings.");
+                ImGui.BeginDisabled(view.Gold[view.Actor]<view.Debt);
+                if(CyanButton("Pay debt"))act(new("pay-debt"));
+                ImGui.EndDisabled();
+                if(ImGui.Button("Declare bankruptcy"))act(new("bankrupt"));
+                break;
+            case "fae":
+                ImGui.TextWrapped($"Fae Ring · {view.Detained[view.Actor]} turns left");
+                if(ImGui.Button("Wait one turn"))act(new("wait-fae"));
+                if(view.Gold[view.Actor]>=500&&ImGui.Button("Pay 500 gold"))act(new("pay-fae"));
+                if(view.EscapeCards[view.Actor]>0&&CyanButton("Escape the Fae"))act(new("escape-fae"));
+                break;
+            case "manage":
+                if(CyanButton(view.Doubles>0?"Roll again · doubles":"End turn"))act(new("end"));
+                break;
+        }
+        ImGui.EndDisabled();
+    }
+
+    private void DrawGuildTrade(BoardGameView state,GuildView view,int viewer,bool waiting,Func<int,string> player,Action<BoardMove> act)
+    {
+        if(state.Finished||viewer<0){openGuildOffer=false;return;}
+        if(openGuildOffer&&!waiting){openGuildOffer=false;guildOfferGold=0;guildOfferDeeds.Clear();ImGui.OpenPopup("Offer a trade##guild");}
+        if(view.Trade is { } pending&&pending.Seller==viewer&&displayedGuildOffer!=pending.Id)
+        {displayedGuildOffer=pending.Id;ImGui.OpenPopup("Incoming trade##guild");}
+        if(view.Trade is null)displayedGuildOffer=0;
+        if(ImGui.BeginPopup("Incoming trade##guild"))
+        {
+            if(view.Trade is not { } offer||offer.Seller!=viewer)ImGui.CloseCurrentPopup();
+            else
+            {
+                DisplayHeading($"Offer from {player(offer.Buyer)}");
+                ImGui.TextWrapped($"You give {BoardGame.GuildSpaces[offer.Target].Name}.");
+                ImGui.TextWrapped($"You receive {offer.Gold} gold{string.Concat(offer.Deeds.Select(id=>$" · {BoardGame.GuildSpaces[id].Name}"))}.");
+                ImGui.BeginDisabled(waiting);
+                if(CyanButton("Accept offer")){act(new("accept"));ImGui.CloseCurrentPopup();}
+                ImGui.SameLine();
+                if(ImGui.Button("Decline offer")){act(new("decline"));ImGui.CloseCurrentPopup();}
+                ImGui.EndDisabled();
+            }
+            ImGui.EndPopup();
+        }
+        if(ImGui.BeginPopup("Offer a trade##guild"))
+        {
+            var target=view.Deeds[guildSelected];
+            DisplayHeading(BoardGame.GuildSpaces[guildSelected].Name);
+            ImGui.InputInt("Gold offered",ref guildOfferGold);
+            for(int i=0;i<view.Deeds.Length;i++)
+            {
+                if(!GuildTradeable(view,i,viewer))continue;
+                bool include=guildOfferDeeds.Contains(i);
+                if(ImGui.Checkbox($"{BoardGame.GuildSpaces[i].Name}##offer-{i}",ref include))
+                {if(include)guildOfferDeeds.Add(i);else guildOfferDeeds.Remove(i);}
+            }
+            ImGui.BeginDisabled(waiting||!GuildTradeable(view,guildSelected,target.Owner)||target.Owner==viewer||
+                guildOfferGold<0||guildOfferGold>view.Gold[viewer]||guildOfferGold==0&&guildOfferDeeds.Count==0);
+            if(CyanButton("Send offer"))
+            {
+                act(new("offer",Trade:new(viewer,target.Owner,guildSelected,guildOfferGold,[..guildOfferDeeds])));
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            if(ImGui.Button("Cancel"))ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+        }
+    }
+
+    private static bool GuildTradeable(GuildView view,int id,int owner)
+        =>owner>=0&&view.Deeds[id].Owner==owner&&!view.Deeds[id].Pledged&&
+          Enumerable.Range(0,view.Deeds.Length).Where(i=>BoardGame.GuildSpaces[i].District==BoardGame.GuildSpaces[id].District)
+            .All(i=>view.Deeds[i].Level==0);
+}

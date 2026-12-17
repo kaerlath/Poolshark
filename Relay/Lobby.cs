@@ -29,6 +29,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
+        if(input.Options.BoardGame==BoardGameKind.Guild&&!input.SupportsGuild) return Results.Conflict(new {error="Update Poolshark to play Guild & Gild."});
         if(input.Options.BoardGame==BoardGameKind.Mystery&&!input.SupportsMysteryTravel) return Results.Conflict(new {error=$"Update Poolshark to use the {BoardGame.MysteryTitle} travel board."});
         if(name is null||title is null||input.Spectate||!input.Options.Valid||input.Options.BoardGame==BoardGameKind.ColorMatch&&!input.SupportsColorMatch||input.Options.BoardGame is not null&&!input.SupportsBoard||input.Options.Poker is not null&&!input.SupportsPoker||input.Options.Bowling is not null&&!input.SupportsBowling||!Enum.IsDefined(input.Cue)) return Results.BadRequest(new { error="Enter a guest name and table title." });
         lock(gate)
@@ -47,6 +48,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         var name=Clean(input.Name,64);
         if(name is null||!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1)) return Results.BadRequest(new { error="Enter a guest name and valid team." });
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        if(room.IsGuild&&!input.SupportsGuild) return Results.Conflict(new {error="Update Poolshark to play Guild & Gild."});
         if(room.IsMystery&&!input.SupportsMysteryTravel) return Results.Conflict(new {error=$"Update Poolshark to join {BoardGame.MysteryTitle}."});
         if(room.IsColorMatch&&!input.SupportsColorMatch) return Results.Conflict(new {error=$"Update Poolshark to join {BoardGame.GemsTitle}."});
         if(room.IsBoard&&!input.SupportsBoard) return Results.Conflict(new {error="Update Poolshark to join board games."});

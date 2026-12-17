@@ -31,7 +31,11 @@ internal sealed partial class TableWindow
             "3–6 players · Deduction and private evidence",
             ["Roll the die to travel. Enter a destination to make an inquiry.",
              "Track which suspects, weapons, and locations you can rule out.",
-             "Make a final accusation when you think you know all three."])
+             "Make a final accusation when you think you know all three."]),
+        new(BoardGameKind.Guild,BoardGame.GuildTitle,"guild-and-gild.png",
+            "Build a fortune across two rings of a fantasy market city.", "2–4 players · Property trading",
+            ["Roll and choose a route at a passage.","Buy deeds, bid at auction, and trade with other players.",
+             "Upgrade districts, take contracts, and watch for the Fae Ring."])
     ];
 
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
@@ -144,7 +148,8 @@ internal sealed partial class TableWindow
         ImGui.TextUnformatted("Seats");
         ImGui.SetNextItemWidth(-1);
         ImGui.SliderInt("##board-seats",ref boardSeats,selectedBoardGame==BoardGameKind.Mystery?3:2,
-            selectedBoardGame==BoardGameKind.CrosswordTiles?4:6);
+            selectedBoardGame is BoardGameKind.CrosswordTiles or BoardGameKind.Guild?4:6);
+        if(selectedBoardGame==BoardGameKind.Guild)DrawGuildFormat();
         ImGui.TextUnformatted("CPU difficulty");
         ImGui.SetNextItemWidth(-1);
         if(ImGui.BeginCombo("##board-cpu-skill",boardBotSkill.ToString()))
@@ -170,7 +175,7 @@ internal sealed partial class TableWindow
         {
             onlineMode=true;showConnect=false;pendingUrl=LobbyUrl;lobbyStatus="Creating room…";
             joining=lobby.Enter(pendingUrl,null,new(guestName.Trim(),boardRoomTitle.Trim(),
-                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardSeats),Cue:settings.Cue));
+                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardSeats,GuildRounds:guildRounds),Cue:settings.Cue));
         }
         ImGui.EndDisabled();
     }
@@ -178,7 +183,7 @@ internal sealed partial class TableWindow
     private void StartBoardGame(bool bots,int? replaySeats=null)
     {
         int seats=replaySeats??(!bots&&selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats);
-        localBoard=new(selectedBoardGame,seats);
+        localBoard=new(selectedBoardGame,seats,guildRounds);
         localBoardBots=bots;
         boardLocalRevealed=false;
         boardBotTask=null;

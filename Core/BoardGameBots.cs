@@ -10,6 +10,7 @@ public sealed partial class BoardGame
             BoardGameKind.FiveDice=>ChooseDiceMove(skill,random),
             BoardGameKind.CrosswordTiles=>ChooseWordMove(skill),
             BoardGameKind.Mystery=>ChooseMysteryMove(skill,random),
+            BoardGameKind.Guild=>ChooseGuildMove(skill),
             _=>ChooseColorMove(skill,random)
         };
     }

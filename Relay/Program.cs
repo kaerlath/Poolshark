@@ -116,7 +116,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
     }
     bool resume=ctx.Request.Headers["X-Poolshark-Resume"]=="1";
     var peer=room.Join(role,guest?.GuestId,resume,Room.DisplayName(ctx.Request.Headers["X-Poolshark-Display"]),
-        ctx.Request.Headers["X-Poolshark-Rotation"]=="1",ctx.Request.Headers["X-Poolshark-Darts"]=="1",ctx.Request.Headers["X-Poolshark-Bowling"]=="1",ctx.Request.Headers["X-Poolshark-Poker"]=="1",ctx.Request.Headers["X-Poolshark-Board"]=="1",ctx.Request.Headers["X-Poolshark-Color-Match"]=="1",ctx.Request.Headers["X-Poolshark-Mystery-Travel"]=="1");
+        ctx.Request.Headers["X-Poolshark-Rotation"]=="1",ctx.Request.Headers["X-Poolshark-Darts"]=="1",ctx.Request.Headers["X-Poolshark-Bowling"]=="1",ctx.Request.Headers["X-Poolshark-Poker"]=="1",ctx.Request.Headers["X-Poolshark-Board"]=="1",ctx.Request.Headers["X-Poolshark-Color-Match"]=="1",ctx.Request.Headers["X-Poolshark-Mystery-Travel"]=="1",ctx.Request.Headers["X-Poolshark-Guild"]=="1");
     if(peer is null)
     {
         telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} role={Role} reason=seat_busy_or_room_full",boot,room.LogId,role);
@@ -216,8 +216,10 @@ sealed partial class Room
     private string? dartResultHome,dartResultAway;
     private BoardGame? boardGame;
     private bool boardStarted;
+    private long guildBidDeadline;
     public bool IsBoard=>boardGame is not null;
     public bool IsColorMatch=>match.Options.BoardGame==BoardGameKind.ColorMatch;
+    public bool IsGuild=>match.Options.BoardGame==BoardGameKind.Guild;
     public bool IsMystery=>match.Options.BoardGame==BoardGameKind.Mystery;
     private long evidenceDeadline;
     private bool BoardWaiting=>boardGame is not null&&!boardGame.Finished&&(!boardStarted||
@@ -286,10 +288,10 @@ sealed partial class Room
             bowling=new(format,breaker);
         }
         if(options.Poker is not null)poker=new();
-        if(options.BoardGame is { } board)boardGame=new(board,SeatCount);
+        if(options.BoardGame is { } board)boardGame=new(board,SeatCount,match.Options.GuildRounds);
         life=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         latest=TableWire.Capture(match,seq);
-        if(!IsDarts&&(!IsBoard||IsMystery)) _=Run(life.Token);
+        if(!IsDarts&&(!IsBoard||IsMystery||IsGuild)) _=Run(life.Token);
     }
     public int Role(string? authorization) => Tokens.Equal(authorization,"Bearer "+seats[0])?0:
         Tokens.Equal(authorization,"Bearer "+seats[1])?1:Tokens.Equal(authorization,"Bearer "+watch)?-1:-2;
@@ -434,11 +436,11 @@ sealed partial class Room
         catch(ArgumentException) { return null; }
         catch(FormatException) { return null; }
     }
-    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null,bool rotationAware=false,bool dartsAware=false,bool bowlingAware=false,bool pokerAware=false,bool boardAware=false,bool colorMatchAware=false,bool mysteryAware=false)
+    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null,bool rotationAware=false,bool dartsAware=false,bool bowlingAware=false,bool pokerAware=false,bool boardAware=false,bool colorMatchAware=false,bool mysteryAware=false,bool guildAware=false)
     {
         lock(gate)
         {
-            if(retired || IsMystery&&!mysteryAware || IsColorMatch&&!colorMatchAware || IsBoard&&!boardAware || IsPoker&&!pokerAware || IsBowling&&!bowlingAware || IsDarts&&!dartsAware || WinnerStays&&role>=0&&(guestId is null||!rotationAware) ||
+            if(retired || IsGuild&&!guildAware || IsMystery&&!mysteryAware || IsColorMatch&&!colorMatchAware || IsBoard&&!boardAware || IsPoker&&!pokerAware || IsBowling&&!bowlingAware || IsDarts&&!dartsAware || WinnerStays&&role>=0&&(guestId is null||!rotationAware) ||
                 guestId is not null && !guests.Any(g=>g.GuestId==guestId && g.Seat==role)) return null;
             if(role>=0 && peers.FirstOrDefault(p=>p.Role==role) is { } previous)
             {
@@ -571,11 +573,14 @@ sealed partial class Room
             if(boardGame is not null)
             {
                 string error="Wait for the board game to start or for your turn.";
+                int actionSeat=boardGame.ActionSeat;
+                bool bidding=boardGame.GuildAuctionActive;
                 if(peers.Contains(p)&&p.Role>=0&&boardStarted&&(command.Board?.Kind=="concede"||!BoardWaiting)&&
                     (command.Seq==seq||command.Board?.Kind=="concede")&&command.Kind=="board-act"&&
                     command.Board is { } move&&boardGame.Apply(p.Role,move,out error))
                 {
                     if(IsMystery&&move.Kind!="concede")evidenceDeadline=now+20000;
+                    if(boardGame.GuildAuctionActive&&(!bidding||actionSeat!=boardGame.ActionSeat))guildBidDeadline=now+20_000;
                     Note(boardGame.View(-1).Message);
                     Publish();
                 }
@@ -662,7 +667,7 @@ sealed partial class Room
         ++rack; breaker=match.Options.Breaker(rack); scored=rotated=false; rotatedFrom=rotatedTo=null; readySeats.Clear();
         if(match.Options.BoardGame is { } board)
         {
-            boardGame=new(board,SeatCount);
+            boardGame=new(board,SeatCount,match.Options.GuildRounds);
             completedBoardSeats=null;
             boardStarted=true;
             evidenceDeadline=0;
@@ -870,6 +875,14 @@ sealed partial class Room
                 last=now;
                 lock(gate)
                 {
+                    if(IsGuild)
+                    {
+                        if(BoardWaiting)guildBidDeadline=Environment.TickCount64+20_000;
+                        else if(boardGame!.GuildAuctionActive&&Environment.TickCount64>=guildBidDeadline&&
+                            boardGame.Apply(boardGame.ActionSeat,new("pass-bid"),out _))
+                        {guildBidDeadline=Environment.TickCount64+20_000;Publish();}
+                        continue;
+                    }
                     if(IsMystery)
                     {
                         if(boardStarted&&boardGame!.AwaitingCaseResponse&&Environment.TickCount64>=evidenceDeadline&&boardGame.AutoRefuteCase())

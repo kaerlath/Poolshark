@@ -14,6 +14,7 @@ internal sealed partial class TableWindow
         var kind=game.View(-1).Kind;
         if(kind==BoardGameKind.FiveDice&&now<diceAnimationEnd)return;
         if(kind==BoardGameKind.Mystery&&now-caseRollStarted<CaseRollDuration)return;
+        if(kind==BoardGameKind.Guild&&(now-guildDiceAt<950||now-guildMoveAt<1750))return;
         if(boardBotTask is null)
         {
             var skill=boardBotSkill;

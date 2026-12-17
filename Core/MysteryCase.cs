@@ -28,7 +28,7 @@ public sealed partial class BoardGame
     private CaseTheory? caseSolution,casePending;
     private CaseStage caseStage;
     private int caseRoll,caseRespondent=-1;
-    public int ActionSeat=>kind==BoardGameKind.Mystery&&caseStage==CaseStage.Refute?caseRespondent:turn;
+    public int ActionSeat=>kind==BoardGameKind.Guild?GuildActor:kind==BoardGameKind.Mystery&&caseStage==CaseStage.Refute?caseRespondent:turn;
     public bool AwaitingCaseResponse=>kind==BoardGameKind.Mystery&&caseStage==CaseStage.Refute;
 
     private void InitializeMystery()

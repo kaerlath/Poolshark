@@ -14,7 +14,7 @@ internal sealed partial class TableWindow
 
         public bool IsDue(string game,BoardGameView? state,int seat,long now)
         {
-            int actor=state?.Mystery?.Actor??state?.Turn??-1;
+            int actor=state?.Mystery?.Actor??state?.Guild?.Actor??state?.Turn??-1;
             if(state is null||state.Finished||seat<0||seat!=actor||seat>=state.SeatCount||state.Conceded[seat])
             {
                 last=null;
@@ -38,7 +38,7 @@ internal sealed partial class TableWindow
     private void DrawBoardTurnReminders(long now)
     {
         var local=localBoard?.View(-1);
-        int localSeat=localBoardBots?0:local?.Mystery?.Actor??local?.Turn??-1;
+        int localSeat=localBoardBots?0:local?.Mystery?.Actor??local?.Guild?.Actor??local?.Turn??-1;
         var remote=online.Connected&&frame is { Session.WaitingForPlayers:false } current?current.Board:null;
         bool localDue=localBoardReminder.IsDue($"local:{boardLocalSequence}",local,localSeat,now);
         bool onlineDue=onlineBoardReminder.IsDue(remote is null?room:$"{room}:{frame?.Session?.Rack??0}",remote,online.Seat,now);

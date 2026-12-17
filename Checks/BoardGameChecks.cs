@@ -58,6 +58,8 @@ static class BoardGameChecks
         Check(blankGame?.View(-1) is {BlankCells:[84],Rack:null} blankView&&blankView.Grid![84]=='A'&&blankView.Totals[0]==2,
             "Committed blanks retain zero value and reveal their board position without exposing racks");
 
+        GuildGameChecks.Run();
+
         using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var room=new Room(["a","b"],"view",stop.Token,"Crossword",new(BoardGame:BoardGameKind.CrosswordTiles));
         var aGuest=room.Claim("A",false,owner:true)!;

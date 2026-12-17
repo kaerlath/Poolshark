@@ -107,6 +107,8 @@ selected tiles while at least seven tiles remain in the bag, or pass.
 
 **The Final Final Fantasy** is a deduction game for three through six players. Roll to travel, enter a location to make an inquiry, and track your clues in the private notebook.
 
+**Guild & Gild** supports two to four players. Roll two dice and select a route. Guild Gate pays 200 gold when landed on or passed. Buy deeds or auction them, complete districts to build evenly, and pledge unbuilt properties if you need gold. Click another player's property to make a private offer. After three consecutive doubles or a Fae encounter, wait three turns, pay 500 gold, or use Escape the Fae.
+
 **Gems** supports two through six players, with local pass-and-play
 and online rooms. Match color or rank to empty your hand. The four colors are Ruby, Amber, Jade, and Indigo. Special cards
 skip or reverse play, make the next player draw cards, or change the active
