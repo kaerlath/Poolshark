@@ -65,7 +65,7 @@ internal sealed partial class TableWindow
         bool animating=state.Kind==BoardGameKind.Wyrms&&now<wyrmAnimationEnds||state.Kind==BoardGameKind.AetherFour&&now<fourAnimationEnds;
         DisplayHeading(ClassicTitle(state.Kind));
         AccentText(state.Finished?(state.Winners.Length==1?$"{player(state.Winners[0])} wins":state.Winners.Length==state.SeatCount?"Draw":$"Winners · {string.Join(" / ",state.Winners.Select(player))}"):state.Turn==viewer?"Your turn":$"{player(state.Turn)} to play");
-        if(state.Classic is not null)
+        if(state.Classic is not null||state.Fleet is not null)
         {
             // Keep the board at a fixed vertical offset while moves and status text change.
             if(ImGui.BeginChild("##strategy-status",new Vector2(0,2*ImGui.GetTextLineHeightWithSpacing()),false,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse))
@@ -86,14 +86,18 @@ internal sealed partial class TableWindow
         }
         ImGui.EndChild();
     }
-    private void DrawStrategyGame(BoardGameView state,ClassicGridView view,int viewer,bool canAct,long now,float unit,Func<int,string> player,Action<BoardMove> act)
+    private static Vector2 ClassicLayoutBudget(float unit)
     {
         // The available content width changes when ImGui adds a scrollbar. Base
         // both the breakpoint and the canvas on a stable window-width budget.
         var style=ImGui.GetStyle();
         var window=ImGui.GetWindowSize();
-        float layoutWidth=Math.Max(1,window.X-2*style.WindowPadding.X-style.ScrollbarSize-2*unit);
-        float layoutHeight=Math.Max(1,window.Y-2*style.WindowPadding.Y);
+        return new(Math.Max(1,window.X-2*style.WindowPadding.X-style.ScrollbarSize-2*unit),Math.Max(1,window.Y-2*style.WindowPadding.Y));
+    }
+    private void DrawStrategyGame(BoardGameView state,ClassicGridView view,int viewer,bool canAct,long now,float unit,Func<int,string> player,Action<BoardMove> act)
+    {
+        var budget=ClassicLayoutBudget(unit);
+        float layoutWidth=budget.X,layoutHeight=budget.Y;
         bool wide=layoutWidth>=790*unit;
         if(wide&&ImGui.BeginTable("##strategy-columns",2,ImGuiTableFlags.SizingStretchProp,new Vector2(layoutWidth,0)))
         {
@@ -228,22 +232,30 @@ internal sealed partial class TableWindow
     private void DrawAirshipCommand(BoardGameView state,FleetView view,int viewer,bool canAct,float unit,Func<int,string> player,Action<BoardMove> act)
     {
         bool setup=!view.Ready.All(x=>x);int own=viewer>=0?viewer:0,enemy=1-own;
+        var budget=ClassicLayoutBudget(unit);
         AccentText(setup?"FLEET DEPLOYMENT":"FIRE CONTROL");
         for(int i=0;i<2;i++){if(i>0)ImGui.SameLine();ImGui.TextColored(ClassicPlayerColors[i],$"{player(i)} · {view.Remaining[i]}/5 vessels{(view.Ready[i]?"":" · preparing")}");}
-        bool wide=ImGui.GetContentRegionAvail().X>=700*unit;
-        if(wide&&ImGui.BeginTable("##airship-charts",2,ImGuiTableFlags.SizingStretchSame))
+        bool wide=budget.X>=700*unit;
+        float chartWidth=wide?budget.X/2-2*ImGui.GetStyle().CellPadding.X:budget.X;
+        // Both charts use the same fixed cell size, independent of scroll position,
+        // whose turn it is, or how tall the first chart happens to be.
+        float cell=Math.Max(1,MathF.Floor(Math.Min((chartWidth-20*unit)/10,Math.Max(22*unit,(budget.Y-190*unit)/10))));
+        if(wide&&ImGui.BeginTable("##airship-charts",2,ImGuiTableFlags.SizingStretchSame,new Vector2(budget.X,0)))
         {
-            ImGui.TableNextColumn();DrawFleetChart(state,view,own,viewer,setup,canAct,unit,player,act);
-            ImGui.TableNextColumn();DrawFleetChart(state,view,enemy,viewer,setup,canAct,unit,player,act);ImGui.EndTable();
+            ImGui.TableNextColumn();DrawFleetChart(view,own,viewer,setup,canAct,unit,cell,player,act);
+            ImGui.TableNextColumn();DrawFleetChart(view,enemy,viewer,setup,canAct,unit,cell,player,act);ImGui.EndTable();
         }
-        else{DrawFleetChart(state,view,own,viewer,setup,canAct,unit,player,act);DrawFleetChart(state,view,enemy,viewer,setup,canAct,unit,player,act);}
+        else{DrawFleetChart(view,own,viewer,setup,canAct,unit,cell,player,act);DrawFleetChart(view,enemy,viewer,setup,canAct,unit,cell,player,act);}
         AccentText("FLEET MANIFEST");
         if(view.OwnFleet is {} ownFleet)
         {
+            float spacing=ImGui.GetStyle().ItemSpacing.X;
+            int cardsPerRow=Math.Clamp((int)((budget.X+spacing)/(120*unit+spacing)),1,5);
+            float w=Math.Max(1,Math.Min(170*unit,(budget.X-(cardsPerRow-1)*spacing)/cardsPerRow));
             for(int i=0;i<5;i++)
             {
-                if(i>0&&ImGui.GetContentRegionAvail().X>=120*unit)ImGui.SameLine();
-                var ship=ownFleet[i];float w=Math.Clamp(ImGui.GetContentRegionAvail().X/Math.Max(1,5-i),75*unit,170*unit);
+                if(i%cardsPerRow!=0)ImGui.SameLine();
+                var ship=ownFleet[i];
                 if(ImGui.Selectable($"{BoardGame.FleetNames[i]}##fleet{i}",airshipSelected==i,ImGuiSelectableFlags.None,new(w,50*unit))){airshipSelected=i;airshipVertical=ship.Vertical;}
                 var p=ImGui.GetItemRectMin();var draw=ImGui.GetWindowDrawList();if(ClassicArt(FleetArt[i]) is {} art)draw.AddImage(art.Handle,p+new Vector2(4*unit,16*unit),p+new Vector2(w-4*unit,39*unit));
                 int damage=BoardGame.ShipCells(ship).Count(c=>view.Shots[own][c]==2);
@@ -261,10 +273,9 @@ internal sealed partial class TableWindow
         }
         else ImGui.TextDisabled("Unrevealed vessel positions are private.");
     }
-    private void DrawFleetChart(BoardGameView state,FleetView view,int seat,int viewer,bool setup,bool canAct,float unit,Func<int,string> player,Action<BoardMove> act)
+    private void DrawFleetChart(FleetView view,int seat,int viewer,bool setup,bool canAct,float unit,float cell,Func<int,string> player,Action<BoardMove> act)
     {
         AccentText(viewer<0?player(seat):seat==viewer?"FRIENDLY AIRSPACE":"HOSTILE AIRSPACE");
-        float cell=Math.Max(12*unit,Math.Min((ImGui.GetContentRegionAvail().X-18*unit)/10,Math.Max(22*unit,(ImGui.GetContentRegionAvail().Y-160*unit)/10)));
         var p=ImGui.GetCursorScreenPos()+new Vector2(16*unit,16*unit);var end=p+new Vector2(cell*10);var draw=ImGui.GetWindowDrawList();
         ImGui.InvisibleButton($"##fleet-chart{seat}",new Vector2(cell*10+16*unit));
         draw.AddRectFilledMultiColor(p,end,0xff634937,0xff523c22,0xff392b22,0xff51423a);
