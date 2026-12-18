@@ -85,9 +85,13 @@ internal sealed partial class TableWindow
             if(online.Rejected>0&&online.ConnectionStatus!="Spectating"&&!online.ConnectionStatus.StartsWith("Connected as",StringComparison.Ordinal))
                 ImGui.TextWrapped(online.ConnectionStatus);
         }
-        if(!state.Finished&&viewer>=0&&!state.Conceded[viewer]&&(live is null?(!localBoardBots||state.Turn==viewer):online.Connected))
+        bool strategyGame=state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour;
+        bool canConcede=live is null?(!localBoardBots||state.Turn==viewer):online.Connected;
+        if(!state.Finished&&viewer>=0&&!state.Conceded[viewer]&&(strategyGame||canConcede))
         {
+            ImGui.BeginDisabled(!canConcede);
             if(ImGui.SmallButton("Concede game"))ImGui.OpenPopup("Concede board game?");
+            ImGui.EndDisabled();
             if(ImGui.BeginPopup("Concede board game?"))
             {
                 ImGui.TextUnformatted("Give up your place in this game?");

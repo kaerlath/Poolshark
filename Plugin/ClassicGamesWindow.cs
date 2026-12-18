@@ -65,7 +65,17 @@ internal sealed partial class TableWindow
         bool animating=state.Kind==BoardGameKind.Wyrms&&now<wyrmAnimationEnds||state.Kind==BoardGameKind.AetherFour&&now<fourAnimationEnds;
         DisplayHeading(ClassicTitle(state.Kind));
         AccentText(state.Finished?(state.Winners.Length==1?$"{player(state.Winners[0])} wins":state.Winners.Length==state.SeatCount?"Draw":$"Winners · {string.Join(" / ",state.Winners.Select(player))}"):state.Turn==viewer?"Your turn":$"{player(state.Turn)} to play");
-        ImGui.TextWrapped(state.Kind==BoardGameKind.Wyrms&&animating?"Rolling and travelling…":state.Message);
+        if(state.Classic is not null)
+        {
+            // Keep the board at a fixed vertical offset while moves and status text change.
+            if(ImGui.BeginChild("##strategy-status",new Vector2(0,2*ImGui.GetTextLineHeightWithSpacing()),false,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse))
+            {
+                ImGui.TextWrapped(state.Message);
+                if(ImGui.IsItemHovered()&&state.Message.Length>0)ImGui.SetTooltip(state.Message);
+            }
+            ImGui.EndChild();
+        }
+        else ImGui.TextWrapped(state.Kind==BoardGameKind.Wyrms&&animating?"Rolling and travelling…":state.Message);
         canAct&=!animating;
         if(ImGui.BeginChild("##new-classic-layout",Vector2.Zero,false))
         {
@@ -78,21 +88,30 @@ internal sealed partial class TableWindow
     }
     private void DrawStrategyGame(BoardGameView state,ClassicGridView view,int viewer,bool canAct,long now,float unit,Func<int,string> player,Action<BoardMove> act)
     {
-        bool wide=ImGui.GetContentRegionAvail().X>=790*unit;
-        if(wide&&ImGui.BeginTable("##strategy-columns",2,ImGuiTableFlags.SizingStretchProp))
+        // The available content width changes when ImGui adds a scrollbar. Base
+        // both the breakpoint and the canvas on a stable window-width budget.
+        var style=ImGui.GetStyle();
+        var window=ImGui.GetWindowSize();
+        float layoutWidth=Math.Max(1,window.X-2*style.WindowPadding.X-style.ScrollbarSize-2*unit);
+        float layoutHeight=Math.Max(1,window.Y-2*style.WindowPadding.Y);
+        bool wide=layoutWidth>=790*unit;
+        if(wide&&ImGui.BeginTable("##strategy-columns",2,ImGuiTableFlags.SizingStretchProp,new Vector2(layoutWidth,0)))
         {
             ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthStretch,2.5f);
             ImGui.TableSetupColumn("Match",ImGuiTableColumnFlags.WidthStretch,1);
-            ImGui.TableNextColumn();DrawStrategyBoard(state,view,canAct,now,unit,act);
+            ImGui.TableNextColumn();DrawStrategyBoard(state,view,canAct,now,unit,ImGui.GetContentRegionAvail().X,layoutHeight,act);
             ImGui.TableNextColumn();DrawStrategyDetails(state,view,viewer,canAct,unit,player,act);ImGui.EndTable();
         }
-        else{DrawStrategyBoard(state,view,canAct,now,unit,act);DrawStrategyDetails(state,view,viewer,canAct,unit,player,act);}
+        else{DrawStrategyBoard(state,view,canAct,now,unit,layoutWidth,layoutHeight,act);DrawStrategyDetails(state,view,viewer,canAct,unit,player,act);}
     }
-    private void DrawStrategyBoard(BoardGameView state,ClassicGridView view,bool canAct,long now,float unit,Action<BoardMove> act)
+    private void DrawStrategyBoard(BoardGameView state,ClassicGridView view,bool canAct,long now,float unit,float width,float height,Action<BoardMove> act)
     {
         bool four=state.Kind==BoardGameKind.AetherFour,chessGame=state.Kind==BoardGameKind.Crowns;
         int columns=four?7:8,rows=four?6:8;
-        float size=Math.Max(20*unit,Math.Min(ImGui.GetContentRegionAvail().X/columns,Math.Max(48*unit,ImGui.GetContentRegionAvail().Y/rows-3*unit)));
+        // The invisible input canvas includes 20 units of outer padding. Allow
+        // space for it and the instruction line before choosing a square size.
+        float captionHeight=ImGui.GetTextLineHeightWithSpacing()+ImGui.GetStyle().ItemSpacing.Y;
+        float size=Math.Max(1,MathF.Floor(Math.Min((width-20*unit)/columns,(height-20*unit-captionHeight-4*unit)/rows)));
         var origin=ImGui.GetCursorScreenPos()+new Vector2(10*unit);
         var dims=new Vector2(columns*size,rows*size);var draw=ImGui.GetWindowDrawList();
         ImGui.InvisibleButton("##strategy-map",dims+new Vector2(20*unit));
