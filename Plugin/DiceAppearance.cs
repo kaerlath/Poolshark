@@ -89,6 +89,8 @@ internal sealed partial class TableWindow
             draw.AddRect(center-new Vector2(size/2),center+new Vector2(size/2),0xff91b39f,6);
             return;
         }
+        pips=DiceFaceEffects.Resolve(pips,face,seed);
+        effect=DiceFaceEffects.Resolve(effect,seed,face==6);
         int adjacent=Enumerable.Range(1,6).First(n=>n!=face&&n!=7-face);
         int top=Enumerable.Range(1,6).First(n=>n!=face&&n!=7-face&&n!=adjacent&&n!=7-adjacent);
         uint Shade(float brightness)
@@ -96,12 +98,14 @@ internal sealed partial class TableWindow
             var color=ImGui.ColorConvertU32ToFloat4(skin.Face);
             return ImGui.ColorConvertFloat4ToU32(new Vector4(color.X*brightness,color.Y*brightness,color.Z*brightness,color.W));
         }
+        if(effect==TextureEffect.Critical&&face==6)DiceEffectDrawing.Celebration(draw,center,size*.65f,settledMs,seed);
         DrawFace(Vector3.UnitZ,Vector3.UnitX,Vector3.UnitY,face,skin.Face);
         DrawFace(-Vector3.UnitZ,-Vector3.UnitX,Vector3.UnitY,7-face,Shade(.78f));
         DrawFace(Vector3.UnitX,-Vector3.UnitZ,Vector3.UnitY,adjacent,Shade(.70f));
         DrawFace(-Vector3.UnitX,Vector3.UnitZ,Vector3.UnitY,7-adjacent,Shade(.70f));
         DrawFace(-Vector3.UnitY,Vector3.UnitX,Vector3.UnitZ,top,Shade(.90f));
         DrawFace(Vector3.UnitY,Vector3.UnitX,-Vector3.UnitZ,7-top,Shade(.58f));
+
         if(pips!=PipEffect.Static&&(pips!=PipEffect.HappySix||face==6)&&settledMs>=350&&settledMs<DiceFaceEffects.PipDurationMs)
         {
             var badge=center+new Vector2(size*.39f,size*.40f);float half=size*.11f;
@@ -130,7 +134,8 @@ internal sealed partial class TableWindow
                     ImGui.ColorConvertFloat4ToU32(tint));
             }
             double clock=Environment.TickCount64/1000d;
-            if(effect==TextureEffect.Pulse)
+            if(effect==TextureEffect.Elemental)DiceEffectDrawing.Elemental(draw,new[]{a,b,c,d},clock,seed);
+            else if(effect==TextureEffect.Pulse)
                 draw.AddQuadFilled(a,b,c,d,ImGui.ColorConvertFloat4ToU32(new Vector4(.58f,.88f,1,DiceFaceEffects.Pulse(clock))));
             else if(effect==TextureEffect.Shimmer)
             {
@@ -144,13 +149,13 @@ internal sealed partial class TableWindow
                 }
             }
             draw.AddQuad(a,b,c,d,held?0xffaff0f4:skin.Edge,held?2f:1f);
-            void Pip(float x,float y)
+            void Pip(float x,float y,float scale)
             {
                 var p=normal+right*x+down*y;
                 uint ink=skin.LightPips?0xfffbfbf5:0xff141312;
                 uint rim=skin.LightPips?0xff141312:0xfffbfbf5;
-                PipDisc(.196f,rim);
-                PipDisc(.143f,ink);
+                PipDisc(.196f*scale,rim);
+                PipDisc(.143f*scale,ink);
 
                 void PipDisc(float radius,uint tint)
                 {
@@ -166,7 +171,12 @@ internal sealed partial class TableWindow
                     }
                 }
             }
-            foreach(var position in DiceFaceEffects.Positions(value,normal==Vector3.UnitZ?pips:PipEffect.Static,settledMs,seed))Pip(position.X,position.Y);
+            var active=normal==Vector3.UnitZ?pips:PipEffect.Static;
+            var positions=DiceFaceEffects.Positions(value,active,settledMs,seed);
+            var projectedCenter=Project(normal);
+            DiceEffectDrawing.DecoratePips(draw,positions,projectedCenter,Project(normal+right)-projectedCenter,Project(normal+down)-projectedCenter,active,settledMs);
+            for(int i=0;i<positions.Length;i++)
+                Pip(positions[i].X,positions[i].Y,DiceFaceEffects.PipScale(active,i,settledMs));
         }
     }
 }
