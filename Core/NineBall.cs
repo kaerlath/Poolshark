@@ -25,7 +25,7 @@ public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Ski
         BreakChoice.Random=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(2),
         _=>(rack-1)%2
     };
-    public string GameLabel => BoardGame is { } board?(board switch {BoardGameKind.FiveDice=>"Five Dice",BoardGameKind.CrosswordTiles=>"Crossword Tiles",BoardGameKind.Mystery=>Poolshark.Core.BoardGame.MysteryTitle,BoardGameKind.Guild=>Poolshark.Core.BoardGame.GuildTitle,BoardGameKind.Skyline=>Poolshark.Core.BoardGame.SkylineTitle,BoardGameKind.BrightTrial=>Poolshark.Core.BoardGame.BrightTrialTitle,_=>Poolshark.Core.BoardGame.GemsTitle}):Poker is not null?"Texas Hold'em":Bowling is not null?"Bowling":Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
+    public string GameLabel => BoardGame is { } board?(board switch {BoardGameKind.FiveDice=>"Five Dice",BoardGameKind.CrosswordTiles=>"Crossword Tiles",BoardGameKind.Mystery=>Poolshark.Core.BoardGame.MysteryTitle,BoardGameKind.Guild=>Poolshark.Core.BoardGame.GuildTitle,BoardGameKind.Skyline=>Poolshark.Core.BoardGame.SkylineTitle,BoardGameKind.BrightTrial=>Poolshark.Core.BoardGame.BrightTrialTitle,BoardGameKind.Airship=>Poolshark.Core.BoardGame.AirshipTitle,BoardGameKind.Crowns=>Poolshark.Core.BoardGame.CrownsTitle,BoardGameKind.CrystalKings=>Poolshark.Core.BoardGame.CrystalKingsTitle,BoardGameKind.AetherFour=>Poolshark.Core.BoardGame.AetherFourTitle,BoardGameKind.Phantom=>Poolshark.Core.BoardGame.PhantomTitle,BoardGameKind.Wyrms=>Poolshark.Core.BoardGame.WyrmsTitle,_=>Poolshark.Core.BoardGame.GemsTitle}):Poker is not null?"Texas Hold'em":Bowling is not null?"Bowling":Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
     public string SkillLabel => BoardGame is not null?"Board Games":Poker is not null?"No-limit / Play chips":Bowling is not null?"Ten-pin":Darts is not null?"Double out":Game==GameKind.NineBall?"Standard":Skill switch
         { Skill.CallEightPocket=>"Call the 8 pocket",Skill.CallBallAndPocket=>"Call ball + pocket",_=>"Slop" };
 }
@@ -71,6 +71,7 @@ public static class NineBall
         return new(next with { Shooter=potted?s.Shooter:opponent,PushAvailable=isBreak },Foul.None);
     }
 }
+
 
 
 

@@ -21,3 +21,9 @@ referenced by the verification harness are read from a separate checkout.
 Crossword Tiles uses ENABLE1 (Enhanced North American Benchmark Lexicon) by
 Alan Beale and M. Leo Cooper, released into the public domain.
 Source mirror: https://github.com/dolph/dictionary/blob/master/enable1.txt
+
+Crowns of Eorzea incorporates the Moonforge Chess C# engine, MIT license.
+Upstream: https://github.com/3583Bytes/Moonforge-Chess
+Revision: 104c90415b4343ada8677020f0d294a0152f04de
+The upstream license is included at Core/Moonforge/LICENSE-MIT.txt and in the client licenses folder.
+Other classic games use original Poolshark C# implementations and original artwork.

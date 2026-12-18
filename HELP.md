@@ -129,3 +129,14 @@ Both games support local pass-and-play, computer opponents, public rooms, specta
 
 
 
+
+## New classic board games (0.20.0)
+
+- Airship Command: arrange your five vessels, ready your fleet, and select opposing grid coordinates to fire. The opponent's intact fleet is private.
+- Crowns of Eorzea: chess with fantasy character pieces, legal moves, castling, en passant, promotion, checkmate and draws.
+- Crystal Kings: American checkers. Capture when possible, continue captures with the same piece, and end the turn on crowning.
+- Aether Four: drop a crystal into a column and connect four horizontally, vertically, or diagonally.
+- The Phantom of Ul'dah: one hidden fugitive and a group of investigators. Use travel tickets, scheduled sightings, and deduction to find the Phantom before the 24th move.
+- Wyrms & Waygates: choose a fantasy figurine, roll the die, and follow the enchanted path. Waygates advance you and wyrms send you backward. Reach 100 exactly.
+
+All six support CPU opponents, public rooms, spectators, concessions and rematches. Wyrms uses the shared animated dice tray.

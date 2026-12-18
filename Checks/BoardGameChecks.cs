@@ -167,7 +167,7 @@ static class BoardGameChecks
         Check(mystery.Apply(winner,new("accuse",Theory:solution),out _)&&mystery.View(-1).Winners.SequenceEqual([winner])&&
             mystery.View(-1).Mystery!.Solution==solution,"A correct accusation reveals the solution and winner");
         Console.WriteLine("PASS Midnight Case movement, private evidence, accusations and scoring");
-        foreach(var kind in Enum.GetValues<BoardGameKind>())
+        foreach(var kind in Enum.GetValues<BoardGameKind>().Where(k=>!BoardGame.IsNewClassic(k)))
         {
             var game=new BoardGame(kind,kind==BoardGameKind.Mystery?3:2);
             var rng=new Random(411);
@@ -230,6 +230,7 @@ static class BoardGameChecks
         Console.WriteLine("PASS board seat limits, dice scoring and holds, ENABLE word scoring, spectator privacy, reconnect and concede");
     }
 }
+
 
 
 

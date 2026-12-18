@@ -52,10 +52,10 @@ internal sealed partial class TableWindow
         int resultViewer=state.CompletedViewer??viewer;
         string Player(int seat)=>state.CompletedPlayers is { } names?names[seat]:live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
         const string heading="CROSSWORD TILES";
-        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))AccentText(heading);
+        if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         bool canAct=!state.Finished&&!waiting&&viewer==actor&&(live is null||online.Connected);
-        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))
+        if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))
         {
             if(state.Finished)
                 ImGui.TextWrapped(state.Winners.Length==0?"Game over":
@@ -134,6 +134,7 @@ internal sealed partial class TableWindow
             }
         }
         if(state.Kind==BoardGameKind.Guild)DrawGuildGame(state,viewer,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
+        else if(state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Wyrms)DrawNewClassic(state,viewer,canAct,unit,gameKey,Player,Act);
         else if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,resultViewer,canAct,unit,gameKey,waiting,Player,Act);
         else
         {
@@ -142,7 +143,8 @@ internal sealed partial class TableWindow
                 if(ImGui.Button($"Reveal {Player(viewer)}'s private view"))boardLocalRevealed=true;
                 canAct=false;
             }
-            if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
+            if(state.Kind is BoardGameKind.Airship or BoardGameKind.Phantom)DrawNewClassic(state,viewer,canAct,unit,gameKey,Player,Act);
+            else if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
             else if(state.Kind==BoardGameKind.Skyline)DrawSkyline(state,viewer,canAct,unit,Player,Act);
             else if(state.Kind==BoardGameKind.BrightTrial)DrawBrightTrial(state,viewer,canAct,unit,gameKey,Player,Act);
             else if(state.Kind==BoardGameKind.ColorMatch)DrawColorMatch(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
@@ -157,5 +159,6 @@ internal sealed partial class TableWindow
     }
 
 }
+
 
 

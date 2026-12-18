@@ -11,8 +11,8 @@ public sealed record BrightTrialView(int[] Positions,int[] Seals,int Die,int[] D
 public sealed partial class BoardGame
 {
     public const string SkylineTitle="Skyline Express", BrightTrialTitle="The Bright Trial";
-    public static int MinimumBoardSeats(BoardGameKind game)=>game==BoardGameKind.Mystery?3:2;
-    public static int MaximumBoardSeats(BoardGameKind game)=>game switch {BoardGameKind.CrosswordTiles or BoardGameKind.Guild=>4,BoardGameKind.Skyline=>5,_=>6};
+    public static int MinimumBoardSeats(BoardGameKind game)=>game is BoardGameKind.Mystery or BoardGameKind.Phantom?3:2;
+    public static int MaximumBoardSeats(BoardGameKind game)=>game switch {BoardGameKind.CrosswordTiles or BoardGameKind.Guild=>4,BoardGameKind.Skyline=>5,BoardGameKind.Airship or BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour=>2,_=>6};
     public static readonly string[] FleetColors=["Ruby","Amber","Jade","Sapphire","Violet","Pearl","Copper","Obsidian","Wild","Neutral"];
     public static readonly SkyPort[] SkyPorts=CreatePorts();
     public static readonly SkyRoute[] SkyRoutes=CreateRoutes();
@@ -279,6 +279,7 @@ public sealed partial class BoardGame
         return new("trial-move",moves.MinBy(GoalDistance));
     }
 }
+
 
 
 

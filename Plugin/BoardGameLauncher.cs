@@ -38,6 +38,12 @@ internal sealed partial class TableWindow
              "Upgrade districts, take contracts, and watch for the Fae Ring."]),
         new(BoardGameKind.Skyline,BoardGame.SkylineTitle,"skyline-express.png","Connect Eorzea and the Far East with fleets of airships. Compete for airways and complete voyage contracts.","2–5 players · Strategy and private contracts",["Draw matching fleet cards or deploy airships.","Connect ports through your own airways.","Score routes and fulfilled contracts when the last flights begin."]),
         new(BoardGameKind.BrightTrial,BoardGame.BrightTrialTitle,"the-bright-trial.png","Collect six seals by answering trivia, then navigate to the Grand Trial at the heart of the board.","2–6 players · Trivia and movement",["Roll a die and choose a reachable space.","Answer correctly on any question space to earn its category seal.","Enter the center with all six seals and answer the final question."])
+        ,new(BoardGameKind.Airship,BoardGame.AirshipTitle,"airship-command.png","Deploy a crystal-powered fleet and fire at hidden vessels in enemy airspace.","2 players · Hidden fleets",["Arrange and rotate five ships on your private chart.","Take turns firing at untested sectors.","Sink the rival fleet to win."])
+        ,new(BoardGameKind.Crowns,BoardGame.CrownsTitle,"crowns-of-eorzea.png","Command the Gold Legion or Obsidian Host in classic chess.","2 players · Chess",["Select a figurine and legal destination.","Use castling, en passant, and promotion where legal.","Checkmate the opponent's king."])
+        ,new(BoardGameKind.CrystalKings,BoardGame.CrystalKingsTitle,"crystal-kings.png","Crown crystal warriors in American checkers.","2 players · Checkers",["Move diagonally and take all compulsory jumps.","Continue jumping with the same crystal until the sequence ends.","Crown a crystal on the far rank; eliminate or block your opponent."])
+        ,new(BoardGameKind.AetherFour,BoardGame.AetherFourTitle,"aether-four.png","Drop glowing crystals into an enchanted frame.","2 players · Four in a row",["Choose a column and drop a crystal.","Connect four horizontally, vertically or diagonally.","A full board without a line is a draw."])
+        ,new(BoardGameKind.Phantom,BoardGame.PhantomTitle,"phantom-of-uldah.png","Investigators hunt a hidden fugitive across an original city map.","3–6 players · Hidden movement",["Spend transport tickets to move through the city.","The Phantom reveals their location at intervals.","Investigators capture the Phantom, or the Phantom escapes."])
+        ,new(BoardGameKind.Wyrms,BoardGame.WyrmsTitle,"wyrms-and-waygates.png","Race adventurers through an enchanted landscape.","2–6 players · Dice race",["Choose a fantasy figurine and roll the die.","Waygates carry you forward; wyrms send you backward.","Reach space 100 with an exact roll."])
     ];
 
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
@@ -229,6 +235,7 @@ internal sealed partial class TableWindow
     }
 
 }
+
 
 
 

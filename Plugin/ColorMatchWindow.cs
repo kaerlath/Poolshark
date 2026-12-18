@@ -16,6 +16,8 @@ internal sealed partial class TableWindow
         if(kind==BoardGameKind.Mystery&&now-caseRollStarted<CaseRollDuration)return;
         if(kind==BoardGameKind.Guild&&(now-guildDiceAt<950||now-guildMoveAt<1750))return;
         if(kind==BoardGameKind.BrightTrial&&now<trialRollEnds)return;
+        if(kind==BoardGameKind.Wyrms&&now<wyrmAnimationEnds)return;
+        if(kind==BoardGameKind.AetherFour&&now<fourAnimationEnds)return;
         if(boardBotTask is null)
         {
             var skill=boardBotSkill;
@@ -209,3 +211,4 @@ internal sealed partial class TableWindow
         PokerLabel(draw,BoardGame.ColorName(card.Color),At(.5f,.855f),size.X*.14f,0xfff0f8fc);
     }
 }
+
