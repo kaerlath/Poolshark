@@ -287,18 +287,8 @@ internal sealed partial class TableWindow
         float height=135*unit;
         var origin=ImGui.GetCursorScreenPos();
         var draw=ImGui.GetWindowDrawList();
-        var felt=TrayFelts[Math.Clamp(settings.FiveDiceFelt,0,TrayFelts.Length-1)];
-        var skin=TraySkins[Math.Clamp(settings.FiveDiceSkin,0,TraySkins.Length-1)];
-        var texture=skin.File is {} file
-            ? textures.GetFromFile(Path.Combine(assetDirectory,"DiceSkins",file+".png")).GetWrapOrDefault()
-            : null;
-        draw.AddRectFilled(origin,origin+new Vector2(width,height),felt.Felt,9*unit);
-        draw.AddRect(origin,origin+new Vector2(width,height),felt.Rim,9*unit);
-        for(int i=0;i<95;i++)
-        {
-            var grain=origin+new Vector2(width*((i*59)%97)/97f,height*((i*31)%101)/101f);
-            draw.AddCircleFilled(grain,.65f*unit,0x20ffffff,5);
-        }
+        var appearance=CurrentDiceAppearance();
+        DrawDiceTraySurface(draw,origin,new Vector2(width,height),unit,appearance.Felt);
         float size=Math.Min(76*unit,width*.36f);
         var center=origin+new Vector2(width*.5f,height*.57f);
         float progress=rolling?trialRollMotion.Progress(now-trialRollStarted):1;
@@ -308,7 +298,7 @@ internal sealed partial class TableWindow
         if(view.Die>0)
         {
             draw.AddCircleFilled(center+new Vector2(offset.X,size*.37f),size*.45f,0x500a0810);
-            DrawTrayDie(draw,center+offset,size,view.Die,rotation,false,skin,texture);
+            DrawTrayDie(draw,center+offset,size,view.Die,rotation,false,appearance.Skin,appearance.Texture);
         }
         else PokerLabel(draw,"Ready to roll",center,Math.Min(18*unit,width*.085f),0xffdef1f4);
         draw.PopClipRect();

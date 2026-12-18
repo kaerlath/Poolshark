@@ -39,11 +39,15 @@
 - **60-second shot clock** starts when both seats connect in a timed online room. It pauses while balls roll and includes placement time. Timeout passes the turn without granting new ball in hand. Three missed clocks in a row on your own turns lose the rack. An accepted shot resets your own streak.
 - **Shot guides** apply to both seats if enabled when starting the match. They show the first part of a shot, not a guarantee of later rebounds or a pot.
 
-## Choose your equipment
+## Choose your appearances
 
-**Settings → My cue** saves your cue. Options include Maple, Ebony, Rosewood, Azure, Emerald Brass, Violet Pearl, Ember Copper, Ice Silver, Midnight Gold, Cherry Ivory, Jade Lacquer, and Prism. Other players see your cue while you aim. Cue designs don't change the shot.
+**Appearances → Dice & Felt** selects one personal dice finish and felt color for Five Dice, Guild & Gild, The Final Final Fantasy, The Bright Trial, and Wyrms & Waygates. Use Test Roll to preview the same animated dice used in games. Existing choices are preserved when updating.
 
-**Settings → Practice table** changes your own practice cabinet. A match table's style is selected before the local rack begins or when the online room is created. Graphite, Tournament Blue, Walnut, Art Deco, Heritage, and Carbon feature different trim treatments but share the same cloth dimensions, pocket geometry, and gameplay.
+**Appearances → Cues** saves your cue. Options include Maple, Ebony, Rosewood, Azure, Emerald Brass, Violet Pearl, Ember Copper, Ice Silver, Midnight Gold, Cherry Ivory, Jade Lacquer, and Prism. Other players see your cue while you aim. Cue designs don't change the shot.
+
+**Appearances → Tables** changes your own practice cabinet. A match table's style is selected before the local rack begins or when the online room is created. Graphite, Tournament Blue, Walnut, Art Deco, Heritage, and Carbon feature different trim treatments but share the same cloth dimensions, pocket geometry, and gameplay.
+
+General **Settings** contains practice shot guides, dart flick sensitivity, and the relay connection. The enlarged **Help** control opens the game and appearance guide.
 
 ## Credits
 
@@ -148,3 +152,4 @@ All six support CPU opponents, public rooms, spectators, concessions and rematch
 **Guild & Gild.** Choose one of the fantasy figurines before your first roll. The themed city map, colored district bands, ownership outlines, merchant standings, and larger roll control use the existing game routes and rules.
 
 **The Final Final Fantasy (0.21.1).** The investigation board has nine illustrated locations, high-contrast road squares and movement distances, brass entrance markers, matching Skyferry A/B labels, character tokens, and a larger roll control. The exact original movement graph and room spacing are preserved.
+

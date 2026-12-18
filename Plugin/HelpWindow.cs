@@ -9,11 +9,13 @@ internal sealed class HelpWindow
     private const string Upstream="https://github.com/tailuge/billiards";
     private const string Revision="02947354d1fb1510c0f94426ed265167f7fa7922";
 
-    public void Draw()
+    public void Draw(PoolFonts fonts)
     {
         if(!Visible) return;
+        using var readable=fonts.Readable?.Push();
         var view=ImGui.GetMainViewport().WorkSize;
-        ImGui.SetNextWindowSize(new Vector2(Math.Min(580,view.X*.94f),Math.Min(490,view.Y*.90f)),ImGuiCond.FirstUseEver);
+        float unit=ImGui.GetFontSize()/16;
+        ImGui.SetNextWindowSize(new Vector2(Math.Min(680*unit,view.X*.94f),Math.Min(580*unit,view.Y*.90f)),ImGuiCond.FirstUseEver);
         bool open=Visible;
         bool shown=ImGui.Begin("Poolshark Help###PoolsharkHelp",ref open);
         Visible=open;
@@ -22,7 +24,7 @@ internal sealed class HelpWindow
             if(!shown || !ImGui.BeginTabBar("##poolshark-help")) return;
             Tab("Controls",Controls);
             Tab("Games & rooms",Games);
-            Tab("Cues & tables",Styles);
+            Tab("Appearances",Styles);
             Tab("Credits",Credits);
             ImGui.EndTabBar();
         }
@@ -67,8 +69,9 @@ internal sealed class HelpWindow
 
     private static void Styles()
     {
-        Line("My cue","Choose your cue in Settings. Other players and spectators see your cue while you aim. All designs have the same physics.");
-        Line("Practice table","Pick a table in Settings to preview its finish and trim on your own table.");
+        Line("Dice & felt","Open Appearances, then Dice & Felt. Choose a finish and tray color, and use Test Roll to preview them. Every dice game uses the same saved preferences.");
+        Line("My cue","Open Appearances, then Cues. Other players and spectators see your cue while you aim. All designs have the same physics.");
+        Line("Practice table","Open Appearances, then Tables, to preview and select the finish and trim on your own practice table.");
         Line("Match table","Choose the table style before the local rack starts or when creating an online room. Graphite, Tournament Blue, Walnut, Art Deco, Heritage, and Carbon change colors and cabinet details, not the playing dimensions or pockets.");
     }
 

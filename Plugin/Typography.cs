@@ -11,12 +11,14 @@ internal sealed class PoolFonts : IDisposable
     public IFontHandle? Body { get; }
     public IFontHandle? Display { get; }
     public IFontHandle? Heading { get; }
+    public IFontHandle? Readable { get; }
 
     public PoolFonts(IUiBuilder ui,string root)
     {
         Body=Load("SpaceGrotesk-Regular.ttf",UiBuilder.DefaultFontSizePx,true);
         Display=Load("Oxanium-SemiBold.ttf",UiBuilder.DefaultFontSizePx);
         Heading=Load("Oxanium-SemiBold.ttf",UiBuilder.DefaultFontSizePx*1.26f);
+        Readable=Load("SpaceGrotesk-Regular.ttf",UiBuilder.DefaultFontSizePx*1.16f,true);
         IFontHandle? Load(string file,float size,bool gameText=false)
         {
             var path=Path.Combine(root,"Fonts",file);
@@ -34,7 +36,7 @@ internal sealed class PoolFonts : IDisposable
         }
     }
 
-    public void Dispose() { Heading?.Dispose(); Display?.Dispose(); Body?.Dispose(); }
+    public void Dispose() { Readable?.Dispose(); Heading?.Dispose(); Display?.Dispose(); Body?.Dispose(); }
 }
 
 internal sealed partial class TableWindow
@@ -66,21 +68,35 @@ internal sealed partial class TableWindow
         finally { ImGui.PopStyleColor(4); }
     }
 
+    private bool UtilityButton(string label,float width,float unit)
+    {
+        using var face=fonts.Heading?.Push();
+        return ImGui.Button(label,new Vector2(width*unit,36*unit));
+    }
+
     private void DrawNavigation(float unit)
     {
         DisplayHeading("POOLSHARK  /  AFTER HOURS");
         ImGui.SameLine(0,14*unit);
-        ImGui.TextDisabled(boardMode?"BOARD GAMES":pokerMode?"HOLD'EM":bowlingMode?"BOWLING":dartsMode?"DARTS":onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}":"9-FOOT TABLE");
-        ImGui.SameLine(0,14*unit);
-        DrawSettings();
+        ImGui.TextDisabled(appearanceMode?"APPEARANCES":boardMode?"BOARD GAMES":pokerMode?"HOLD'EM":bowlingMode?"BOWLING":dartsMode?"DARTS":onlineMode?$"ONLINE {Options.GameLabel}":matchMode?$"LOCAL {Options.GameLabel}":"9-FOOT TABLE");
+        bool endAvailable=!dartsMode&&onlineMode&&OwnedTable is not null;
+        float gap=ImGui.GetStyle().ItemSpacing.X;
+        float utilitiesWidth=(endAvailable?320:196)*unit+(endAvailable?2:1)*gap;
+        float right=ImGui.GetCursorScreenPos().X+ImGui.GetContentRegionAvail().X;
+        float start=right-utilitiesWidth;
+        if(start>=ImGui.GetItemRectMax().X+gap)
+        {
+            ImGui.SameLine();ImGui.SetCursorScreenPos(new Vector2(start,ImGui.GetCursorScreenPos().Y));
+        }
+        DrawSettings(unit);
         ImGui.SameLine();
-        if(ImGui.SmallButton("Help")) help.Visible=true;
-        if(!dartsMode&&onlineMode && OwnedTable is not null)
+        if(UtilityButton("Help",86,unit))help.Visible=true;
+        if(endAvailable)
         {
             ImGui.SameLine();
-            if(ImGui.SmallButton("End Table")) RequestEndTable();
+            if(UtilityButton("End Table",124,unit))RequestEndTable();
         }
-        bool main=!collections&&!showTournaments&&!dartsMode&&!bowlingMode&&!pokerMode&&!boardMode;
+        bool main=!appearanceMode&&!collections&&!showTournaments&&!dartsMode&&!bowlingMode&&!pokerMode&&!boardMode;
         bool lockedMode=game.Active&&!onlineMode;
         bool first=true;
         bool Tab(string name,bool active,bool disabled=false)
@@ -102,7 +118,7 @@ internal sealed partial class TableWindow
         void Play(bool local)
         {
             boardMode=pokerMode=bowlingMode=dartsMode=false; CancelDartGesture();
-            collections=showTournaments=false;
+            appearanceMode=collections=showTournaments=false;
             if(!onlineMode&&matchMode==local&&!computerMode) return;
             CancelComputerTurn(); computerMode=false;
             if(onlineMode) { onlineMode=false; showConnect=false; lobbyOpened=false; online.Dispose(); pendingSeatCheck=null; }
@@ -113,27 +129,25 @@ internal sealed partial class TableWindow
         if(Tab("Public Lobby",main&&onlineMode&&showConnect,lockedMode))
         {
             boardMode=pokerMode=bowlingMode=dartsMode=false; CancelDartGesture();
-            collections=showTournaments=false;
+            appearanceMode=collections=showTournaments=false;
             if(!onlineMode) { CancelComputerTurn(); computerMode=false; ResetAim(); onlineMode=true; mirror.Rack(); shownSeq=-1; }
             showConnect=true;
         }
         if(onlineMode&&!string.IsNullOrEmpty(room)&&Tab("Match Table",main&&!showConnect))
-        { boardMode=pokerMode=bowlingMode=dartsMode=false; CancelDartGesture(); collections=showTournaments=false; showConnect=false; }
-        if(Tab("Cues",collections&&collectionTab==0)) { showTournaments=false; OpenCollection(0); }
-        if(Tab("Tables",collections&&collectionTab==1))
-        { showTournaments=false; OpenCollection(1,onlineMode?TableDestination.Public:matchMode&&!localStarted?TableDestination.Local:TableDestination.Practice); }
-        if(Tab("Tournaments",showTournaments)) { collections=false; if(!showTournaments) OpenTournamentWindow(); }
-        if(Tab("Darts",dartsMode&&!collections&&!showTournaments))
+        { boardMode=pokerMode=bowlingMode=dartsMode=false; CancelDartGesture(); appearanceMode=collections=showTournaments=false; showConnect=false; }
+        if(Tab("Tournaments",showTournaments&&!appearanceMode)) { appearanceMode=collections=false; if(!showTournaments) OpenTournamentWindow(); }
+        if(Tab("Darts",dartsMode&&!appearanceMode&&!collections&&!showTournaments))
         {
-            collections=showTournaments=false;
+            appearanceMode=collections=showTournaments=false;
             if(!dartsMode) { CancelComputerTurn(); CancelDartGesture(); }
             dartsMode=true; boardMode=pokerMode=bowlingMode=false;
         }
-        if(Tab("Bowling",bowlingMode))
-        { collections=showTournaments=dartsMode=pokerMode=boardMode=false; bowlingMode=true; CancelComputerTurn(); CancelDartGesture(); }
-        if(Tab("Hold'em",pokerMode))
-        { collections=showTournaments=dartsMode=bowlingMode=boardMode=false; pokerMode=true; CancelComputerTurn(); CancelDartGesture(); }
-        if(Tab("Board Games",boardMode,lockedMode))
-        {collections=showTournaments=dartsMode=bowlingMode=pokerMode=false;boardMode=true;CancelComputerTurn();CancelDartGesture();}
+        if(Tab("Bowling",bowlingMode&&!appearanceMode))
+        { appearanceMode=collections=showTournaments=dartsMode=pokerMode=boardMode=false; bowlingMode=true; CancelComputerTurn(); CancelDartGesture(); }
+        if(Tab("Hold'em",pokerMode&&!appearanceMode))
+        { appearanceMode=collections=showTournaments=dartsMode=bowlingMode=boardMode=false; pokerMode=true; CancelComputerTurn(); CancelDartGesture(); }
+        if(Tab("Board Games",boardMode&&!appearanceMode,lockedMode))
+        {appearanceMode=collections=showTournaments=dartsMode=bowlingMode=pokerMode=false;boardMode=true;CancelComputerTurn();CancelDartGesture();}
+        if(Tab("Appearances",appearanceMode))OpenAppearances();
     }
 }

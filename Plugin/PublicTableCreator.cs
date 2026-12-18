@@ -144,7 +144,7 @@ internal sealed partial class TableWindow
             }
             PickBreaker(ref createOptions,teams);
             if(ImGui.Button("Choose table · "+StyleName(createOptions.Table)))
-            {OpenCollection(1,TableDestination.Public);reopenCreate=true;ImGui.CloseCurrentPopup();}
+            {OpenTableCollection(TableDestination.Public);reopenCreate=true;ImGui.CloseCurrentPopup();}
         }
         else if(game==1)
         {
@@ -231,4 +231,5 @@ internal sealed partial class TableWindow
         }
     }
 }
+
 

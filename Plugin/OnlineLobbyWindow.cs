@@ -218,23 +218,7 @@ internal sealed partial class TableWindow
         if(ImGui.BeginPopup("Relay connection settings"))
         {
             AccentText("CONNECTION SETTINGS");
-            ImGui.TextUnformatted("Leave blank to use the default Poolshark relay.");
-            ImGui.SetNextItemWidth(280*unit);
-            ImGui.InputText("Custom relay address",ref relayDraft,256);
-            if(relayError.Length>0) ImGui.TextUnformatted(relayError);
-            ImGui.BeginDisabled(LobbyBusy||refreshing is not null);
-            if(CyanButton("Apply relay settings"))
-            {
-                var value=relayDraft.Trim().TrimEnd('/');
-                if(value.Length>0&&!LobbyClient.ValidRelay(value)) relayError="Use a wss:// address or a local ws:// relay.";
-                else
-                {
-                    settings.CustomRelay=value; saveSettings();
-                    listings=[]; selectedPublicTable=null; lobbyAvailable=false;
-                    RefreshLobby(); ImGui.CloseCurrentPopup();
-                }
-            }
-            ImGui.EndDisabled();
+            if(DrawRelaySettingsFields(unit))ImGui.CloseCurrentPopup();
             ImGui.SameLine();
             if(ImGui.Button("Cancel##relay")) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
@@ -246,6 +230,28 @@ internal sealed partial class TableWindow
             if(ImGui.Button("Done")) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
         }
+    }
+    private bool DrawRelaySettingsFields(float unit)
+    {
+        ImGui.TextWrapped("Leave blank to use the default Poolshark relay.");
+        ImGui.SetNextItemWidth(280*unit);
+        ImGui.InputText("Custom relay address",ref relayDraft,256);
+        if(relayError.Length>0)ImGui.TextWrapped(relayError);
+        ImGui.BeginDisabled(LobbyBusy||refreshing is not null);
+        bool applied=false;
+        if(CyanButton("Apply relay settings"))
+        {
+            var value=relayDraft.Trim().TrimEnd('/');
+            if(value.Length>0&&!LobbyClient.ValidRelay(value))relayError="Use a wss:// address or a local ws:// relay.";
+            else
+            {
+                settings.CustomRelay=value;saveSettings();
+                listings=[];selectedPublicTable=null;lobbyAvailable=false;
+                RefreshLobby();applied=true;
+            }
+        }
+        ImGui.EndDisabled();
+        return applied;
     }
 }
 

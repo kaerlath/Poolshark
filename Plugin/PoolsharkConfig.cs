@@ -12,9 +12,11 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     public GuideMode? PracticeAimGuide { get; set; }
     public float DartSensitivity { get; set; }=1;
     public string CustomRelay { get; set; }="";
+    // These legacy serialized names now store the shared appearance for every dice game.
     public int FiveDiceSkin { get; set; }
     public int FiveDiceFelt { get; set; }
     public List<SavedTournament> TournamentAccess { get; set; }=[];
 }
 
 public sealed record SavedTournament(string Relay,TournamentTicket Ticket);
+

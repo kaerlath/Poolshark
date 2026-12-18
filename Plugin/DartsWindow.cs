@@ -90,11 +90,7 @@ internal sealed partial class TableWindow
     }
     private void DrawDarts(float unit,TableFrame? live=null)
     {
-        if(!dartTuningLoaded)
-        {
-            dartSensitivity=float.IsFinite(settings.DartSensitivity)?Math.Clamp(settings.DartSensitivity,.5f,2):1;
-            dartTuningLoaded=true;
-        }
+        EnsureDartTuning();
         DisplayHeading(live is null?"DARTS  /  AFTER HOURS":"DARTS  /  ONLINE 501");
         if(live is not null)
         {
@@ -135,11 +131,7 @@ internal sealed partial class TableWindow
         if(ImGui.SmallButton("Mouse tuning")) ImGui.OpenPopup("Dart mouse tuning");
         if(ImGui.BeginPopup("Dart mouse tuning"))
         {
-            ImGui.SetNextItemWidth(200*unit);
-            ImGui.SliderFloat("Flick sensitivity",ref dartSensitivity,.5f,2f,"%.2fx");
-            if(ImGui.IsItemDeactivatedAfterEdit()) SaveSensitivity();
-            if(ImGui.Button("Reset to 1.00x")) { dartSensitivity=1; SaveSensitivity(); }
-            ImGui.TextWrapped("Adjust this if clean flicks consistently read soft or fast.");
+            DrawDartTuningSettings(unit);
             ImGui.EndPopup();
         }
         ImGui.TextWrapped("Aim at the board, hold left mouse, flick upward, then release.");
@@ -190,6 +182,21 @@ internal sealed partial class TableWindow
         if(dartNotice.Length>0) ImGui.TextWrapped(dartNotice);
     }
     private void SaveSensitivity() { settings.DartSensitivity=dartSensitivity; saveSettings(); }
+    private void EnsureDartTuning()
+    {
+        if(dartTuningLoaded)return;
+        dartSensitivity=float.IsFinite(settings.DartSensitivity)?Math.Clamp(settings.DartSensitivity,.5f,2):1;
+        dartTuningLoaded=true;
+    }
+    private void DrawDartTuningSettings(float unit)
+    {
+        EnsureDartTuning();
+        ImGui.SetNextItemWidth(200*unit);
+        ImGui.SliderFloat("Flick sensitivity",ref dartSensitivity,.5f,2f,"%.2fx");
+        if(ImGui.IsItemDeactivatedAfterEdit())SaveSensitivity();
+        if(ImGui.Button("Reset to 1.00x")){dartSensitivity=1;SaveSensitivity();}
+        ImGui.TextWrapped("Adjust this if clean flicks consistently read soft or fast.");
+    }
 
     private void ObserveOnlineDarts(TableFrame live)
     {

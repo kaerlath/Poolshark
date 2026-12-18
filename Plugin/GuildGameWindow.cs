@@ -143,9 +143,8 @@ internal sealed partial class TableWindow
         ImGui.PopStyleColor(3);
         var tray=origin+new Vector2(3.25f,3.25f)*tile;
         var trayEnd=origin+new Vector2(8.75f,8.75f)*tile;
-        draw.AddRectFilled(tray,trayEnd,0xe62f4030,10*unit);
-        draw.AddRect(tray,trayEnd,0xff8bbad9,10*unit,ImDrawFlags.None,2*unit);
-        draw.AddRect(tray+new Vector2(6*unit),trayEnd-new Vector2(6*unit),0x8faedbdb,8*unit);
+        var appearance=CurrentDiceAppearance();
+        DrawDiceTraySurface(draw,tray,trayEnd-tray,unit,appearance.Felt);
         var center=(tray+trayEnd)*.5f;
         using(fonts.Display?.Push())PokerLabel(draw,"Guild & Gild",center-new Vector2(0,1.55f*tile),tile*.63f,0xffbde7ff);
         PokerLabel(draw,"THE MERCHANT CITY",center-new Vector2(0,.98f*tile),tile*.21f,0xffa6c9d3);
@@ -156,7 +155,7 @@ internal sealed partial class TableWindow
             var offset=rolling?guildDiceMotion[i].Offset(progress,new(tile,tile)):Vector2.Zero;
             var rotation=rolling?guildDiceMotion[i].Rotation(progress,Quaternion.Identity):Quaternion.Identity;
             DrawTrayDie(draw,center+new Vector2((i==0?-.64f:.64f)*tile,-.12f*tile)+offset,tile*.74f,
-                view.Dice[i],rotation,false,TraySkins[^1],null);
+                view.Dice[i],rotation,false,appearance.Skin,appearance.Texture);
         }
         ImGui.SetCursorScreenPos(center+new Vector2(-1.58f,1.16f)*tile);
         ImGui.BeginDisabled(!canAct||view.Phase!="roll");

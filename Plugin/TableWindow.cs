@@ -104,7 +104,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 EndLocalTurn(); ResetAim();
             }
         }
-        help.Draw();
+        help.Draw(fonts);
         DrawBoardTurnReminders(stamp);
         if(!open) { CancelDartGesture(); if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
         PollLobby();
@@ -168,6 +168,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         {
             if(!shown) return;
             DrawNavigation(unit);
+            if(appearanceMode){DrawEndTable();DrawAppearances(unit);return;}
             if(boardMode) { DrawBoardGames(unit); return; }
             if(pokerMode) { DrawPoker(unit); return; }
             if(bowlingMode) { DrawBowling(unit); return; }
@@ -202,7 +203,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
                 var current=match.Options; PickOptions(ref current);
                 PickBreaker(ref current,false);
                 var localTable=current.Table;
-                if(ImGui.Button("Choose table · "+StyleName(localTable))) OpenCollection(1,TableDestination.Local);
+                if(ImGui.Button("Choose table · "+StyleName(localTable))) OpenTableCollection(TableDestination.Local);
                 if(current!=match.Options) { match.Configure(current); localRack=0; localFeed.Clear(); ResetAim(); }
                 if(ImGui.Button("Start rack"))
                 {
@@ -595,15 +596,26 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
     private void ResetAim() { locked=placing=waitingForShot=false; angle=0; ResetShot(); }
     private void ResetShot() { power=60; spinX=spinY=elevation=0; preview=null; layoutChange++; callBall=callPocket=-1; push=false; }
-    private void DrawSettings()
+    private void DrawSettings(float unit)
     {
-        if(ImGui.SmallButton("Settings")) ImGui.OpenPopup("Poolshark settings");
+        if(UtilityButton("Settings",110,unit))
+        {
+            relayDraft=settings.CustomRelay??"";relayError="";
+            ImGui.OpenPopup("Poolshark settings");
+        }
         if(!ImGui.BeginPopup("Poolshark settings")) return;
+        using var readable=fonts.Readable?.Push();
+        DisplayHeading("SETTINGS");
+        AccentText("POOL PRACTICE");
         ImGui.BeginDisabled(IsMatch || practice.Tick>0 || practice.Active);
         var mode=settings.PracticeAimGuide??(settings.PracticeGuides?GuideMode.Full:GuideMode.Off);
         if(PickGuide("Practice shot guides",ref mode))
         { settings.PracticeAimGuide=mode; settings.PracticeGuides=mode==GuideMode.Full; preview=null; saveSettings(); }
         ImGui.EndDisabled();
+        ImGui.Separator();
+        if(ImGui.CollapsingHeader("Darts sensitivity"))DrawDartTuningSettings(unit);
+        if(ImGui.CollapsingHeader("Relay connection"))
+            if(DrawRelaySettingsFields(unit))ImGui.CloseCurrentPopup();
         ImGui.EndPopup();
     }
 
@@ -906,6 +918,7 @@ internal static class SpinLimit
 {
     public static V ClampSpin(this V v) => v.Length>.45?v.Unit*.45:v;
 }
+
 
 
 

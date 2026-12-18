@@ -254,15 +254,13 @@ internal sealed partial class TableWindow
         }
         ImGui.Spacing();AccentText("DICE TRAY");
         float trayW=Math.Max(1,Math.Min(width,500*unit)),trayH=160*unit;var tray=ImGui.GetCursorScreenPos();
-        var felt=TrayFelts[Math.Clamp(settings.FiveDiceFelt,0,TrayFelts.Length-1)];
-        var skin=TraySkins[Math.Clamp(settings.FiveDiceSkin,0,TraySkins.Length-1)];
-        var texture=skin.File is {} file?textures.GetFromFile(Path.Combine(assetDirectory,"DiceSkins",file+".png")).GetWrapOrDefault():null;
-        d.AddRectFilled(tray,tray+new Vector2(trayW,trayH),felt.Felt,8*unit);d.AddRect(tray,tray+new Vector2(trayW,trayH),felt.Rim,8*unit);
+        var appearance=CurrentDiceAppearance();
+        DrawDiceTraySurface(d,tray,new Vector2(trayW,trayH),unit,appearance.Felt);
         float progress=rolling?wyrmMotion.Progress(elapsed):1;
         var offset=rolling?wyrmMotion.Offset(progress,new Vector2(trayW*.7f,trayH)):Vector2.Zero;
         var rotation=rolling?wyrmMotion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
         d.PushClipRect(tray,tray+new Vector2(trayW,trayH),true);
-        if(view.Roll>0)DrawTrayDie(d,tray+new Vector2(trayW/2,trayH/2)+offset,Math.Min(95*unit,trayW*.48f),view.Roll,rotation,false,skin,texture);
+        if(view.Roll>0)DrawTrayDie(d,tray+new Vector2(trayW/2,trayH/2)+offset,Math.Min(95*unit,trayW*.48f),view.Roll,rotation,false,appearance.Skin,appearance.Texture);
         else PokerLabel(d,"Ready to roll",tray+new Vector2(trayW/2,trayH/2),18*unit,0xfff5edcc);
         d.PopClipRect();ImGui.Dummy(new Vector2(trayW,trayH));
         ImGui.BeginDisabled(!canAct||view.Adventure?.Pending==true);

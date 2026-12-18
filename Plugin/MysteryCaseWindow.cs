@@ -97,24 +97,16 @@ internal sealed partial class TableWindow
         float width=Math.Max(1,ImGui.GetContentRegionAvail().X);
         float height=82*unit;
         var draw=ImGui.GetWindowDrawList();
-        draw.AddRectFilled(p,p+new Vector2(width,height),0xff321f42,7*unit);
-        draw.AddRect(p,p+new Vector2(width,height),0xff635884,7*unit);
-        for(int i=0;i<75;i++)
-        {
-            var grain=p+new Vector2(5*unit+(width-10*unit)*((i*59)%79)/79f,
-                5*unit+(height-10*unit)*((i*31)%83)/83f);
-            draw.AddCircleFilled(grain,.65f*unit,0x22ffffff,5);
-        }
+        var appearance=CurrentDiceAppearance();
+        DrawDiceTraySurface(draw,p,new Vector2(width,height),unit,appearance.Felt);
         var center=p+new Vector2(44*unit,height*.47f);
         float faceSize=52*unit;
         float progress=rolling?caseRollMotion.Progress(now-caseRollStarted):1;
         var offset=rolling?caseRollMotion.Offset(progress,new(62*unit,66*unit)):Vector2.Zero;
         var rotation=rolling?caseRollMotion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
-        var skin=TraySkins[Math.Clamp(settings.FiveDiceSkin,0,TraySkins.Length-1)];
-        var texture=skin.File is {} file?textures.GetFromFile(Path.Combine(assetDirectory,"DiceSkins",file+".png")).GetWrapOrDefault():null;
         draw.PushClipRect(p,p+new Vector2(width,height),true);
         draw.AddCircleFilled(center+new Vector2(offset.X,5*unit),faceSize*.45f,0x500a0810);
-        if(mystery.Roll>0)DrawTrayDie(draw,center+offset,faceSize,mystery.Roll,rotation,false,skin,texture);
+        if(mystery.Roll>0)DrawTrayDie(draw,center+offset,faceSize,mystery.Roll,rotation,false,appearance.Skin,appearance.Texture);
         else draw.AddRect(center-new Vector2(faceSize*.5f),center+new Vector2(faceSize*.5f),0xff927689,6*unit);
         draw.PopClipRect();
         ImGui.SetCursorScreenPos(p+new Vector2(84*unit,10*unit));
