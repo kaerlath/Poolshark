@@ -260,8 +260,9 @@ internal sealed partial class TableWindow
         var offset=rolling?wyrmMotion.Offset(progress,new Vector2(trayW*.7f,trayH)):Vector2.Zero;
         var rotation=rolling?wyrmMotion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
         d.PushClipRect(tray,tray+new Vector2(trayW,trayH),true);
-        if(view.Roll>0)DrawTrayDie(d,tray+new Vector2(trayW/2,trayH/2)+offset,Math.Min(95*unit,trayW*.48f),view.Roll,rotation,false,appearance.Skin,appearance.Texture);
-        else PokerLabel(d,"Ready to roll",tray+new Vector2(trayW/2,trayH/2),18*unit,0xfff5edcc);
+        if(view.Roll>0)DrawTrayDie(d,tray+new Vector2(trayW/2,trayH/2)+offset,Math.Min(95*unit,trayW*.48f),view.Roll,rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
+            elapsed-WyrmDiceDuration,unchecked((uint)view.RollNumber));
+        else PokerLabel(d,"Ready to roll",tray+new Vector2(trayW/2,trayH/2),18*unit,appearance.Felt.Text);
         d.PopClipRect();ImGui.Dummy(new Vector2(trayW,trayH));
         ImGui.BeginDisabled(!canAct||view.Adventure?.Pending==true);
         using(fonts.Display?.Push())if(CyanButton("ROLL DICE",new Vector2(trayW,48*unit)))act(new("wyrm-roll"));

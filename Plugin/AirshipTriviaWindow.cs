@@ -298,9 +298,10 @@ internal sealed partial class TableWindow
         if(view.Die>0)
         {
             draw.AddCircleFilled(center+new Vector2(offset.X,size*.37f),size*.45f,0x500a0810);
-            DrawTrayDie(draw,center+offset,size,view.Die,rotation,false,appearance.Skin,appearance.Texture);
+            DrawTrayDie(draw,center+offset,size,view.Die,rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
+                trialRollEnds>0?now-trialRollEnds:-1,unchecked((uint)trialRollStarted));
         }
-        else PokerLabel(draw,"Ready to roll",center,Math.Min(18*unit,width*.085f),0xffdef1f4);
+        else PokerLabel(draw,"Ready to roll",center,Math.Min(18*unit,width*.085f),appearance.Felt.Text);
         draw.PopClipRect();
         ImGui.Dummy(new Vector2(width,height));
         if(view.Phase=="roll")

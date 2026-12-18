@@ -146,8 +146,8 @@ internal sealed partial class TableWindow
         var appearance=CurrentDiceAppearance();
         DrawDiceTraySurface(draw,tray,trayEnd-tray,unit,appearance.Felt);
         var center=(tray+trayEnd)*.5f;
-        using(fonts.Display?.Push())PokerLabel(draw,"Guild & Gild",center-new Vector2(0,1.55f*tile),tile*.63f,0xffbde7ff);
-        PokerLabel(draw,"THE MERCHANT CITY",center-new Vector2(0,.98f*tile),tile*.21f,0xffa6c9d3);
+        using(fonts.Display?.Push())PokerLabel(draw,"Guild & Gild",center-new Vector2(0,1.55f*tile),tile*.63f,appearance.Felt.Text);
+        PokerLabel(draw,"THE MERCHANT CITY",center-new Vector2(0,.98f*tile),tile*.21f,appearance.Felt.Text);
         for(int i=0;i<2;i++)
         {
             float elapsed=now-guildDiceAt;
@@ -155,7 +155,8 @@ internal sealed partial class TableWindow
             var offset=rolling?guildDiceMotion[i].Offset(progress,new(tile,tile)):Vector2.Zero;
             var rotation=rolling?guildDiceMotion[i].Rotation(progress,Quaternion.Identity):Quaternion.Identity;
             DrawTrayDie(draw,center+new Vector2((i==0?-.64f:.64f)*tile,-.12f*tile)+offset,tile*.74f,
-                view.Dice[i],rotation,false,appearance.Skin,appearance.Texture);
+                view.Dice[i],rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
+                guildDiceAt>0?now-guildDiceAt-950:-1,unchecked((uint)(guildDiceAt+i)));
         }
         ImGui.SetCursorScreenPos(center+new Vector2(-1.58f,1.16f)*tile);
         ImGui.BeginDisabled(!canAct||view.Phase!="roll");

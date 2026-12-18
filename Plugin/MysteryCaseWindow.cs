@@ -106,13 +106,16 @@ internal sealed partial class TableWindow
         var rotation=rolling?caseRollMotion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
         draw.PushClipRect(p,p+new Vector2(width,height),true);
         draw.AddCircleFilled(center+new Vector2(offset.X,5*unit),faceSize*.45f,0x500a0810);
-        if(mystery.Roll>0)DrawTrayDie(draw,center+offset,faceSize,mystery.Roll,rotation,false,appearance.Skin,appearance.Texture);
+        if(mystery.Roll>0)DrawTrayDie(draw,center+offset,faceSize,mystery.Roll,rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
+            caseRollStarted>0?now-caseRollStarted-CaseRollDuration:-1,unchecked((uint)caseRollStarted));
         else draw.AddRect(center-new Vector2(faceSize*.5f),center+new Vector2(faceSize*.5f),0xff927689,6*unit);
         draw.PopClipRect();
         ImGui.SetCursorScreenPos(p+new Vector2(84*unit,10*unit));
-        using(fonts.Display?.Push())ImGui.TextColored(0xffa4dcff,rolling?"ROLLING…":mystery.Roll>0?$"{mystery.Roll} MOVES":"READY TO ROLL");
+        using(fonts.Display?.Push())ImGui.TextColored(appearance.Felt.Text,rolling?"ROLLING…":mystery.Roll>0?$"{mystery.Roll} MOVES":"READY TO ROLL");
         ImGui.SetCursorScreenPos(p+new Vector2(84*unit,36*unit));
+        ImGui.PushStyleColor(ImGuiCol.Text,appearance.Felt.Text);
         ImGui.TextWrapped(rolling?"Rolling for movement":mystery.Roll>0?"Select a highlighted square or location.":"Roll to reveal reachable spaces.");
+        ImGui.PopStyleColor();
         ImGui.SetCursorScreenPos(p+new Vector2(0,height+7*unit));
         ImGui.Dummy(Vector2.Zero);
         ImGui.BeginDisabled(!canAct||rolling||mystery.Roll>0||mystery.Stage!=CaseStage.Move);

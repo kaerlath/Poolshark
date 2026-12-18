@@ -60,9 +60,10 @@ internal sealed partial class TableWindow
             var offset=animated?motion.Offset(progress,cell):Vector2.Zero;
             var rotation=animated?motion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
             draw.AddCircleFilled(center+new Vector2(offset.X,8*unit),size*.43f,0x400f1812);
-            DrawTrayDie(draw,center+offset,size,faces[i],rotation,held&&!animated,appearance.Skin,appearance.Texture);
+            DrawTrayDie(draw,center+offset,size,faces[i],rotation,held&&!animated,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
+                !held&&diceAnimationEnd>0?now-diceAnimationEnd:-1,unchecked((uint)(diceAnimationEnd+i)));
             if(held&&!animated)
-                PokerLabel(draw,"HELD",center+new Vector2(0,size*.61f),Math.Min(13*unit,size*.2f),0xffc4f5f5);
+                PokerLabel(draw,"HELD",center+new Vector2(0,size*.61f),Math.Min(13*unit,size*.2f),appearance.Felt.Text);
         }
         draw.PopClipRect();
         ImGui.SetCursorScreenPos(origin+new Vector2(0,trayHeight+6*unit));

@@ -1,5 +1,6 @@
 using Dalamud.Configuration;
 using Poolshark.Core;
+using SharedDice;
 
 namespace Poolshark;
 
@@ -15,6 +16,8 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     // These legacy serialized names now store the shared appearance for every dice game.
     public int FiveDiceSkin { get; set; }
     public int FiveDiceFelt { get; set; }
+    public PipEffect DicePipEffect { get; set; }
+    public TextureEffect DiceTextureEffect { get; set; }
     public List<SavedTournament> TournamentAccess { get; set; }=[];
 }
 

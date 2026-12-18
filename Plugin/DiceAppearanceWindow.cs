@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using SharedDice;
 
 namespace Poolshark;
 internal sealed partial class TableWindow
@@ -30,7 +31,8 @@ internal sealed partial class TableWindow
             var offset=rolling?motion.Offset(progress,new Vector2(stride,height)):Vector2.Zero;
             var rotation=rolling?motion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
             d.AddCircleFilled(center+new Vector2(offset.X,size*.28f),size*.45f,0x400f1812);
-            DrawTrayDie(d,center+offset,size,appearanceFaces[i],rotation,false,appearance.Skin,appearance.Texture);
+            DrawTrayDie(d,center+offset,size,appearanceFaces[i],rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
+                appearanceRollEnd>0?now-appearanceRollEnd:-1,unchecked((uint)(appearanceRollAt+i)));
         }
         d.PopClipRect();
         ImGui.Dummy(new Vector2(width,height));
@@ -42,19 +44,40 @@ internal sealed partial class TableWindow
         AccentText("TRAY FELT");
         using(fonts.Display?.Push())ImGui.TextUnformatted(appearance.Felt.Name);
         ImGui.Spacing();
-        if(CyanButton("TEST ROLL",new Vector2(145*unit,40*unit)))
+        AccentText("ANIMATION EFFECTS");
+        ImGui.SetNextItemWidth(Math.Min(width,210*unit));
+        if(ImGui.BeginCombo("Pips",DiceFaceEffects.Name(appearance.Pips)))
         {
-            appearanceRollAt=now;appearanceRollEnd=now+AppearanceRollDuration;
-            uint seed=(uint)Random.Shared.NextInt64(0,1L<<32);
-            for(int i=0;i<appearanceFaces.Length;i++)
-            {
-                appearanceFaces[i]=Random.Shared.Next(1,7);
-                appearanceMotions[i]=DiceMotion.For(seed,i,appearanceFaces.Length,AppearanceRollDuration);
-            }
+            foreach(var pips in Enum.GetValues<PipEffect>())
+                if(ImGui.Selectable(DiceFaceEffects.Name(pips),pips==appearance.Pips))SetDiceAppearance(pips:pips);
+            ImGui.EndCombo();
         }
-        if(ImGui.GetContentRegionAvail().X>260*unit)ImGui.SameLine();
-        if(ImGui.Button("Restore defaults",new Vector2(0,40*unit)))SetDiceAppearance(0,0);
+        ImGui.SetNextItemWidth(Math.Min(width,210*unit));
+        if(ImGui.BeginCombo("Texture",DiceFaceEffects.Name(appearance.Effect)))
+        {
+            foreach(var effect in Enum.GetValues<TextureEffect>())
+                if(ImGui.Selectable(DiceFaceEffects.Name(effect),effect==appearance.Effect))SetDiceAppearance(effect:effect);
+            ImGui.EndCombo();
+        }
+        ImGui.TextWrapped("Pips return to the rolled value after each effect. Happy Six animates a six into a smile.");
+        ImGui.Spacing();
+        if(CyanButton("TEST ROLL",new Vector2(145*unit,40*unit)))
+            TestAppearanceRoll(now,false);
+        if(width>290*unit)ImGui.SameLine();
+        if(ImGui.Button("Test six",new Vector2(0,40*unit)))TestAppearanceRoll(now,true);
+        if(ImGui.Button("Restore defaults"))SetDiceAppearance(0,0,PipEffect.Static,TextureEffect.Static);
         ImGui.TextWrapped("These preferences are used in Five Dice, Guild & Gild, The Final Final Fantasy, The Bright Trial, and Wyrms & Waygates.");
+    }
+
+    private void TestAppearanceRoll(long now,bool six)
+    {
+        appearanceRollAt=now;appearanceRollEnd=now+AppearanceRollDuration;
+        uint seed=(uint)Random.Shared.NextInt64(0,1L<<32);
+        for(int i=0;i<appearanceFaces.Length;i++)
+        {
+            appearanceFaces[i]=six?6:Random.Shared.Next(1,7);
+            appearanceMotions[i]=DiceMotion.For(seed,i,appearanceFaces.Length,AppearanceRollDuration);
+        }
     }
 
     private void DrawDiceCatalog(float unit)
@@ -62,10 +85,12 @@ internal sealed partial class TableWindow
         AccentText("DICE COLLECTION");
         float width=Math.Max(1,ImGui.GetContentRegionAvail().X);
         float gap=ImGui.GetStyle().ItemSpacing.X;
-        int columns=Math.Clamp((int)((width+gap)/(125*unit+gap)),1,3);
-        float cardWidth=Math.Max(1,(width-(columns-1)*gap)/columns);
+        bool visible=ImGui.BeginChild("##dice-finish-catalog",new Vector2(0,Math.Clamp(ImGui.GetContentRegionAvail().Y*.48f,215*unit,355*unit)),true);
+        float catalogWidth=Math.Max(1,ImGui.GetContentRegionAvail().X);
+        int columns=Math.Clamp((int)((catalogWidth+gap)/(125*unit+gap)),1,3);
+        float cardWidth=Math.Max(1,(catalogWidth-(columns-1)*gap)/columns);
         float cardHeight=109*unit;
-        for(int i=0;i<TraySkins.Length;i++)
+        if(visible)for(int i=0;i<TraySkins.Length;i++)
         {
             if(i%columns!=0)ImGui.SameLine();
             ImGui.PushID(i);
@@ -83,6 +108,7 @@ internal sealed partial class TableWindow
             if(ImGui.IsItemHovered())ImGui.SetTooltip(skin.Name);
             ImGui.PopID();
         }
+        ImGui.EndChild();
         ImGui.Spacing();AccentText("TRAY FELT");
         columns=width>=250*unit?2:1;
         cardWidth=Math.Max(1,(width-(columns-1)*gap)/columns);

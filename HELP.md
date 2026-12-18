@@ -153,3 +153,5 @@ All six support CPU opponents, public rooms, spectators, concessions and rematch
 
 **The Final Final Fantasy (0.21.1).** The investigation board has nine illustrated locations, high-contrast road squares and movement distances, brass entrance markers, matching Skyferry A/B labels, character tokens, and a larger roll control. The exact original movement graph and room spacing are preserved.
 
+
+**Animated dice appearances (0.21.3).** Appearances includes twenty dice finishes, ten tray finishes, Playful Bounce, Chasing Pips, Happy Six, Arcane Shimmer, and Aether Pulse. Effects are optional and can be mixed independently. The fixed result remains visible during pip movement and all pips return to their standard positions. Appearance choices are cosmetic and saved locally. Test Roll and Test Six use the same renderer and rolling motion.
