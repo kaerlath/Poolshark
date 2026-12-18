@@ -118,3 +118,11 @@ Spectators see hand counts, the discard and active color. Hands are private.
 For any board game, choose a CPU difficulty and **Play against computer**.
 The Seats control sets the total seats. All seats except yours are CPU
 players in that local mode.
+
+## Skyline Express and The Bright Trial
+
+Skyline Express supports two to five captains. Draw fleet cards twice (a face-up Wild uses the whole turn), claim airways with matching color cards or choose one color for neutral airways, or take a voyage contract. Wilds substitute for any fleet color. Cards and contracts are private. When a captain has two or fewer airships left, each captain gets a final turn. Completed contracts score their listed value and incomplete contracts lose that value. Two- and three-player games close both parallel corridors when one is claimed.
+
+The Bright Trial supports two to six players. Roll for exact movement along the rings and spokes; choose a highlighted destination. Regular spaces ask a category question, crossroads offer a choice of category, and marked seal spaces award that category's seal on a correct answer. Collect all six, navigate to the Grand Trial in the center, and answer correctly to win. A wrong final answer returns you to a spoke. The computer opponents have three difficulty levels.
+
+Both games support local pass-and-play, computer opponents, public rooms, spectators, concession, and rematches. Use the matching client and relay version.

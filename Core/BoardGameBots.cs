@@ -11,6 +11,8 @@ public sealed partial class BoardGame
             BoardGameKind.CrosswordTiles=>ChooseWordMove(skill),
             BoardGameKind.Mystery=>ChooseMysteryMove(skill,random),
             BoardGameKind.Guild=>ChooseGuildMove(skill),
+            BoardGameKind.Skyline=>ChooseSkylineMove(skill,random),
+            BoardGameKind.BrightTrial=>ChooseBrightTrialMove(skill,random),
             _=>ChooseColorMove(skill,random)
         };
     }
@@ -129,3 +131,4 @@ public sealed partial class BoardGame
         index=-1;return false;
     }
 }
+

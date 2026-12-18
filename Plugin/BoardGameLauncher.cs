@@ -35,7 +35,9 @@ internal sealed partial class TableWindow
         new(BoardGameKind.Guild,BoardGame.GuildTitle,"guild-and-gild.png",
             "Build a fortune across two rings of a fantasy market city.", "2–4 players · Property trading",
             ["Roll and choose a route at a passage.","Buy deeds, bid at auction, and trade with other players.",
-             "Upgrade districts, take contracts, and watch for the Fae Ring."])
+             "Upgrade districts, take contracts, and watch for the Fae Ring."]),
+        new(BoardGameKind.Skyline,BoardGame.SkylineTitle,"skyline-express.png","Connect Eorzea and the Far East with fleets of airships. Compete for airways and complete voyage contracts.","2–5 players · Strategy and private contracts",["Draw matching fleet cards or deploy airships.","Connect ports through your own airways.","Score routes and fulfilled contracts when the last flights begin."]),
+        new(BoardGameKind.BrightTrial,BoardGame.BrightTrialTitle,"the-bright-trial.png","Collect six seals by answering trivia, then navigate to the Grand Trial at the heart of the board.","2–6 players · Trivia and movement",["Roll a die and choose a reachable space.","Earn each category seal at its challenge space.","Enter the center with all six seals and answer the final question."])
     ];
 
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
@@ -147,8 +149,7 @@ internal sealed partial class TableWindow
         DisplayHeading("Start playing");
         ImGui.TextUnformatted("Seats");
         ImGui.SetNextItemWidth(-1);
-        ImGui.SliderInt("##board-seats",ref boardSeats,selectedBoardGame==BoardGameKind.Mystery?3:2,
-            selectedBoardGame is BoardGameKind.CrosswordTiles or BoardGameKind.Guild?4:6);
+        ImGui.SliderInt("##board-seats",ref boardSeats,BoardGame.MinimumBoardSeats(selectedBoardGame),BoardGame.MaximumBoardSeats(selectedBoardGame));
         if(selectedBoardGame==BoardGameKind.Guild)DrawGuildFormat();
         ImGui.TextUnformatted("CPU difficulty");
         ImGui.SetNextItemWidth(-1);
@@ -228,4 +229,6 @@ internal sealed partial class TableWindow
     }
 
 }
+
+
 

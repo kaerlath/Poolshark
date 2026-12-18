@@ -52,10 +52,10 @@ internal sealed partial class TableWindow
         int resultViewer=state.CompletedViewer??viewer;
         string Player(int seat)=>state.CompletedPlayers is { } names?names[seat]:live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
         const string heading="CROSSWORD TILES";
-        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild))AccentText(heading);
+        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         bool canAct=!state.Finished&&!waiting&&viewer==actor&&(live is null||online.Connected);
-        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild))
+        if(state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))
         {
             if(state.Finished)
                 ImGui.TextWrapped(state.Winners.Length==0?"Game over":
@@ -143,6 +143,8 @@ internal sealed partial class TableWindow
                 canAct=false;
             }
             if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
+            else if(state.Kind==BoardGameKind.Skyline)DrawSkyline(state,viewer,canAct,unit,Player,Act);
+            else if(state.Kind==BoardGameKind.BrightTrial)DrawBrightTrial(state,viewer,canAct,unit,Player,Act);
             else if(state.Kind==BoardGameKind.ColorMatch)DrawColorMatch(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
             else DrawMystery(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
         }
@@ -151,7 +153,8 @@ internal sealed partial class TableWindow
     private void ChooseBoardGame(BoardGameKind kind)
     {
         if(kind==selectedBoardGame)return;
-        selectedBoardGame=kind;localBoard=null;boardBotTask=null;boardSeats=Math.Clamp(boardSeats,kind==BoardGameKind.Mystery?3:2,kind is BoardGameKind.CrosswordTiles or BoardGameKind.Guild?4:6);ResetBoardDraft();
+        selectedBoardGame=kind;localBoard=null;boardBotTask=null;boardSeats=Math.Clamp(boardSeats,BoardGame.MinimumBoardSeats(kind),BoardGame.MaximumBoardSeats(kind));ResetBoardDraft();
     }
 
 }
+

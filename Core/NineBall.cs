@@ -18,14 +18,14 @@ public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Ski
         (Darts is null || (Enum.IsDefined(Darts.Value)&&!Doubles&&ShotClockSeconds==0&&Game==GameKind.EightBall&&Skill==Skill.Slop)) &&
         (Game!=GameKind.NineBall || Skill==Skill.Slop) &&
         (Bowling is null || Enum.IsDefined(Bowling.Value)&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0) && (PokerBots==0||Poker is int cap&&PokerBots>=0&&PokerBots<cap) && (Poker is null || Poker is >=2 and <=10 && Bowling is null&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0) &&
-        (BoardGame is null || Enum.IsDefined(BoardGame.Value)&&(BoardGame!=BoardGameKind.Guild||GuildRounds is 0 or 8 or 12 or 16)&&BoardSeats>=(BoardGame==BoardGameKind.Mystery?3:2)&&BoardSeats<=(BoardGame is BoardGameKind.CrosswordTiles or BoardGameKind.Guild?4:6)&&Poker is null&&Bowling is null&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0);
+        (BoardGame is null || Enum.IsDefined(BoardGame.Value)&&(BoardGame!=BoardGameKind.Guild||GuildRounds is 0 or 8 or 12 or 16)&&BoardSeats>=Poolshark.Core.BoardGame.MinimumBoardSeats(BoardGame.Value)&&BoardSeats<=Poolshark.Core.BoardGame.MaximumBoardSeats(BoardGame.Value)&&Poker is null&&Bowling is null&&Darts is null&&!Doubles&&!WinnerStays&&ShotClockSeconds==0);
     public int Breaker(int rack) => Break switch
     {
         BreakChoice.First=>0,BreakChoice.Second=>1,
         BreakChoice.Random=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(2),
         _=>(rack-1)%2
     };
-    public string GameLabel => BoardGame is { } board?(board switch {BoardGameKind.FiveDice=>"Five Dice",BoardGameKind.CrosswordTiles=>"Crossword Tiles",BoardGameKind.Mystery=>Poolshark.Core.BoardGame.MysteryTitle,BoardGameKind.Guild=>Poolshark.Core.BoardGame.GuildTitle,_=>Poolshark.Core.BoardGame.GemsTitle}):Poker is not null?"Texas Hold'em":Bowling is not null?"Bowling":Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
+    public string GameLabel => BoardGame is { } board?(board switch {BoardGameKind.FiveDice=>"Five Dice",BoardGameKind.CrosswordTiles=>"Crossword Tiles",BoardGameKind.Mystery=>Poolshark.Core.BoardGame.MysteryTitle,BoardGameKind.Guild=>Poolshark.Core.BoardGame.GuildTitle,BoardGameKind.Skyline=>Poolshark.Core.BoardGame.SkylineTitle,BoardGameKind.BrightTrial=>Poolshark.Core.BoardGame.BrightTrialTitle,_=>Poolshark.Core.BoardGame.GemsTitle}):Poker is not null?"Texas Hold'em":Bowling is not null?"Bowling":Darts is not null?"Darts 501":Game==GameKind.NineBall?"9-ball":"8-ball";
     public string SkillLabel => BoardGame is not null?"Board Games":Poker is not null?"No-limit / Play chips":Bowling is not null?"Ten-pin":Darts is not null?"Double out":Game==GameKind.NineBall?"Standard":Skill switch
         { Skill.CallEightPocket=>"Call the 8 pocket",Skill.CallBallAndPocket=>"Call ball + pocket",_=>"Slop" };
 }
@@ -71,6 +71,7 @@ public static class NineBall
         return new(next with { Shooter=potted?s.Shooter:opponent,PushAvailable=isBreak },Foul.None);
     }
 }
+
 
 
 
