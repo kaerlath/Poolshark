@@ -200,6 +200,17 @@ internal sealed partial class TableWindow
         if(view.Die==0||state.Finished)trialRollEnds=0;
         bool rolling=now<trialRollEnds;
         PartyHeading(rolling?state with {Message="Rolling for movement…"}:state,viewer,player);
+        if(view.LastAnswer is {} result)
+        {
+            AccentText("LAST ANSWER");
+            ImGui.TextWrapped($"{player(result.Seat)} · {(result.Correct?"Correct":"Incorrect")} · {result.Answer}");
+            if(result.SealAwarded)
+            {
+                using(fonts.Display?.Push())ImGui.TextColored(TrialPalette[result.Category],$"SEAL EARNED · {BoardGame.TrialCategories[result.Category]}");
+                ImGui.TextUnformatted($"{result.SealCount}/6 collected");
+            }
+            else if(result.Correct&&result.Category>=0)ImGui.TextWrapped($"{BoardGame.TrialCategories[result.Category]} seal already collected.");
+        }
         bool columns=ImGui.GetContentRegionAvail().X>=720*unit;
         if(ImGui.BeginChild("##trial-layout",Vector2.Zero,false))
         {
@@ -295,7 +306,7 @@ internal sealed partial class TableWindow
             draw.AddCircle(at,r,available?0xffd3ffff:0xff271e22,24,available?3*unit:2*unit);
             if(space.Seal)draw.AddCircle(at,r+3*unit,0xff6ed5ff,24,2*unit);
             PokerLabel(draw,centerNode?"TRIAL":space.Category<0?"+":BoardGame.TrialCategories[space.Category][..1],at,Math.Min(size*.025f,20*unit),0xff30251d);
-            if(hovered&&Vector2.Distance(mouse,at)<r){chosen=i;ImGui.SetTooltip(centerNode?"Grand Trial · collect all six seals":space.Category<0?"Choose a category":BoardGame.TrialCategories[space.Category]+(space.Seal?" seal challenge":" question"));}
+            if(hovered&&Vector2.Distance(mouse,at)<r){chosen=i;ImGui.SetTooltip(centerNode?"Grand Trial · collect all six seals":space.Category<0?"Choose a category · correct answers earn its seal":BoardGame.TrialCategories[space.Category]+" question · earn its seal if uncollected");}
         }
         for(int seat=0;seat<view.Positions.Length;seat++)
         {
@@ -308,6 +319,7 @@ internal sealed partial class TableWindow
     private void DrawTrialDetails(BoardGameView state,BrightTrialView view,bool canAct,Func<int,string> player,Action<BoardMove> act)
     {
         AccentText("SIX SEALS");
+        ImGui.TextWrapped("Answer a question correctly to collect its category seal.");
         for(int c=0;c<6;c++){ImGui.TextColored(new Vector4((TrialPalette[c]&255)/255f,((TrialPalette[c]>>8)&255)/255f,((TrialPalette[c]>>16)&255)/255f,1),$"{BoardGame.TrialCategories[c][..1]} · {BoardGame.TrialCategories[c]}");}
         for(int s=0;s<state.SeatCount;s++)
         {
@@ -330,12 +342,16 @@ internal sealed partial class TableWindow
         else if(view.Question is {} q)
         {
             AccentText(view.Category<0?"GRAND TRIAL":BoardGame.TrialCategories[view.Category].ToUpperInvariant());
+            if(view.Category>=0)ImGui.TextWrapped((view.Seals[state.Turn]&(1<<view.Category))==0?$"Correct answer earns the {BoardGame.TrialCategories[view.Category]} seal.":"This category seal is already collected.");
             ImGui.TextWrapped(q.Text);
             for(int i=0;i<q.Answers.Length;i++)if(ImGui.Button($"{q.Answers[i]}##answer{i}",new Vector2(-1,0)))act(new("trial-answer",i));
         }
         ImGui.EndDisabled();
-        ImGui.Separator();ImGui.TextWrapped("Double-bordered spaces award seals. Collect all six and reach the Grand Trial with an exact roll.");
+        ImGui.Separator();
+        ImGui.TextWrapped("Collect all six category seals and reach the Grand Trial with an exact roll.");
     }
 }
+
+
 
 

@@ -37,7 +37,7 @@ internal sealed partial class TableWindow
             ["Roll and choose a route at a passage.","Buy deeds, bid at auction, and trade with other players.",
              "Upgrade districts, take contracts, and watch for the Fae Ring."]),
         new(BoardGameKind.Skyline,BoardGame.SkylineTitle,"skyline-express.png","Connect Eorzea and the Far East with fleets of airships. Compete for airways and complete voyage contracts.","2–5 players · Strategy and private contracts",["Draw matching fleet cards or deploy airships.","Connect ports through your own airways.","Score routes and fulfilled contracts when the last flights begin."]),
-        new(BoardGameKind.BrightTrial,BoardGame.BrightTrialTitle,"the-bright-trial.png","Collect six seals by answering trivia, then navigate to the Grand Trial at the heart of the board.","2–6 players · Trivia and movement",["Roll a die and choose a reachable space.","Earn each category seal at its challenge space.","Enter the center with all six seals and answer the final question."])
+        new(BoardGameKind.BrightTrial,BoardGame.BrightTrialTitle,"the-bright-trial.png","Collect six seals by answering trivia, then navigate to the Grand Trial at the heart of the board.","2–6 players · Trivia and movement",["Roll a die and choose a reachable space.","Answer correctly on any question space to earn its category seal.","Enter the center with all six seals and answer the final question."])
     ];
 
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
@@ -229,6 +229,7 @@ internal sealed partial class TableWindow
     }
 
 }
+
 
 
 

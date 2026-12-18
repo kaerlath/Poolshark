@@ -3,6 +3,50 @@ using Poolshark.Core;
 static class AirshipTriviaChecks
 {
     private static void Require(bool condition,string message){if(!condition)throw new Exception(message);}
+    private sealed class AnswerRandom(bool correct):Random(42) { public override double NextDouble()=>correct?0:0.99; }
+    private static void CheckTrialSeals()
+    {
+        var game=new BoardGame(BoardGameKind.BrightTrial,2);
+        bool ordinary=false,crossroads=false,duplicate=false,incorrect=false;
+        for(int step=0;step<100&&!game.Finished&&!(ordinary&&crossroads&&duplicate&&incorrect);step++)
+        {
+            int seat=game.Turn;
+            Require(game.Apply(seat,new("trial-roll"),out _),"Roll for seal test");
+            var before=game.View(seat).BrightTrial!;
+            int oldMask=before.Seals[seat];
+            Require(before.LastAnswer==game.View(-1).BrightTrial!.LastAnswer,"Persistent public result");
+            int target=before.Destinations.FirstOrDefault(i=>BoardGame.TrialSpaces[i].Category>=0&&!BoardGame.TrialSpaces[i].Seal,-1);
+            if(ordinary)
+            {
+                int intersection=before.Destinations.FirstOrDefault(i=>BoardGame.TrialSpaces[i].Category==-1,-1);
+                if(intersection>=0)target=intersection;
+            }
+            if(target<0)target=before.Destinations.First(i=>i!=BoardGame.TrialCenter);
+            Require(game.Apply(seat,new("trial-move",target),out _),"Move to question");
+            bool cross=BoardGame.TrialSpaces[target].Category==-1;
+            if(cross)
+            {
+                int category=Enumerable.Range(0,6).FirstOrDefault(c=>!crossroads?(oldMask&(1<<c))==0:(oldMask&(1<<c))!=0,-1);
+                if(category<0)category=0;
+                Require(game.Apply(seat,new("trial-category",category),out _),"Choose crossroads category");
+            }
+            int asked=game.View(seat).BrightTrial!.Category;
+            bool correct=ordinary&&seat==1&&!incorrect?false:true;
+            var answer=game.ChooseBotMove(ComputerSkill.Advanced,new AnswerRandom(correct));
+            Require(game.Apply(seat,answer,out _),"Answer accepted");
+            int expected=correct?oldMask|(1<<asked):oldMask;
+            var result=game.View(-1);
+            Require(result.BrightTrial!.Seals[seat]==expected&&result.Totals[seat]==System.Numerics.BitOperations.PopCount((uint)expected),"Correct category earns exactly one seal");
+            Require(result.BrightTrial.LastAnswer is {} last&&last.Correct==correct&&last.SealAwarded==(expected!=oldMask)&&last.Category==asked&&last.SealCount==result.Totals[seat],"Public answer award feedback");
+            if(correct&&expected!=oldMask&&!cross&&!BoardGame.TrialSpaces[target].Seal)ordinary=true;
+            if(correct&&expected!=oldMask&&cross)crossroads=true;
+            if(correct&&expected==oldMask)duplicate=true;
+            if(!correct)incorrect=true;
+        }
+        Require(ordinary&&crossroads&&duplicate&&incorrect,"All seal award scenarios exercised");
+        Console.WriteLine("PASS ordinary and crossroads seal awards, duplicate and wrong answers, public feedback");
+    }
+
     public static void Run()
     {
         Require(!new MatchOptions(BoardGame:BoardGameKind.Skyline,BoardSeats:6).Valid&&new MatchOptions(BoardGame:BoardGameKind.BrightTrial,BoardSeats:6).Valid,"Seat limits");
@@ -11,6 +55,7 @@ static class AirshipTriviaChecks
         Require(BoardGame.SkyRoutes.Select(r=>r.Length).Distinct().Count()==6,"Route lengths");
         Require(BoardGame.TrialSpaces.Length==61&&BoardGame.TrialSpaces.Count(s=>s.Seal)==6,"Trial layout");
         Require(BoardGame.TrialSpaces[BoardGame.TrialCenter].Links.Length==4,"Four center approaches");
+        CheckTrialSeals();
         foreach(var kind in new[]{BoardGameKind.Skyline,BoardGameKind.BrightTrial})
         {
             var game=new BoardGame(kind,3);var random=new Random(9283);
@@ -73,6 +118,7 @@ static class AirshipTriviaChecks
         Console.WriteLine("Skyline and Bright Trial checks passed.");
     }
 }
+
 
 
 

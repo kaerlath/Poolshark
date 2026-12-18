@@ -6,7 +6,8 @@ public sealed record SkyContract(int A,int B,int Points);
 public sealed record SkylineView(int[] Owners,int[] Fleets,int[] HandCounts,int[] ContractCounts,int[]? Hand,int[] Market,SkyContract[]? Contracts,bool[]? Connected,int Deck,int ContractDeck,int FinalTurns,int Draws);
 public sealed record TrialSpace(float X,float Y,int Category,bool Seal,int[] Links);
 public sealed record TrialQuestion(string Text,string[] Answers);
-public sealed record BrightTrialView(int[] Positions,int[] Seals,int Die,int[] Destinations,string Phase,TrialQuestion? Question,int Category);
+public sealed record TrialAnswerResult(int Seat,int Category,bool Correct,bool SealAwarded,string Answer,int SealCount);
+public sealed record BrightTrialView(int[] Positions,int[] Seals,int Die,int[] Destinations,string Phase,TrialQuestion? Question,int Category,TrialAnswerResult? LastAnswer=null);
 public sealed partial class BoardGame
 {
     public const string SkylineTitle="Skyline Express", BrightTrialTitle="The Bright Trial";
@@ -191,6 +192,7 @@ public sealed partial class BoardGame
     private int[] trialPositions=[],trialSeals=[];
     private int trialDie,trialCategory,trialQuestion=-1;
     private string trialPhase="roll";
+    private TrialAnswerResult? trialLastAnswer;
     private readonly HashSet<int> trialUsed=[];
     private void InitializeBrightTrial(){trialPositions=Enumerable.Range(0,seats).Select(i=>i*32/seats).ToArray();trialSeals=new int[seats];}
     private int[] TrialDestinations()
@@ -208,7 +210,7 @@ public sealed partial class BoardGame
         Walk(trialPositions[turn],trialDie);return result.Order().ToArray();
     }
     private BrightTrialView BrightTrialSnapshot()=>new([..trialPositions],[..trialSeals],trialDie,trialPhase=="move"?TrialDestinations():[],trialPhase,
-        trialPhase=="answer"?new(TrialQuestions[trialQuestion].Text,[..TrialQuestions[trialQuestion].Answers]):null,trialCategory);
+        trialPhase=="answer"?new(TrialQuestions[trialQuestion].Text,[..TrialQuestions[trialQuestion].Answers]):null,trialCategory,trialLastAnswer);
     private void TrialChooseQuestion(int category)
     {
         trialCategory=category;int[] candidates=Enumerable.Range(0,TrialQuestions.Length).Where(i=>(category<0||TrialQuestions[i].Category==category)&&!trialUsed.Contains(i)).ToArray();
@@ -233,9 +235,16 @@ public sealed partial class BoardGame
         if(move.Kind=="trial-answer"&&trialPhase=="answer"&&move.Value>=0&&move.Value<TrialQuestions[trialQuestion].Answers.Length)
         {
             var q=TrialQuestions[trialQuestion];bool correct=move.Value==q.Correct;
+            bool final=trialPositions[seat]==TrialCenter;
+            bool awarded=correct&&!final&&(trialSeals[seat]&(1<<trialCategory))==0;
+            if(awarded)trialSeals[seat]|=1<<trialCategory;
+            int sealCount=System.Numerics.BitOperations.PopCount((uint)trialSeals[seat]);
+            scores[seat]=sealCount;
+            trialLastAnswer=new(seat,trialCategory,correct,awarded,q.Answers[q.Correct],sealCount);
             message=$"Seat {seat+1}: {(correct?"Correct":"Incorrect")}. Answer: {q.Answers[q.Correct]}.";
-            if(correct&&trialPositions[seat]==TrialCenter){scores[seat]=7;finished=true;return true;}
-            if(correct&&TrialSpaces[trialPositions[seat]].Seal){trialSeals[seat]|=1<<trialCategory;scores[seat]=System.Numerics.BitOperations.PopCount((uint)trialSeals[seat]);}
+            if(awarded)message+=$" Earned the {TrialCategories[trialCategory]} seal ({sealCount}/6).";
+            else if(correct&&!final)message+=$" {TrialCategories[trialCategory]} seal already collected ({sealCount}/6).";
+            if(correct&&final){scores[seat]=7;finished=true;return true;}
             if(trialPositions[seat]==TrialCenter)trialPositions[seat]=57;
             TrialEnd();return true;
         }
@@ -244,7 +253,11 @@ public sealed partial class BoardGame
     private BoardMove ChooseBrightTrialMove(ComputerSkill skill,Random random)
     {
         if(trialPhase=="roll")return new("trial-roll");
-        if(trialPhase=="category")return new("trial-category",random.Next(6));
+        if(trialPhase=="category")
+        {
+            var missing=Enumerable.Range(0,6).Where(c=>(trialSeals[turn]&(1<<c))==0).ToArray();
+            return new("trial-category",skill!=ComputerSkill.Beginner&&missing.Length>0?missing[random.Next(missing.Length)]:random.Next(6));
+        }
         if(trialPhase=="answer")
         {
             var q=TrialQuestions[trialQuestion];double chance=skill switch{ComputerSkill.Beginner=>.40,ComputerSkill.Intermediate=>.65,_=>.85};
@@ -258,7 +271,7 @@ public sealed partial class BoardGame
             while(queue.TryDequeue(out var p))
             {
                 var n=TrialSpaces[p.Item1];
-                if(trialSeals[turn]==63?p.Item1==TrialCenter:n.Seal&&(trialSeals[turn]&(1<<n.Category))==0)return p.Item2;
+                if(trialSeals[turn]==63?p.Item1==TrialCenter:n.Category==-1||n.Category>=0&&(trialSeals[turn]&(1<<n.Category))==0)return p.Item2;
                 foreach(int next in n.Links)if((next!=TrialCenter||trialSeals[turn]==63)&&seen.Add(next))queue.Enqueue((next,p.Item2+1));
             }
             return 100;
@@ -266,5 +279,6 @@ public sealed partial class BoardGame
         return new("trial-move",moves.MinBy(GoalDistance));
     }
 }
+
 
 
