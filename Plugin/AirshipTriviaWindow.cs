@@ -9,6 +9,7 @@ internal sealed partial class TableWindow
     private int skySelected,skyColor;
     private static readonly uint[] SkyPalette=[0xff6560e4,0xff5dc1ea,0xff83ba68,0xffe6b854,0xffdd83aa,0xffc8e6f1,0xff5d96dd,0xff817566,0xffeab7bb,0xff919a9b];
     private static readonly uint[] TrialPalette=[0xffd8cd83,0xff91cea0,0xffc1a2df,0xff7ac5eb,0xffe5abb3,0xff869ae6];
+    private static readonly (string Name,uint Color)[] SkyCaptainColors=[("Cyan",0xffffdc4c),("Coral",0xff6f66ff),("Gold",0xff57dcff),("Violet",0xfffc8aca),("Emerald",0xff80ed78)];
     private static readonly uint[] SeatPalette=[0xfff1ea8c,0xff6cb4f0,0xffeaa9db,0xff87d2a2,0xffb3c3f3,0xffa9a9fa];
 
     private void PartyHeading(BoardGameView state,int viewer,Func<int,string> player)
@@ -23,6 +24,7 @@ internal sealed partial class TableWindow
         if(state.Skyline is not {} view)return;
         PartyHeading(state,viewer,player);
         ImGui.TextUnformatted($"{BoardGame.SkyPorts.Length} skyports · {BoardGame.SkyRoutes.Length} airways · {view.ContractDeck} contracts available");
+        ImGui.TextDisabled("Segmented = open  |  Solid, numbered = claimed by captain");
         float avail=ImGui.GetContentRegionAvail().X;
         bool columns=avail>=850*unit;
         if(ImGui.BeginChild("##skyline-view",Vector2.Zero,false))
@@ -31,14 +33,14 @@ internal sealed partial class TableWindow
             {
                 ImGui.TableSetupColumn("Chart",ImGuiTableColumnFlags.WidthStretch,3);
                 ImGui.TableSetupColumn("Captain",ImGuiTableColumnFlags.WidthStretch,1);
-                ImGui.TableNextColumn();DrawSkylineMap(view,unit);DrawFleetCards(view,canAct,unit,act);
+                ImGui.TableNextColumn();DrawSkylineMap(view,unit,player);DrawFleetCards(view,canAct,unit,act);
                 ImGui.TableNextColumn();DrawSkylineDetails(state,view,viewer,canAct,player,act);ImGui.EndTable();
             }
-            else{DrawSkylineMap(view,unit);DrawFleetCards(view,canAct,unit,act);DrawSkylineDetails(state,view,viewer,canAct,player,act);}
+            else{DrawSkylineMap(view,unit,player);DrawFleetCards(view,canAct,unit,act);DrawSkylineDetails(state,view,viewer,canAct,player,act);}
         }
         ImGui.EndChild();
     }
-    private void DrawSkylineMap(SkylineView view,float unit)
+    private void DrawSkylineMap(SkylineView view,float unit,Func<int,string> player)
     {
         float w=Math.Max(100,ImGui.GetContentRegionAvail().X),h=w/1.5f;
         var p=ImGui.GetCursorScreenPos();var size=new Vector2(w,h);
@@ -56,8 +58,13 @@ internal sealed partial class TableWindow
             draw.AddRect(a,b,0xff9b9e7c,25*unit);
         }
         int targeted=-1;float distance=10*unit;
+        // Draw open airways first so claimed routes remain prominent at crossings.
+        for(int pass=0;pass<2;pass++)
         for(int i=0;i<BoardGame.SkyRoutes.Length;i++)
         {
+            int owner=view.Owners[i];
+            bool claimed=owner>=0;
+            if(claimed!=(pass==1))continue;
             var r=BoardGame.SkyRoutes[i];var a=At(r.A);var b=At(r.B);
             var dir=Vector2.Normalize(b-a);var perp=new Vector2(-dir.Y,dir.X);
             a+=perp*r.Offset*5*unit+dir*9*unit;b+=perp*r.Offset*5*unit-dir*9*unit;
@@ -66,13 +73,34 @@ internal sealed partial class TableWindow
                 var delta=b-a;float t=Math.Clamp(Vector2.Dot(mouse-a,delta)/delta.LengthSquared(),0,1);
                 float d=Vector2.Distance(mouse,a+delta*t);if(d<distance){targeted=i;distance=d;}
             }
-            if(i==skySelected)draw.AddLine(a,b,0xffb9f5ff,10*unit);
-            uint color=view.Owners[i]>=0?SeatPalette[view.Owners[i]]:SkyPalette[r.Color];
-            for(int k=0;k<r.Length;k++)
+            if(claimed)
             {
-                var start=Vector2.Lerp(a,b,(k+.07f)/r.Length);var end=Vector2.Lerp(a,b,(k+.93f)/r.Length);
-                draw.AddLine(start,end,0xff30251d,7*unit);draw.AddLine(start,end,color,4.8f*unit);
-                if(view.Owners[i]>=0)draw.AddCircleFilled((start+end)*.5f,2.5f*unit,0xffe9f3f7);
+                uint ownerColor=SkyCaptainColors[owner].Color;
+                if(i==skySelected)draw.AddLine(a,b,0xffeeece0,12*unit);
+                draw.AddLine(a,b,0xff18202a,9.5f*unit);
+                draw.AddLine(a,b,ownerColor,7*unit);
+                // Fine, dark separators keep the route's fleet length readable.
+                for(int k=1;k<r.Length;k++)
+                {
+                    var point=Vector2.Lerp(a,b,(float)k/r.Length);
+                    draw.AddLine(point-perp*2.5f*unit,point+perp*2.5f*unit,0xff27303d,1.2f*unit);
+                }
+                float markerPosition=r.Offset<0?.36f:r.Offset>0?.64f:.5f;
+                var marker=Vector2.Lerp(a,b,markerPosition);
+                float radius=7*unit;
+                draw.AddCircleFilled(marker,radius+1.5f*unit,0xff19232c,18);
+                draw.AddCircleFilled(marker,radius,ownerColor,18);
+                PokerLabel(draw,(owner+1).ToString(),marker,10*unit,0xff18212b);
+            }
+            else
+            {
+                if(i==skySelected)draw.AddLine(a,b,0xffeeece0,9*unit);
+                for(int k=0;k<r.Length;k++)
+                {
+                    var start=Vector2.Lerp(a,b,(k+.10f)/r.Length);var end=Vector2.Lerp(a,b,(k+.90f)/r.Length);
+                    draw.AddLine(start,end,0xff30251d,6*unit);
+                    draw.AddLine(start,end,SkyPalette[r.Color],3.6f*unit);
+                }
             }
         }
         for(int i=0;i<BoardGame.SkyPorts.Length;i++)
@@ -86,7 +114,9 @@ internal sealed partial class TableWindow
         if(targeted>=0)
         {
             var r=BoardGame.SkyRoutes[targeted];
-            ImGui.SetTooltip($"{BoardGame.SkyPorts[r.A].Name} → {BoardGame.SkyPorts[r.B].Name} · {r.Length} {BoardGame.FleetColors[r.Color]}");
+            int owner=view.Owners[targeted];
+            string status=owner>=0?$"Claimed by {player(owner)} ({SkyCaptainColors[owner].Name})":$"Available · {BoardGame.FleetColors[r.Color]} cards";
+            ImGui.SetTooltip($"{BoardGame.SkyPorts[r.A].Name} → {BoardGame.SkyPorts[r.B].Name} · {r.Length} airships\n{status}");
             if(ImGui.IsMouseClicked(ImGuiMouseButton.Left)){skySelected=targeted;skyColor=r.Color==9?0:r.Color;}
         }
     }
@@ -128,7 +158,21 @@ internal sealed partial class TableWindow
     private void DrawSkylineDetails(BoardGameView state,SkylineView view,int viewer,bool canAct,Func<int,string> player,Action<BoardMove> act)
     {
         AccentText("CAPTAINS");
-        for(int i=0;i<state.SeatCount;i++)ImGui.TextWrapped($"{player(i)} · {state.Totals[i]} pts · {view.Fleets[i]} airships · {view.HandCounts[i]} cards{(state.Conceded[i]?" · Conceded":"")}");
+        for(int i=0;i<state.SeatCount;i++)
+        {
+            var captain=SkyCaptainColors[i];
+            var marker=ImGui.GetCursorScreenPos();
+            float badge=ImGui.GetFrameHeight();
+            var draw=ImGui.GetWindowDrawList();
+            draw.AddCircleFilled(marker+new Vector2(badge/2),badge*.44f,captain.Color,20);
+            PokerLabel(draw,(i+1).ToString(),marker+new Vector2(badge/2),badge*.60f,0xff19232c);
+            ImGui.Dummy(new Vector2(badge));
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.Text,captain.Color);
+            using(fonts.Display?.Push())ImGui.TextWrapped(player(i)+(state.Turn==i&&!state.Finished?" · to play":""));
+            ImGui.PopStyleColor();
+            ImGui.TextWrapped($"{captain.Name} · {state.Totals[i]} pts · {view.Fleets[i]} airships · {view.HandCounts[i]} cards{(state.Conceded[i]?" · Conceded":"")}");
+        }
         if(view.FinalTurns>=0)ImGui.TextWrapped($"Final flights · {view.FinalTurns} turns remaining");
         ImGui.Separator();AccentText("VOYAGE CONTRACTS");
         if(view.Contracts is {} contracts)
@@ -156,7 +200,11 @@ internal sealed partial class TableWindow
         }
         route=BoardGame.SkyRoutes[skySelected];
         ImGui.TextWrapped($"{route.Length} airships · {BoardGame.FleetColors[route.Color]}");
-        if(view.Owners[skySelected]>=0)ImGui.TextWrapped($"Claimed by {player(view.Owners[skySelected])}");
+        if(view.Owners[skySelected]>=0)
+        {
+            int owner=view.Owners[skySelected];
+            ImGui.TextColored(SkyCaptainColors[owner].Color,$"Claimed by {player(owner)} ({SkyCaptainColors[owner].Name})");
+        }
         if(route.Color==9)
         {
             if(ImGui.BeginCombo("Fleet color",BoardGame.FleetColors[Math.Clamp(skyColor,0,7)]))
@@ -351,6 +399,8 @@ internal sealed partial class TableWindow
         ImGui.TextWrapped("Collect all six category seals and reach the Grand Trial with an exact roll.");
     }
 }
+
+
 
 
 

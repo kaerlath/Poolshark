@@ -121,10 +121,11 @@ players in that local mode.
 
 ## Skyline Express and The Bright Trial
 
-Skyline Express supports two to five captains. Draw fleet cards twice (a face-up Wild uses the whole turn), claim airways with matching color cards or choose one color for neutral airways, or take a voyage contract. Wilds substitute for any fleet color. Cards and contracts are private. When a captain has two or fewer airships left, each captain gets a final turn. Completed contracts score their listed value and incomplete contracts lose that value. Two- and three-player games close both parallel corridors when one is claimed.
+Skyline Express supports two to five captains. Draw fleet cards twice (a face-up Wild uses the whole turn), claim airways with matching color cards or choose one color for neutral airways, or take a voyage contract. Wilds substitute for any fleet color. Open airways use thin segmented fleet-card colors. Claimed airways use a thick continuous captain color with a numbered owner marker matching the captain list. Hover on an airway to see its owner. Cards and contracts are private. When a captain has two or fewer airships left, each captain gets a final turn. Completed contracts score their listed value and incomplete contracts lose that value. Two- and three-player games close both parallel corridors when one is claimed.
 
 The Bright Trial supports two to six players. Roll the animated movement die in the tray. Once it settles, choose a highlighted destination exactly that many spaces away. Regular spaces ask a category question and crossroads offer a choice of category. Every correct answer earns that category's seal if it has not already been collected. Collect all six, navigate to the Grand Trial in the center, and answer correctly to win. A wrong final answer returns you to a spoke. The computer opponents have three difficulty levels.
 
 Both games support local pass-and-play, computer opponents, public rooms, spectators, concession, and rematches. Use the matching client and relay version.
+
 
 
