@@ -64,18 +64,19 @@ internal sealed partial class TableWindow
         }
         bool animating=state.Kind==BoardGameKind.Wyrms&&now<wyrmAnimationEnds||state.Kind==BoardGameKind.AetherFour&&now<fourAnimationEnds;
         DisplayHeading(ClassicTitle(state.Kind));
-        AccentText(state.Finished?(state.Winners.Length==1?$"{player(state.Winners[0])} wins":state.Winners.Length==state.SeatCount?"Draw":$"Winners · {string.Join(" / ",state.Winners.Select(player))}"):state.Turn==viewer?"Your turn":$"{player(state.Turn)} to play");
-        if(state.Classic is not null||state.Fleet is not null)
+        AccentText(state.Finished?BoardResultHeading(state,state.CompletedViewer??viewer,player):state.Turn==viewer?"Your turn":$"{player(state.Turn)} to play");
+        string status=state.Kind==BoardGameKind.Wyrms&&animating?"Rolling and travelling…":state.Message;
+        if(state.Classic is not null||state.Fleet is not null||state.Wyrms is not null)
         {
             // Keep the board at a fixed vertical offset while moves and status text change.
             if(ImGui.BeginChild("##strategy-status",new Vector2(0,2*ImGui.GetTextLineHeightWithSpacing()),false,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse))
             {
-                ImGui.TextWrapped(state.Message);
-                if(ImGui.IsItemHovered()&&state.Message.Length>0)ImGui.SetTooltip(state.Message);
+                ImGui.TextWrapped(status);
+                if(ImGui.IsItemHovered()&&status.Length>0)ImGui.SetTooltip(status);
             }
             ImGui.EndChild();
         }
-        else ImGui.TextWrapped(state.Kind==BoardGameKind.Wyrms&&animating?"Rolling and travelling…":state.Message);
+        else ImGui.TextWrapped(status);
         canAct&=!animating;
         if(ImGui.BeginChild("##new-classic-layout",Vector2.Zero,false))
         {

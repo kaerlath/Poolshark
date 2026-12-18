@@ -58,8 +58,7 @@ internal sealed partial class TableWindow
         if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))
         {
             if(state.Finished)
-                ImGui.TextWrapped(state.Winners.Length==0?"Game over":
-                    $"{(state.Winners.Length==1?"Winner":"Tie")} · {string.Join(" / ",state.Winners.Select(Player))}");
+                ImGui.TextWrapped(BoardResultHeading(state,resultViewer,Player));
             else ImGui.TextWrapped(waiting?"Waiting for all active players to connect":$"{Player(actor)} to play");
             ImGui.TextWrapped(string.Join("  |  ",Enumerable.Range(0,state.SeatCount)
                 .Select(i=>$"{Player(i)} · {(state.ColorMatch is { } colors?$"{colors.HandCounts[i]} cards":state.Mystery is { } mystery?(mystery.Eliminated[i]?"Evidence only":"Investigating"):state.Totals[i].ToString())}{(state.Conceded[i]?" · Conceded":"")}")));
@@ -85,7 +84,7 @@ internal sealed partial class TableWindow
             if(online.Rejected>0&&online.ConnectionStatus!="Spectating"&&!online.ConnectionStatus.StartsWith("Connected as",StringComparison.Ordinal))
                 ImGui.TextWrapped(online.ConnectionStatus);
         }
-        bool fixedConcedeLayout=state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Airship;
+        bool fixedConcedeLayout=state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Airship or BoardGameKind.Wyrms;
         bool canConcede=live is null?(!localBoardBots||state.Turn==viewer):online.Connected;
         if(!state.Finished&&viewer>=0&&!state.Conceded[viewer]&&(fixedConcedeLayout||canConcede))
         {
@@ -101,6 +100,7 @@ internal sealed partial class TableWindow
                 ImGui.EndPopup();
             }
         }
+        DrawBoardWinnerBanner(state,gameKey,unit,Player);
         if(state.Finished)
         {
             if(live is null)
