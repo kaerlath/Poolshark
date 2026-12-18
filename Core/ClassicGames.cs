@@ -6,7 +6,7 @@ namespace Poolshark.Core;
 
 public sealed record GridAction(int From,int To,int Promotion=0);
 public sealed record ClassicGridView(string Board,GridAction[] Legal,int[] Captured,int[] WinnersLine,int Locked,string[] History,bool Check=false,int DrawOffer=-1);
-public sealed record WyrmView(int[] Positions,int[] Tokens,bool[] HasRolled,int Roll,int Rider,int Start,int Landing,int End,long RollNumber);
+
 public sealed partial class BoardGame
 {
     public const string CrownsTitle="Crowns of Eorzea",CrystalKingsTitle="Crystal Kings",AetherFourTitle="Aether Four",WyrmsTitle="Wyrms & Waygates",AirshipTitle="Airship Command",PhantomTitle="The Phantom of Ul'dah";
@@ -61,7 +61,7 @@ public sealed partial class BoardGame
     private BoardMove ChooseClassicBot(ComputerSkill skill,Random random)=>kind switch
     {
         BoardGameKind.Crowns=>ChooseChess(skill,random),BoardGameKind.CrystalKings=>ChooseCheckers(skill,random),
-        BoardGameKind.AetherFour=>ChooseFour(skill,random),BoardGameKind.Wyrms=>new("wyrm-roll"),
+        BoardGameKind.AetherFour=>ChooseFour(skill,random),BoardGameKind.Wyrms=>ChooseWyrmBot(skill,random),
         BoardGameKind.Airship=>ChooseAirship(skill,random),_=>ChoosePhantom(skill,random)
     };
     private static string Coord(int pos)=>$"{(char)('a'+pos%8)}{8-pos/8}";
@@ -262,24 +262,4 @@ public sealed partial class BoardGame
         int best=legal.MaxBy(c=>{int i=FourDropIndex(b,c);b[i]=own;int value=FourLine(b,i).Length>=4?100000:-FourSearch(b,own=='c'?'a':'c',depth,-100000,100000);b[i]='.';return value;});return new("four-drop",best);
     }
 
-    public static readonly IReadOnlyDictionary<int,int> Waygates=new Dictionary<int,int>{{4,24},{12,36},{20,42},{31,52},{45,66},{61,82},{75,93}};
-    public static readonly IReadOnlyDictionary<int,int> WyrmSlides=new Dictionary<int,int>{{18,6},{34,14},{48,27},{57,39},{69,47},{83,60},{97,76}};
-    private int[] wyrmPositions=[],wyrmTokens=[];
-    private bool[] wyrmHasRolled=[];
-    private int wyrmRoll,wyrmRider=-1,wyrmStart,wyrmLanding,wyrmEnd;
-    private long wyrmRollNumber;
-    private void InitializeWyrms(){wyrmPositions=Enumerable.Repeat(0,seats).ToArray();wyrmTokens=Enumerable.Range(0,seats).ToArray();wyrmHasRolled=new bool[seats];}
-    private WyrmView WyrmSnapshot()=>new([..wyrmPositions],[..wyrmTokens],[..wyrmHasRolled],wyrmRoll,wyrmRider,wyrmStart,wyrmLanding,wyrmEnd,wyrmRollNumber);
-    private bool ApplyWyrms(int seat,BoardMove move,out string error)
-    {
-        error="Wait for your turn or choose an adventurer before your first roll.";
-        if(move.Kind=="concede")return ClassicConcede(seat);
-        if(move.Kind=="wyrm-token"&&!wyrmHasRolled[seat]&&move.Value is >=0 and <12){wyrmTokens[seat]=move.Value;return true;}
-        if(move.Kind!="wyrm-roll"||turn!=seat)return false;
-        wyrmRoll=RandomNumberGenerator.GetInt32(1,7);wyrmRider=seat;wyrmRollNumber++;wyrmHasRolled[seat]=true;wyrmStart=wyrmPositions[seat];
-        wyrmLanding=wyrmStart+wyrmRoll<=100?wyrmStart+wyrmRoll:wyrmStart;
-        wyrmEnd=wyrmLanding==wyrmStart?wyrmStart:Waygates.GetValueOrDefault(wyrmLanding,WyrmSlides.GetValueOrDefault(wyrmLanding,wyrmLanding));
-        wyrmPositions[seat]=wyrmEnd;message=$"Seat {seat+1} rolled {wyrmRoll}: {wyrmStart} → {wyrmEnd}."+ (wyrmLanding!=wyrmEnd?(wyrmEnd>wyrmLanding?" Waygate!":" Wyrm!"):"");
-        if(wyrmEnd==100)ClassicWin(seat);else AdvanceTurn();return true;
-    }
 }

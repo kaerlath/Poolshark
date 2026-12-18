@@ -18,13 +18,13 @@ internal sealed partial class TableWindow
         lobbyStatus="";
         refreshing=lobby.List(LobbyUrl);
     }
-    private static bool CyanButton(string label)
+    private static bool CyanButton(string label,Vector2 size=default)
     {
         ImGui.PushStyleColor(ImGuiCol.Button,CircuitCyan);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xfffff5c8);
         ImGui.PushStyleColor(ImGuiCol.ButtonActive,0xffe6c67e);
         ImGui.PushStyleColor(ImGuiCol.Text,CircuitInk);
-        try { return ImGui.Button(label); }
+        try { return ImGui.Button(label,size); }
         finally { ImGui.PopStyleColor(4); }
     }
     private void DrawLobby(float unit)

@@ -140,3 +140,11 @@ Both games support local pass-and-play, computer opponents, public rooms, specta
 - Wyrms & Waygates: choose a fantasy figurine, roll the die, and follow the enchanted path. Waygates advance you and wyrms send you backward. Reach 100 exactly.
 
 All six support CPU opponents, public rooms, spectators, concessions and rematches. Wyrms uses the shared animated dice tray.
+
+## 0.21.0 board game updates
+
+**Wyrms & Waygates — Adventure mode.** Roll 3 or 6 to draw one card from the shuffled 30-card deck after normal movement. Resolve every card immediately; if prompted, select an active opponent before the turn can end. Cards move players forward or backward, use the next waygate or previous wyrm, swap positions, or grant Bravery. A Potion of Bravery is discarded immediately and leaves a gold protection glow on the figurine until it prevents the next wyrm slide. Protection does not stack. Used cards are reshuffled when the deck empties. The exact-roll finish still applies, and reaching space 100 ends the game immediately. All movement, card choices, and protection are synchronized with the relay. Matching portal letters and colors identify their entrances and exits. Wyrm trails indicate the direction and landing space.
+
+**Guild & Gild.** Choose one of the fantasy figurines before your first roll. The themed city map, colored district bands, ownership outlines, merchant standings, and larger roll control use the existing game routes and rules.
+
+**The Final Final Fantasy (0.21.1).** The investigation board has nine illustrated locations, high-contrast road squares and movement distances, brass entrance markers, matching Skyferry A/B labels, character tokens, and a larger roll control. The exact original movement graph and room spacing are preserved.

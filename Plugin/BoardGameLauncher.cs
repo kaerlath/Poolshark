@@ -43,7 +43,7 @@ internal sealed partial class TableWindow
         ,new(BoardGameKind.CrystalKings,BoardGame.CrystalKingsTitle,"crystal-kings.png","Crown crystal warriors in American checkers.","2 players · Checkers",["Move diagonally and take all compulsory jumps.","Continue jumping with the same crystal until the sequence ends.","Crown a crystal on the far rank; eliminate or block your opponent."])
         ,new(BoardGameKind.AetherFour,BoardGame.AetherFourTitle,"aether-four.png","Drop glowing crystals into an enchanted frame.","2 players · Four in a row",["Choose a column and drop a crystal.","Connect four horizontally, vertically or diagonally.","A full board without a line is a draw."])
         ,new(BoardGameKind.Phantom,BoardGame.PhantomTitle,"phantom-of-uldah.png","Investigators hunt a hidden fugitive across an original city map.","3–6 players · Hidden movement",["Spend transport tickets to move through the city.","The Phantom reveals their location at intervals.","Investigators capture the Phantom, or the Phantom escapes."])
-        ,new(BoardGameKind.Wyrms,BoardGame.WyrmsTitle,"wyrms-and-waygates.png","Race adventurers through an enchanted landscape.","2–6 players · Dice race",["Choose a fantasy figurine and roll the die.","Waygates carry you forward; wyrms send you backward.","Reach space 100 with an exact roll."])
+        ,new(BoardGameKind.Wyrms,BoardGame.WyrmsTitle,"wyrms-and-waygates.png","Race adventurers through an enchanted landscape, with surprising Adventure cards.","2–6 players · Dice race",["Choose a fantasy figurine and roll the die.","Waygates carry you forward; wyrms send you backward.","Roll 3 or 6 to resolve an Adventure card. Reach space 100 exactly."])
     ];
 
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
@@ -235,6 +235,7 @@ internal sealed partial class TableWindow
     }
 
 }
+
 
 
 

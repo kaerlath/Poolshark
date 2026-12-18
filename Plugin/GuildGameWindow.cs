@@ -58,18 +58,22 @@ internal sealed partial class TableWindow
         ImGui.TextUnformatted(view.RoundLimit==0?$"Round {view.Round} · Last player standing":$"Round {view.Round} / {view.RoundLimit}");
         if(ImGui.BeginChild("##guild-layout",Vector2.Zero,false))
         {
-            if(ImGui.GetContentRegionAvail().X>=740*unit&&ImGui.BeginTable("##guild-board-columns",2,ImGuiTableFlags.SizingStretchProp))
+            var budget=ClassicLayoutBudget(unit);float padding=ImGui.GetStyle().CellPadding.X;
+            bool wide=budget.X>=760*unit;
+            float sidebarWidth=Math.Clamp(budget.X*.28f,280*unit,480*unit);
+            float boardSize=Math.Max(12,MathF.Floor(Math.Min(wide?budget.X-sidebarWidth-4*padding:budget.X,budget.Y-12*unit)));
+            if(wide&&ImGui.BeginTable("##guild-board-columns",2,ImGuiTableFlags.SizingFixedFit,new Vector2(budget.X,0)))
             {
-                ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthStretch,1.7f);
+                ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthFixed,boardSize);
                 ImGui.TableSetupColumn("Details",ImGuiTableColumnFlags.WidthStretch,1);
-                ImGui.TableNextColumn();DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,now,rolling,moving,act);
-                ImGui.TableNextColumn();DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,player,act);
+                ImGui.TableNextColumn();DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
+                ImGui.TableNextColumn();DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,unit,player,act);
                 ImGui.EndTable();
             }
             else
             {
-                DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,now,rolling,moving,act);
-                DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,player,act);
+                DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
+                DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,unit,player,act);
             }
         }
         ImGui.EndChild();
@@ -78,20 +82,22 @@ internal sealed partial class TableWindow
 
     private static uint DistrictColor(string district)
     {
-        uint[] colors=[0xff7b9d64,0xff5895bb,0xffad83a4,0xffbe925b,0xff88a8a4];
+        uint[] colors=[0xff72c58a,0xffc9a55b,0xffc792c6,0xff72b4f1,0xffc0a4f6,0xff71c4d8,0xff7297fa];
         int hash=0;
         foreach(char ch in district)hash=(hash*31+ch)&0xffff;
         return colors[hash%colors.Length];
     }
 
-    private void DrawGuildBoard(GuildView view,int viewer,bool canAct,float unit,long now,bool rolling,bool moving,Action<BoardMove> act)
+    private void DrawGuildBoard(GuildView view,int viewer,bool canAct,float unit,float boardSize,long now,bool rolling,bool moving,Action<BoardMove> act)
     {
-        float tile=Math.Max(1,Math.Min(ImGui.GetContentRegionAvail().X/12,66*unit));
+        float tile=boardSize/12;
         var edge=ImGui.GetCursorScreenPos();
-        var origin=edge+new Vector2(Math.Max(0,(ImGui.GetContentRegionAvail().X-tile*12)*.5f),0);
+        var origin=edge;
         Vector2 At(GuildSpace space)=>origin+new Vector2(space.X-1,space.Y-1)*tile;
         var draw=ImGui.GetWindowDrawList();
         draw.AddRectFilled(origin,origin+new Vector2(tile*12),0xff33291f,8*unit);
+        if(ClassicArt("guild-city") is {} city)draw.AddImage(city.Handle,origin,origin+new Vector2(boardSize),Vector2.Zero,Vector2.One,0xffeeeeee);
+        draw.AddRect(origin,origin+new Vector2(boardSize),0xff8bbad9,5*unit,ImDrawFlags.None,2*unit);
         var route=view.Routes.Length>0&&!rolling?view.Routes[Math.Clamp(guildRoute,0,view.Routes.Length-1)]:[];
         string district=BoardGame.GuildSpaces[guildSelected].District;
         ImGui.PushStyleColor(ImGuiCol.Button,0);
@@ -111,33 +117,38 @@ internal sealed partial class TableWindow
                     openGuildOffer=true;
             }
             bool hover=ImGui.IsItemHovered();
-            uint fill=space.Price==0?0xff52442d:id<44?0xff89a1ba:0xff779d88;
-            if(view.Deeds[id].Pledged)fill=0xff7b8278;
-            draw.AddRectFilled(p,end,fill,4*unit);
-            if(space.District.Length>0)draw.AddRectFilled(p,p+new Vector2(size,3*unit),DistrictColor(space.District));
+            uint fill=space.Price==0?0xef3e3530u:id<44?0xeb675340u:0xeb42574bu;
+            if(view.Deeds[id].Pledged)fill=0xec757575;
+            draw.AddRectFilled(p,end,fill,5*unit);
+            draw.AddRect(p,end,0xffb1aa8b,5*unit);
+            if(space.District.Length>0)draw.AddRectFilled(p+new Vector2(2*unit),p+new Vector2(size-2*unit,Math.Max(5*unit,size*.10f)),DistrictColor(space.District),3*unit);
+            if(view.Deeds[id].Owner>=0)
+                draw.AddRect(p+new Vector2(2*unit),end-new Vector2(2*unit),ClassicPlayerColors[view.Deeds[id].Owner],4*unit,ImDrawFlags.None,2.5f*unit);
             int step=Array.IndexOf(route,id);
             if(step>=0||id==guildSelected||hover||guildShowHoldings&&viewer>=0&&view.Deeds[id].Owner==viewer||
                 district.Length>0&&district==space.District)
                 draw.AddRect(p,end,id==guildSelected||step>=0?CircuitCyan:0xffa0d3e0,4*unit);
             draw.PushClipRect(p,end,true);
             var words=space.Name.Split(' ',2);
-            uint ink=space.Price==0?0xffeaddc1:0xff281e14;
-            float font=Math.Min(ImGui.GetFontSize(),size*.217f);
+            uint ink=0xfff4ebd9;
+            float font=Math.Min(ImGui.GetFontSize()*1.12f,size*.21f);
             PokerLabel(draw,words[0],p+new Vector2(size*.5f,size*.34f),font,ink);
             if(words.Length>1)PokerLabel(draw,words[1],p+new Vector2(size*.5f,size*.59f),font,ink);
             string value=step>=0?$"Step {step+1}":view.Deeds[id].Pledged?"Pledged":view.Deeds[id].Level==5?"Guildhall":
                 view.Deeds[id].Level>0?$"+{view.Deeds[id].Level}":space.Price>0?space.Price.ToString():id==0?"+200":"";
-            if(value.Length>0)PokerLabel(draw,value,p+new Vector2(size*.5f,size*.83f),font*.85f,ink);
+            if(value.Length>0)PokerLabel(draw,value,p+new Vector2(size*.5f,size*.83f),font*.90f,0xffa6d9ff);
             draw.PopClipRect();
             if(hover)ImGui.SetTooltip(space.Price>0?$"{space.Name} · {space.District} · {space.Price} gold":space.Name);
         }
         ImGui.PopStyleColor(3);
         var tray=origin+new Vector2(3.25f,3.25f)*tile;
         var trayEnd=origin+new Vector2(8.75f,8.75f)*tile;
-        draw.AddRectFilled(tray,trayEnd,0xff394b30,10*unit);
-        draw.AddRect(tray,trayEnd,0xff719199,10*unit);
+        draw.AddRectFilled(tray,trayEnd,0xe62f4030,10*unit);
+        draw.AddRect(tray,trayEnd,0xff8bbad9,10*unit,ImDrawFlags.None,2*unit);
+        draw.AddRect(tray+new Vector2(6*unit),trayEnd-new Vector2(6*unit),0x8faedbdb,8*unit);
         var center=(tray+trayEnd)*.5f;
         using(fonts.Display?.Push())PokerLabel(draw,"Guild & Gild",center-new Vector2(0,1.55f*tile),tile*.63f,0xffbde7ff);
+        PokerLabel(draw,"THE MERCHANT CITY",center-new Vector2(0,.98f*tile),tile*.21f,0xffa6c9d3);
         for(int i=0;i<2;i++)
         {
             float elapsed=now-guildDiceAt;
@@ -147,12 +158,11 @@ internal sealed partial class TableWindow
             DrawTrayDie(draw,center+new Vector2((i==0?-.64f:.64f)*tile,-.12f*tile)+offset,tile*.74f,
                 view.Dice[i],rotation,false,TraySkins[^1],null);
         }
-        ImGui.SetCursorScreenPos(center+new Vector2(-1.05f,1.16f)*tile);
+        ImGui.SetCursorScreenPos(center+new Vector2(-1.58f,1.16f)*tile);
         ImGui.BeginDisabled(!canAct||view.Phase!="roll");
-        if(CyanButton("Roll dice"))act(new("roll"));
+        using(fonts.Display?.Push())if(CyanButton("ROLL DICE",new Vector2(3.16f*tile,.6f*tile)))act(new("roll"));
         ImGui.EndDisabled();
 
-        uint[] seatColors=[0xffefe294,0xff92c3ed,0xffecbde0,0xffb0d497];
         for(int seat=0;seat<view.Position.Length;seat++)
         {
             int node=view.Position[seat];
@@ -165,19 +175,52 @@ internal sealed partial class TableWindow
                 var prior=At(BoardGame.GuildSpaces[step==0?view.MoveOrigin:view.LastRoute[step-1]]);
                 position=Vector2.Lerp(prior,destination,t-step)-new Vector2(0,MathF.Sin((t-step)*MathF.PI)*tile*.14f);
             }
-            var token=position+new Vector2((.17f+seat*.22f)*tile,.85f*tile);
-            draw.AddCircleFilled(token,tile*.143f,seatColors[seat]);
-            PokerLabel(draw,(seat+1).ToString(),token,tile*.21f,0xff242621);
+            var occupants=Enumerable.Range(0,view.Position.Length).Where(s=>view.Position[s]==node).ToArray();
+            int index=Array.IndexOf(occupants,seat);float scale=occupants.Length==1?.68f:.45f;
+            var token=position+new Vector2(occupants.Length==1?.5f:.30f+.40f*(index%2),occupants.Length<=2?.75f:.54f+.29f*(index/2))*tile;
+            float half=tile*scale/2;
+            draw.AddCircleFilled(token+new Vector2(0,half*.45f),half*.85f,ClassicPlayerColors[seat]);
+            DrawFig(draw,view.Tokens?[seat]??seat,token-new Vector2(half),token+new Vector2(half));
+            var badge=token+new Vector2(half*.75f,half*.70f);draw.AddCircleFilled(badge,half*.38f,0xff26313c);
+            PokerLabel(draw,(seat+1).ToString(),badge,half*.58f,0xffffffff);
         }
         ImGui.SetCursorScreenPos(edge+new Vector2(0,tile*12+7*unit));
         ImGui.Dummy(Vector2.Zero);
     }
 
-    private void DrawGuildSidebar(BoardGameView state,GuildView view,int viewer,bool canAct,bool waiting,
+    private void DrawGuildSidebar(BoardGameView state,GuildView view,int viewer,bool canAct,bool waiting,float unit,
         Func<int,string> player,Action<BoardMove> act)
     {
+        AccentText("MERCHANTS");
         for(int i=0;i<state.SeatCount;i++)
-            ImGui.TextWrapped($"{i+1} · {player(i)} · {view.Gold[i]} gold · {state.Totals[i]} net worth{(state.Conceded[i]?" · Out":"")}");
+        {
+            float width=ImGui.GetContentRegionAvail().X;var p=ImGui.GetCursorScreenPos();var draw=ImGui.GetWindowDrawList();
+            ImGui.Dummy(new Vector2(width,52*unit));
+            draw.AddRectFilled(p,p+new Vector2(width,52*unit),i==view.Actor?0xff394b4c:0xff2e383b,5*unit);
+            draw.AddRectFilled(p,p+new Vector2(4*unit,52*unit),ClassicPlayerColors[i],3*unit);
+            DrawFig(draw,view.Tokens?[i]??i,p+new Vector2(6*unit,2*unit),p+new Vector2(52*unit,48*unit));
+            draw.PushClipRect(p+new Vector2(55*unit,0),p+new Vector2(width,52*unit),true);
+            draw.AddText(p+new Vector2(55*unit,5*unit),ClassicPlayerColors[i],$"{i+1} · {player(i)}{(state.Conceded[i]?" · Out":"")}");
+            draw.AddText(p+new Vector2(55*unit,28*unit),0xffbde7ff,$"{view.Gold[i]} gold · {state.Totals[i]} net worth");
+            draw.PopClipRect();
+        }
+        if(viewer>=0&&view.Tokens is not null&&view.TokenLocked is {} locked&&!locked[viewer]&&!state.Finished)
+        {
+            AccentText("CHOOSE YOUR FIGURINE");
+            float w=ImGui.GetContentRegionAvail().X,gap=ImGui.GetStyle().ItemSpacing.X;
+            int cols=Math.Clamp((int)((w+gap)/(55*unit+gap)),1,6);
+            float tokenSize=Math.Max(1,Math.Min(65*unit,(w-(cols-1)*gap)/cols));
+            ImGui.BeginDisabled(waiting||state.Conceded[viewer]);
+            for(int i=0;i<12;i++)
+            {
+                if(i%cols!=0)ImGui.SameLine();ImGui.PushID(i);var p=ImGui.GetCursorScreenPos();var draw=ImGui.GetWindowDrawList();
+                if(ImGui.InvisibleButton("##guild-figurine",new Vector2(tokenSize)))act(new("guild-token",i));
+                draw.AddRectFilled(p,p+new Vector2(tokenSize),view.Tokens[viewer]==i?0xff66543c:0xff303939,5*unit);
+                DrawFig(draw,i,p,p+new Vector2(tokenSize));if(view.Tokens[viewer]==i)draw.AddRect(p,p+new Vector2(tokenSize),CircuitCyan,4*unit,ImDrawFlags.None,2*unit);
+                ImGui.PopID();
+            }
+            ImGui.EndDisabled();
+        }
         ImGui.Separator();
         if(!state.Finished)DrawGuildActions(state,view,viewer,canAct,player,act);
         var selected=BoardGame.GuildSpaces[guildSelected];

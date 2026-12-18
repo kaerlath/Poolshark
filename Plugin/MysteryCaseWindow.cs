@@ -57,42 +57,45 @@ internal sealed partial class TableWindow
         if(mystery.Pending is { } pending)ImGui.TextWrapped($"Inquiry · {DescribeTheory(pending)}");
         if(ImGui.BeginChild("##midnight-case",Vector2.Zero,false))
         {
-            bool wide=ImGui.GetContentRegionAvail().X>=900*unit;
+            var budget=ClassicLayoutBudget(unit);
+            bool wide=budget.X>=900*unit;
+            float sidebarWidth=Math.Clamp(budget.X*.30f,355*unit,540*unit);
+            float padding=ImGui.GetStyle().CellPadding.X;
+            float boardWidth=wide?budget.X-sidebarWidth-4*padding:budget.X;
+            float tile=Math.Max(1,MathF.Floor(Math.Min((boardWidth-8*unit)/CaseBoard.Width,(budget.Y-8*unit)/CaseBoard.Height)));
             if(wide)
             {
-                if(ImGui.BeginTable("##case-columns",2,ImGuiTableFlags.SizingStretchProp))
+                if(ImGui.BeginTable("##case-columns",2,ImGuiTableFlags.SizingFixedFit,new Vector2(budget.X,0)))
                 {
-                    ImGui.TableSetupColumn("Travel board",ImGuiTableColumnFlags.WidthStretch,1.12f);
+                    ImGui.TableSetupColumn("Travel board",ImGuiTableColumnFlags.WidthFixed,tile*CaseBoard.Width+8*unit);
                     ImGui.TableSetupColumn("Evidence",ImGuiTableColumnFlags.WidthStretch,1);
                     ImGui.TableNextColumn();
-                    DrawCaseTravel(state,viewer,canAct,rolling,now,unit,player,act);
+                    DrawCaseMap(mystery,state,viewer,canAct&&!rolling,tile,unit,player,act);
                     ImGui.TableNextColumn();
-                    DrawCaseCast(state,viewer,player);
+                    DrawCaseTravel(state,canAct,rolling,now,unit,act);
+                    DrawCaseCast(state,viewer,unit,player);
                     DrawCaseEvidence(mystery,viewer,game,unit,player);
                     ImGui.EndTable();
                 }
             }
             else
             {
-                DrawCaseTravel(state,viewer,canAct,rolling,now,unit,player,act);
-                DrawCaseCast(state,viewer,player);
+                DrawCaseMap(mystery,state,viewer,canAct&&!rolling,tile,unit,player,act);
+                DrawCaseTravel(state,canAct,rolling,now,unit,act);
+                DrawCaseCast(state,viewer,unit,player);
                 DrawCaseEvidence(mystery,viewer,game,unit,player);
             }
         }
         ImGui.EndChild();
     }
 
-    private void DrawCaseTravel(BoardGameView state,int viewer,bool canAct,bool rolling,long now,float unit,
-        Func<int,string> player,Action<BoardMove> act)
+    private void DrawCaseTravel(BoardGameView state,bool canAct,bool rolling,long now,float unit,Action<BoardMove> act)
     {
         var mystery=state.Mystery!;
-        AccentText("TRAVEL BOARD");
-        ImGui.SameLine();
-        ImGui.TextDisabled("Gold tabs mark entrances");
-        DrawCaseMap(mystery,state,viewer,canAct&&!rolling,unit,player,act);
+        AccentText("TRAVEL & INVESTIGATION");
         var p=ImGui.GetCursorScreenPos();
-        float width=ImGui.GetContentRegionAvail().X;
-        float height=90*unit;
+        float width=Math.Max(1,ImGui.GetContentRegionAvail().X);
+        float height=82*unit;
         var draw=ImGui.GetWindowDrawList();
         draw.AddRectFilled(p,p+new Vector2(width,height),0xff321f42,7*unit);
         draw.AddRect(p,p+new Vector2(width,height),0xff635884,7*unit);
@@ -102,47 +105,57 @@ internal sealed partial class TableWindow
                 5*unit+(height-10*unit)*((i*31)%83)/83f);
             draw.AddCircleFilled(grain,.65f*unit,0x22ffffff,5);
         }
-        var center=p+new Vector2(47*unit,height*.46f);
-        float faceSize=45*unit;
+        var center=p+new Vector2(44*unit,height*.47f);
+        float faceSize=52*unit;
         float progress=rolling?caseRollMotion.Progress(now-caseRollStarted):1;
         var offset=rolling?caseRollMotion.Offset(progress,new(62*unit,66*unit)):Vector2.Zero;
         var rotation=rolling?caseRollMotion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
+        var skin=TraySkins[Math.Clamp(settings.FiveDiceSkin,0,TraySkins.Length-1)];
+        var texture=skin.File is {} file?textures.GetFromFile(Path.Combine(assetDirectory,"DiceSkins",file+".png")).GetWrapOrDefault():null;
+        draw.PushClipRect(p,p+new Vector2(width,height),true);
         draw.AddCircleFilled(center+new Vector2(offset.X,5*unit),faceSize*.45f,0x500a0810);
-        DrawTrayDie(draw,center+offset,faceSize,Math.Max(1,mystery.Roll),rotation,false,TraySkins[^1],null);
-        ImGui.SetCursorScreenPos(p+new Vector2(95*unit,11*unit));
-        ImGui.BeginDisabled(!canAct||rolling||mystery.Roll>0||mystery.Stage!=CaseStage.Move);
-        if(CyanButton("Roll for movement"))act(new("roll"));
-        ImGui.EndDisabled();
-        ImGui.SetCursorScreenPos(p+new Vector2(95*unit,44*unit));
-        ImGui.TextWrapped(rolling?"Rolling…":mystery.Roll>0
-            ?$"Rolled {mystery.Roll} · Select a highlighted square or destination."
-            :"Roll to see which spaces you can reach.");
+        if(mystery.Roll>0)DrawTrayDie(draw,center+offset,faceSize,mystery.Roll,rotation,false,skin,texture);
+        else draw.AddRect(center-new Vector2(faceSize*.5f),center+new Vector2(faceSize*.5f),0xff927689,6*unit);
+        draw.PopClipRect();
+        ImGui.SetCursorScreenPos(p+new Vector2(84*unit,10*unit));
+        using(fonts.Display?.Push())ImGui.TextColored(0xffa4dcff,rolling?"ROLLING…":mystery.Roll>0?$"{mystery.Roll} MOVES":"READY TO ROLL");
+        ImGui.SetCursorScreenPos(p+new Vector2(84*unit,36*unit));
+        ImGui.TextWrapped(rolling?"Rolling for movement":mystery.Roll>0?"Select a highlighted square or location.":"Roll to reveal reachable spaces.");
         ImGui.SetCursorScreenPos(p+new Vector2(0,height+7*unit));
         ImGui.Dummy(Vector2.Zero);
+        ImGui.BeginDisabled(!canAct||rolling||mystery.Roll>0||mystery.Stage!=CaseStage.Move);
+        using(fonts.Display?.Push())if(CyanButton("ROLL FOR MOVEMENT",new Vector2(width,40*unit)))act(new("roll"));
+        ImGui.EndDisabled();
+        ImGui.TextColored(0xffa4d0ec,"■");ImGui.SameLine();ImGui.TextUnformatted("Reachable square");
+        ImGui.SameLine();ImGui.TextColored(0xff79b8e4,"▣");ImGui.SameLine();ImGui.TextUnformatted("Entrance");
+        ImGui.TextColored(0xffe7d28e,"A / B");ImGui.SameLine();ImGui.TextUnformatted("Matching skyferries");
+        ImGui.SameLine();ImGui.TextColored(0xff82d8f3,"YOU");ImGui.SameLine();ImGui.TextUnformatted("Your position");
         if(!state.Finished&&canAct&&!rolling)DrawCaseActions(mystery,state.Turn,unit,act);
+        ImGui.Spacing();
     }
 
-    private static void DrawCaseCast(BoardGameView state,int viewer,Func<int,string> player)
+    private static readonly uint[] CaseTokenColors=[0xff8cd7f0,0xfff5c478,0xffd3b0ea,0xff9dce82,0xff6996e6,0xfff0b8c7];
+    private static void DrawCaseCast(BoardGameView state,int viewer,float unit,Func<int,string> player)
     {
-        AccentText("CAST");
-        if(ImGui.BeginTable("##case-cast",2,ImGuiTableFlags.RowBg|ImGuiTableFlags.SizingStretchProp))
+        AccentText("INVESTIGATORS");
+        for(int suspect=0;suspect<BoardGame.CaseSuspects.Count;suspect++)
         {
-            ImGui.TableSetupColumn("Suspect",ImGuiTableColumnFlags.WidthStretch,1);
-            ImGui.TableSetupColumn("Played by",ImGuiTableColumnFlags.WidthStretch,1.25f);
-            ImGui.TableHeadersRow();
-            for(int suspect=0;suspect<BoardGame.CaseSuspects.Count;suspect++)
-            {
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                if(suspect==viewer)ImGui.TextColored(CircuitCyan,BoardGame.CaseSuspects[suspect]);
-                else ImGui.TextWrapped(BoardGame.CaseSuspects[suspect]);
-                ImGui.TableNextColumn();
-                if(suspect>=state.SeatCount)ImGui.TextDisabled("Unassigned");
-                else if(state.Conceded[suspect])ImGui.TextWrapped($"{player(suspect)} · Conceded");
-                else if(suspect==viewer)ImGui.TextColored(CircuitCyan,"You");
-                else ImGui.TextWrapped(player(suspect));
-            }
-            ImGui.EndTable();
+            var p=ImGui.GetCursorScreenPos();float w=Math.Max(1,ImGui.GetContentRegionAvail().X),h=34*unit;
+            var d=ImGui.GetWindowDrawList();ImGui.Dummy(new Vector2(w,h));
+            bool active=suspect==viewer;
+            d.AddRectFilled(p,p+new Vector2(w,h),active?0xff494132:0xff41352b,5*unit);
+            d.AddRect(p,p+new Vector2(w,h),active?CircuitCyan:0xff655748,5*unit);
+            var icon=p+new Vector2(17*unit,h*.5f);d.AddCircleFilled(icon,11*unit,CaseTokenColors[suspect]);
+            PokerLabel(d,(suspect+1).ToString(),icon,13*unit,0xff2b2420);
+            string name=BoardGame.CaseSuspects[suspect];
+            string role=suspect>=state.SeatCount?"Unassigned":state.Conceded[suspect]?$"{player(suspect)} · Conceded":active?"YOU":player(suspect);
+            float roleWidth=ImGui.CalcTextSize(role).X;
+            d.PushClipRect(p+new Vector2(34*unit,0),p+new Vector2(Math.Max(34*unit,w-12*unit),h),true);
+            d.AddText(p+new Vector2(34*unit,(h-ImGui.GetTextLineHeight())*.5f),0xffece6db,name);
+            float roleX=Math.Max(34*unit+ImGui.CalcTextSize(name).X+8*unit,w-roleWidth-10*unit);
+            d.AddText(p+new Vector2(roleX,(h-ImGui.GetTextLineHeight())*.5f),active?CaseTokenColors[suspect]:0xffbeb6ae,role);
+            d.PopClipRect();
+            if(ImGui.IsItemHovered())ImGui.SetTooltip($"{name} · {role}");
         }
         ImGui.Spacing();
     }
@@ -171,7 +184,7 @@ internal sealed partial class TableWindow
                     {
                         ImGui.TableNextColumn();
                         if(index>=lists[category].Count)continue;
-                        ImGui.TableSetBgColor(ImGuiTableBgTarget.CellBg,0xff291e12);
+                        ImGui.TableSetBgColor(ImGuiTableBgTarget.CellBg,index%2==0?0xff342b22u:0xff413529u);
                         var card=new CaseEvidence(category,index);
                         bool inHand=hand.Contains(card);
                         var reveal=mystery.Disclosures?.FirstOrDefault(d=>d.Card==card);
@@ -197,7 +210,7 @@ internal sealed partial class TableWindow
             }
             ImGui.PopStyleColor();
         }
-        if(ImGui.CollapsingHeader("Investigation log"))
+        if(ImGui.CollapsingHeader("Investigation log",ImGuiTreeNodeFlags.DefaultOpen))
         {
             if(mystery.Log.Length==0)ImGui.TextDisabled("No inquiries yet.");
             foreach(var entry in mystery.Log.Reverse())
@@ -267,19 +280,33 @@ internal sealed partial class TableWindow
         ImGui.EndCombo();
     }
 
-    private static void DrawCaseMap(MysteryView mystery,BoardGameView state,int viewer,bool canAct,float unit,Func<int,string> player,Action<BoardMove> act)
+    private void DrawCaseMap(MysteryView mystery,BoardGameView state,int viewer,bool canAct,float tile,float unit,Func<int,string> player,Action<BoardMove> act)
     {
-        float width=ImGui.GetContentRegionAvail().X;
-        float tile=Math.Max(1,Math.Min(width/CaseBoard.Width,34*unit));
         var size=new Vector2(tile*CaseBoard.Width,tile*CaseBoard.Height);
-        var origin=ImGui.GetCursorScreenPos()+new Vector2(Math.Max(0,(width-size.X)/2),0);
-        ImGui.SetCursorScreenPos(origin);
-        bool clicked=ImGui.InvisibleButton("##case-board",size);
+        var origin=ImGui.GetCursorScreenPos()+new Vector2(4*unit);
+        bool clicked=ImGui.InvisibleButton("##case-board",size+new Vector2(8*unit));
         var pointer=(ImGui.GetMousePos()-origin)/tile;
         Vector2 At(int x,int y)=>origin+new Vector2(x-1,y-1)*tile;
         var draw=ImGui.GetWindowDrawList();
-        draw.AddRectFilled(origin,origin+size,0xff3c3026,5*unit);
-        draw.AddRect(origin,origin+size,0xff55778c,5*unit);
+        draw.AddRectFilled(origin-new Vector2(4*unit),origin+size+new Vector2(4*unit),0xff7192ad,6*unit);
+        draw.AddRectFilledMultiColor(origin,origin+size,0xff4a3925,0xff34281c,0xff463b34,0xff34281c);
+        draw.AddRect(origin,origin+size,0xff9ab5d2,5*unit,ImDrawFlags.None,1.5f*unit);
+        void Ornament(Vector2 center,float radius,bool compass)
+        {
+            uint ink=0x657391ad;draw.AddCircle(center,radius,ink,32);draw.AddCircle(center,radius*.82f,ink,32);
+            int points=compass?8:4;
+            for(int i=0;i<points;i++)
+            {
+                float angle=i*MathF.Tau/points;var direction=new Vector2(MathF.Cos(angle),MathF.Sin(angle));var side=new Vector2(-direction.Y,direction.X);
+                var tip=center+direction*radius*.74f;
+                draw.AddTriangleFilled(tip,center+side*radius*.14f,center-side*radius*.14f,0x407399ad);
+                draw.AddTriangle(tip,center+side*radius*.14f,center-side*radius*.14f,ink);
+            }
+        }
+        Ornament(origin+new Vector2(6.5f,2)*tile,tile, true);
+        Ornament(origin+new Vector2(14.5f,2)*tile,tile,false);
+        Ornament(origin+new Vector2(2.5f,18)*tile,tile*.58f,false);
+        Ornament(origin+new Vector2(18.5f,18)*tile,tile*.58f,true);
         var reachable=canAct&&mystery.Stage==CaseStage.Move&&mystery.Roll>0?CaseBoard.Reachable(mystery.Locations[mystery.Actor],mystery.Roll):[];
         int target=-1;
         for(int y=1;y<=CaseBoard.Height;y++)
@@ -289,34 +316,58 @@ internal sealed partial class TableWindow
             var p=At(x,y);
             int road=CaseBoard.Road(x,y);
             bool legal=reachable.ContainsKey(road);
-            draw.AddRectFilled(p+new Vector2(.5f),p+new Vector2(tile-.5f),legal?0xffece99c:0xff77a2bc);
-            if(legal)PokerLabel(draw,reachable[road].ToString(),p+new Vector2(tile*.5f),tile*.48f,0xff352b10);
+            var a=p+new Vector2(.6f);var b=p+new Vector2(tile-.6f);
+            uint shade=legal?0xff83cbea:(x+y)%2==0?0xffa0adae:0xffabb9b7;
+            draw.AddRectFilled(a,b,shade,2*unit);
+            draw.AddRect(a,b,legal?0xffa3e5fc:0xff82958e,2*unit,ImDrawFlags.None,legal?1.5f*unit:.7f*unit);
+            draw.AddLine(p+new Vector2(tile*.08f,tile*.66f),p+new Vector2(tile*.42f,tile*.66f),legal?0x80638aa8:0x707e898e,unit);
+            draw.AddLine(p+new Vector2(tile*.65f,tile*.07f),p+new Vector2(tile*.65f,tile*.20f),legal?0x80638aa8:0x707e898e,unit);
+            if(legal)PokerLabel(draw,reachable[road].ToString(),p+new Vector2(tile*.5f),tile*.48f,0xff243c52);
             if(pointer.X>=x-1&&pointer.X<x&&pointer.Y>=y-1&&pointer.Y<y)target=road;
         }
-        uint[] colors=[0xff846b46,0xff77564b,0xff454a87,0xff4c6845,0xff795265,0xff58663c,0xff90703d,0xff3c5b82,0xff5f538c];
+        uint[] colors=[0xfff0e0bc,0xfff0d9b8,0xffa0b7f3,0xffa3d7b4,0xfff3b3cd,0xffc0e2b6,0xfff5d8ae,0xff96ccf3,0xffe0b4ef];
+        var atlas=ClassicArt("case-locations");
         for(int i=0;i<CaseBoard.RoomCount;i++)
         {
             var (x,y)=CaseBoard.Origin(i);
             var p=At(x,y);
             var end=p+new Vector2(5,4)*tile;
-            var inner=p+new Vector2(1);
-            var outer=end-new Vector2(1);
-            const int bands=12;
-            for(int band=0;band<bands;band++)
+            draw.AddRectFilled(p+new Vector2(1),end-new Vector2(1),0xff43352b,4*unit);
+            if(atlas is not null)
             {
-                float top=band/(float)bands,bottom=(band+1f)/bands;
-                uint Shade(float amount)=>ImGui.ColorConvertFloat4ToU32(Vector4.Lerp(
-                    ImGui.ColorConvertU32ToFloat4(colors[i]),ImGui.ColorConvertU32ToFloat4(0xff443429),amount));
-                draw.AddRectFilledMultiColor(new(inner.X,float.Lerp(inner.Y,outer.Y,top)),
-                    new(outer.X,float.Lerp(inner.Y,outer.Y,bottom)),Shade(top*.64f),Shade(.36f+top*.64f),
-                    Shade(.36f+bottom*.64f),Shade(bottom*.64f));
+                // Each illustration occupies one exact third of the generated atlas.
+                // Room rectangles and hit tests still come exclusively from CaseBoard.
+                var uv0=new Vector2(i%3/3f,i/3/3f)+new Vector2(.001f);
+                var uv1=new Vector2((i%3+1)/3f,(i/3+1)/3f)-new Vector2(.001f);
+                draw.AddImage(atlas.Handle,p+new Vector2(2*unit),end-new Vector2(2*unit),uv0,uv1);
+                draw.AddRectFilledMultiColor(p+new Vector2(2*unit),p+new Vector2(5,1.4f)*tile,0xb01b1308,0xb01b1308,0x001b1308,0x001b1308);
+                draw.AddRectFilledMultiColor(p+new Vector2(0,2.7f)*tile,end,0x001b1308,0x001b1308,0xb01b1308,0xb01b1308);
             }
-            draw.AddRect(p+new Vector2(1),end-new Vector2(1),reachable.ContainsKey(i)?CircuitCyan:0xff9c856b,5*unit);
+            bool legal=reachable.ContainsKey(i);
+            draw.AddRect(p+new Vector2(1),end-new Vector2(1),legal?0xffa3e5fc:0xff8ca5b4,4*unit,ImDrawFlags.None,legal?3*unit:1.2f*unit);
             draw.PushClipRect(p,end,true);
-            float font=Math.Min(ImGui.GetFontSize(),tile*.78f);
-            PokerLabel(draw,CaseBoard.Names[i],p+new Vector2(2.5f,1.25f)*tile,font,0xffefe2ca);
-            if(CaseBoard.Shortcut(i) is not null)
-                PokerLabel(draw,i is 0 or 8?"Skyferry A":"Skyferry B",p+new Vector2(2.5f,2.05f)*tile,font*.78f,0xffebcded);
+            var nameMin=p+new Vector2(.18f,.16f)*tile;var nameMax=p+new Vector2(4.82f,.84f)*tile;
+            draw.AddRectFilled(nameMin,nameMax,0xeb302418,4*unit);draw.AddRect(nameMin,nameMax,colors[i],4*unit);
+            using(fonts.Display?.Push())
+            {
+                float font=Math.Min(tile*.44f,ImGui.GetFontSize()*4.35f*tile/Math.Max(1,ImGui.CalcTextSize(CaseBoard.Names[i]).X));
+                PokerLabel(draw,CaseBoard.Names[i],(nameMin+nameMax)*.5f,font,colors[i]);
+                if(CaseBoard.Shortcut(i) is int destination)
+                {
+                    bool first=i is 0 or 8;uint tint=first?0xffe8db85:0xfff0add3;
+                    var a=p+new Vector2(.18f,.92f)*tile;var b=p+new Vector2(4.82f,1.41f)*tile;
+                    string shortcut=$"SKYFERRY {(first?'A':'B')} ↔ {CaseBoard.Names[destination]}";
+                    draw.AddRectFilled(a,b,0xe83a2c1b,3*unit);draw.AddRect(a,b,tint,3*unit);
+                    float small=Math.Min(tile*.26f,ImGui.GetFontSize()*4.40f*tile/Math.Max(1,ImGui.CalcTextSize(shortcut).X));
+                    PokerLabel(draw,shortcut,(a+b)*.5f,small,tint);
+                }
+            }
+            if(legal)
+            {
+                var a=p+new Vector2(3.68f,3.35f)*tile;var b=p+new Vector2(4.85f,3.84f)*tile;
+                draw.AddRectFilled(a,b,0xff92d3f1,3*unit);
+                PokerLabel(draw,$"{reachable[i]} moves",(a+b)*.5f,tile*.24f,0xff25394c);
+            }
             draw.PopClipRect();
             if(pointer.X>=x-1&&pointer.X<x+4&&pointer.Y>=y-1&&pointer.Y<y+3)target=i;
         }
@@ -325,10 +376,11 @@ internal sealed partial class TableWindow
             var center=At(door.X,door.Y)+new Vector2(tile*.5f);
             var normal=new Vector2(door.RoadX-door.X,door.RoadY-door.Y);
             center+=normal*(tile*.46f);
-            var half=normal.X==0?new Vector2(.28f,.08f):new Vector2(.08f,.28f);
-            draw.AddRectFilled(center-half*tile,center+half*tile,0xff99d9f5,1);
+            var half=normal.X==0?new Vector2(.29f,.085f):new Vector2(.085f,.29f);
+            draw.AddRectFilled(center-half*tile-new Vector2(2*unit),center+half*tile+new Vector2(2*unit),0xff203348,2*unit);
+            draw.AddRect(center-half*tile-new Vector2(2*unit),center+half*tile+new Vector2(2*unit),0xff8cd5f9,2*unit);
+            draw.AddRectFilled(center-half*tile,center+half*tile,0xff6eb8e8,1);
         }
-        uint[] tokens=[0xffe6e48c,0xff659def,0xffdfa5db,0xff82ce8d,0xffebce95,0xffece0ca];
         for(int seat=0;seat<state.SeatCount;seat++)
         {
             int node=mystery.Locations[seat];
@@ -353,7 +405,13 @@ internal sealed partial class TableWindow
                 PokerLabel(draw,"YOU",center,Math.Min(ImGui.GetFontSize(),tile*.37f),0xff3d3111);
                 continue;
             }
-            draw.AddCircleFilled(center,tile*.21f,tokens[seat]);
+            if(CaseBoard.IsRoom(node))
+            {
+                draw.AddCircleFilled(center+new Vector2(0,tile*.12f),tile*.24f,CaseTokenColors[seat]);
+                DrawFig(draw,seat,center-new Vector2(tile*.40f,tile*.52f),center+new Vector2(tile*.40f,tile*.30f));
+                center+=new Vector2(tile*.26f,tile*.20f);
+            }
+            draw.AddCircleFilled(center,tile*.21f,CaseTokenColors[seat]);
             draw.AddCircle(center,tile*.21f,0xff201a18);
             PokerLabel(draw,(seat+1).ToString(),center,Math.Min(ImGui.GetFontSize(),tile*.32f),0xff201a18);
         }

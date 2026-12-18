@@ -63,6 +63,7 @@ internal sealed class OnlineTable : IDisposable
         current.Socket.Options.SetRequestHeader("X-Poolshark-Guild","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Skyline-Trial","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Classics","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Wyrm-Adventure","1");
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         if(displayName?.Trim() is {Length:>0 and <=64} name)
             current.Socket.Options.SetRequestHeader("X-Poolshark-Display",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name)));
@@ -181,6 +182,7 @@ internal sealed class OnlineTable : IDisposable
         Status="Disconnected";
     }
 }
+
 
 
 

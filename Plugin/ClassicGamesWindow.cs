@@ -8,6 +8,7 @@ internal sealed partial class TableWindow
 {
     private string classicGameKey="";
     private long classicRevision=-1,fourAnimationEnds,wyrmAnimationEnds,wyrmAnimationAt,wyrmRollSeen=-1;
+    private long wyrmBaseAnimationEnds,wyrmCardAnimationAt,wyrmCardResolutionSeen;
     private int classicSelected=-1,classicPromotionFrom=-1,classicPromotionTo=-1,fourAnimatedCell=-1;
     private string previousFourBoard="";
     private int airshipSelected,phantomTransport,phantomTarget=-1;
@@ -40,6 +41,7 @@ internal sealed partial class TableWindow
             classicGameKey=game;classicRevision=-1;classicSelected=-1;classicPromotionFrom=-1;classicPromotionTo=-1;
             airshipSelected=0;airshipVertical=false;phantomTransport=0;phantomTarget=-1;
             previousFourBoard="";fourAnimatedCell=-1;fourAnimationEnds=0;wyrmRollSeen=-1;wyrmAnimationEnds=0;
+            wyrmBaseAnimationEnds=wyrmCardAnimationAt=wyrmCardResolutionSeen=0;
         }
         if(state.ActionRevision!=classicRevision)
         {
@@ -60,7 +62,17 @@ internal sealed partial class TableWindow
             uint seed=2166136261;foreach(char ch in game)seed=unchecked((seed^ch)*16777619);
             seed=unchecked((seed^(uint)wyrm.RollNumber)*16777619);
             wyrmMotion=DiceMotion.For(seed,0,1,WyrmDiceDuration);
-            wyrmAnimationEnds=now+WyrmDiceDuration+Math.Abs(wyrm.Landing-wyrm.Start)*150+(wyrm.End!=wyrm.Landing?550:0);
+            wyrmBaseAnimationEnds=now+WyrmDiceDuration+WyrmMotionDuration(new(wyrm.Rider,wyrm.Start,wyrm.Landing,wyrm.End,wyrm.BraverySpent));
+            wyrmAnimationEnds=wyrmBaseAnimationEnds;
+        }
+        if(state.Wyrms?.Adventure is {ResolutionNumber:>0} adventure&&adventure.ResolutionNumber!=wyrmCardResolutionSeen)
+        {
+            wyrmCardResolutionSeen=adventure.ResolutionNumber;
+            if(adventure.CardRollNumber==state.Wyrms.RollNumber&&adventure.Movements.Length>0)
+            {
+                wyrmCardAnimationAt=Math.Max(now,wyrmBaseAnimationEnds);
+                wyrmAnimationEnds=wyrmCardAnimationAt+adventure.Movements.Max(WyrmMotionDuration);
+            }
         }
         bool animating=state.Kind==BoardGameKind.Wyrms&&now<wyrmAnimationEnds||state.Kind==BoardGameKind.AetherFour&&now<fourAnimationEnds;
         DisplayHeading(ClassicTitle(state.Kind));

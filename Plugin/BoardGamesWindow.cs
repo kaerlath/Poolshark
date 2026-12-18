@@ -84,7 +84,7 @@ internal sealed partial class TableWindow
             if(online.Rejected>0&&online.ConnectionStatus!="Spectating"&&!online.ConnectionStatus.StartsWith("Connected as",StringComparison.Ordinal))
                 ImGui.TextWrapped(online.ConnectionStatus);
         }
-        bool fixedConcedeLayout=state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Airship or BoardGameKind.Wyrms;
+        bool fixedConcedeLayout=state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Airship or BoardGameKind.Wyrms or BoardGameKind.Guild or BoardGameKind.Mystery;
         bool canConcede=live is null?(!localBoardBots||state.Turn==viewer):online.Connected;
         if(!state.Finished&&viewer>=0&&!state.Conceded[viewer]&&(fixedConcedeLayout||canConcede))
         {
@@ -163,6 +163,7 @@ internal sealed partial class TableWindow
     }
 
 }
+
 
 
 

@@ -7,7 +7,8 @@ public sealed record GuildDeed(int Owner,int Level,bool Pledged,int Rent);
 public sealed record GuildTrade(int Buyer,int Seller,int Target,int Gold,int[] Deeds,long Id=0);
 public sealed record GuildView(string Phase,int[] Gold,int[] Position,GuildDeed[] Deeds,int[] Dice,int[][] Routes,
     int[] Detained,int[] EscapeCards,int Round,int RoundLimit,int Actor,int AuctionHigh,int AuctionLeader,
-    int Debt,string? Encounter,GuildTrade? Trade,string[] Contracts,string[] Feed,long MoveNumber,int[] LastRoute,int Mover,int Doubles,int MoveOrigin);
+    int Debt,string? Encounter,GuildTrade? Trade,string[] Contracts,string[] Feed,long MoveNumber,int[] LastRoute,int Mover,int Doubles,int MoveOrigin,
+    int[]? Tokens=null,bool[]? TokenLocked=null);
 
 public sealed partial class BoardGame
 {
@@ -53,7 +54,8 @@ public sealed partial class BoardGame
         return [..list];
     }
 
-    private int[] guildGold=[],guildPosition=[],detained=[],escapeCards=[];
+    private int[] guildGold=[],guildPosition=[],detained=[],escapeCards=[],guildTokens=[];
+    private bool[] guildTokenLocked=[];
     private readonly int[] guildOwner=Enumerable.Repeat(-1,74).ToArray(),guildLevel=new int[74];
     private readonly bool[] pledged=new bool[74];
     private readonly List<string> guildFeed=[];
@@ -80,6 +82,7 @@ public sealed partial class BoardGame
         guildRoundLimit=roundLimit;guildRandom=random;
         guildGold=Enumerable.Repeat(900,seats).ToArray();
         guildPosition=new int[seats];
+        guildTokens=Enumerable.Range(0,seats).ToArray();guildTokenLocked=new bool[seats];
         detained=new int[seats];
         escapeCards=new int[seats];
         roadResolved=new bool[seats];
@@ -109,7 +112,7 @@ public sealed partial class BoardGame
         GuildActor,auctionHigh,auctionLeader,guildDebt,guildCard<0?null:guildCards[guildCard],guildTrade is { } offer&&(offer.Buyer==viewer||offer.Seller==viewer)?offer:null,
         [buildingContract?"Festival Supplier · Claimed":"Festival Supplier · Improve properties in two districts (+120 gold)",
          roadContract?"Back Before Dusk · Claimed":"Back Before Dusk · Resolve a road encounter, then reach Guild Gate (+90 gold)"],
-        [..guildFeed],guildMoveNumber,[..lastGuildRoute],guildMover,guildDoubles,guildMoveOrigin);
+        [..guildFeed],guildMoveNumber,[..lastGuildRoute],guildMover,guildDoubles,guildMoveOrigin,[..guildTokens],[..guildTokenLocked]);
 
     private void GuildNote(string text)
     {
@@ -288,6 +291,7 @@ public sealed partial class BoardGame
     private bool ApplyGuildAction(int seat,BoardMove move)
     {
         if(move.Kind=="concede"){LeaveGuild(seat);return true;}
+        if(move.Kind=="guild-token"&&!guildTokenLocked[seat]&&move.Value is >=0 and <12){guildTokens[seat]=move.Value;return true;}
         if(move.Kind is "offer" or "accept" or "decline" or "withdraw")return GuildTradeMove(seat,move);
         if(seat!=GuildActor)return false;
         if(guildPhase=="auction")
@@ -310,6 +314,7 @@ public sealed partial class BoardGame
         }
         if(guildPhase=="roll"&&move.Kind=="roll")
         {
+            guildTokenLocked[seat]=true;
             guildDice=[GuildRandom(1,7),GuildRandom(1,7)];
             guildDoubles=guildDice[0]==guildDice[1]?guildDoubles+1:0;
             if(guildDoubles==3){SendToFae();return true;}

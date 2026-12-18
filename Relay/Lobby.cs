@@ -29,6 +29,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
+        if(input.Options.BoardGame==BoardGameKind.Wyrms&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to play Wyrms & Waygates Adventure mode."});
         if(input.Options.BoardGame is { } newGame&&BoardGame.IsNewClassic(newGame)&&!input.SupportsClassicGames)return Results.Conflict(new {error="Update Poolshark to play the new board games."});
         if(input.Options.BoardGame is BoardGameKind.Skyline or BoardGameKind.BrightTrial&&!input.SupportsSkylineTrial) return Results.Conflict(new {error="Update Poolshark to play the new board games."});
         if(input.Options.BoardGame==BoardGameKind.Guild&&!input.SupportsGuild) return Results.Conflict(new {error="Update Poolshark to play Guild & Gild."});
@@ -50,6 +51,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         var name=Clean(input.Name,64);
         if(name is null||!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1)) return Results.BadRequest(new { error="Enter a guest name and valid team." });
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        if(room.IsWyrmAdventure&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to join Wyrms & Waygates Adventure mode."});
         if(room.IsClassicGames&&!input.SupportsClassicGames)return Results.Conflict(new {error="Update Poolshark to join the new board games."});
         if(room.IsSkylineTrial&&!input.SupportsSkylineTrial) return Results.Conflict(new {error="Update Poolshark to join the new board games."});
         if(room.IsGuild&&!input.SupportsGuild) return Results.Conflict(new {error="Update Poolshark to play Guild & Gild."});
@@ -64,6 +66,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         return Results.Ok(guest.Ticket(id) with {Darts=room.IsDarts,Bowling=room.IsBowling,Poker=room.IsPoker,Board=room.IsBoard});
     }
 }
+
 
 
 
