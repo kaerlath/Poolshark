@@ -21,7 +21,16 @@ static class AirshipTriviaChecks
                 Require(game.View(0).Skyline is {Hand:not null,Contracts:{Length:3}},"Player sees own cards");
                 Require(!game.Apply(0,new("sky-claim",999,Color:0),out _),"Invalid route");
             }
-            else Require(!game.Apply(0,new("trial-move",BoardGame.TrialCenter),out _),"Premature center entry");
+            else
+            {
+                Require(!game.Apply(0,new("trial-move",BoardGame.TrialCenter),out _),"Premature center entry");
+                Require(game.Apply(0,new("trial-roll"),out _),"Movement roll accepted");
+                var rolled=game.View(0);var watched=game.View(-1);
+                Require(rolled.BrightTrial is {Die:>=1 and <=6,Phase:"move"}&&rolled.BrightTrial.Destinations.Length>0,"Valid die and reachable spaces");
+                Require(watched.BrightTrial!.Die==rolled.BrightTrial!.Die&&watched.ActionRevision==rolled.ActionRevision&&watched.BrightTrial.Destinations.SequenceEqual(rolled.BrightTrial.Destinations),"All viewers receive the same accepted roll and revision");
+                Require(!game.Apply(0,new("trial-roll"),out _),"Second roll rejected");
+                Require(game.View(0).ActionRevision==rolled.ActionRevision,"Rejected rolls do not restart the animation");
+            }
             int actions=0;
             while(!game.Finished&&actions++<5000)
             {
@@ -64,5 +73,6 @@ static class AirshipTriviaChecks
         Console.WriteLine("Skyline and Bright Trial checks passed.");
     }
 }
+
 
 

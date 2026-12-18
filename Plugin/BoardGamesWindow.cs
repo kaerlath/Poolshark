@@ -144,7 +144,7 @@ internal sealed partial class TableWindow
             }
             if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
             else if(state.Kind==BoardGameKind.Skyline)DrawSkyline(state,viewer,canAct,unit,Player,Act);
-            else if(state.Kind==BoardGameKind.BrightTrial)DrawBrightTrial(state,viewer,canAct,unit,Player,Act);
+            else if(state.Kind==BoardGameKind.BrightTrial)DrawBrightTrial(state,viewer,canAct,unit,gameKey,Player,Act);
             else if(state.Kind==BoardGameKind.ColorMatch)DrawColorMatch(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
             else DrawMystery(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
         }
@@ -157,4 +157,5 @@ internal sealed partial class TableWindow
     }
 
 }
+
 

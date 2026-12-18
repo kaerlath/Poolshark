@@ -172,10 +172,34 @@ internal sealed partial class TableWindow
         ImGui.EndDisabled();
     }
 
-    private void DrawBrightTrial(BoardGameView state,int viewer,bool canAct,float unit,Func<int,string> player,Action<BoardMove> act)
+    private (string Game,long Revision) trialRollKey;
+    private long trialRollStarted,trialRollEnds;
+    private DiceMotion trialRollMotion;
+
+    private void DrawBrightTrial(BoardGameView state,int viewer,bool canAct,float unit,string game,Func<int,string> player,Action<BoardMove> act)
     {
         if(state.BrightTrial is not {} view)return;
-        PartyHeading(state,viewer,player);
+        long now=Environment.TickCount64;
+        if(trialRollKey.Game!=game)
+        {
+            trialRollKey=(game,-1);
+            trialRollStarted=trialRollEnds=0;
+        }
+        if(!state.Finished&&view.Phase=="move"&&view.Die>0&&trialRollKey.Revision!=state.ActionRevision)
+        {
+            trialRollKey=(game,state.ActionRevision);
+            // All viewers derive the same motion from the accepted action rather than from its face.
+            uint seed=2166136261;
+            foreach(char ch in game)seed=unchecked((seed^ch)*16777619);
+            seed=unchecked((seed^(uint)state.ActionRevision)*16777619);
+            int duration=1150+(int)(seed%401);
+            trialRollMotion=DiceMotion.For(seed,0,1,duration);
+            trialRollStarted=now;
+            trialRollEnds=now+duration;
+        }
+        if(view.Die==0||state.Finished)trialRollEnds=0;
+        bool rolling=now<trialRollEnds;
+        PartyHeading(rolling?state with {Message="Rolling for movement…"}:state,viewer,player);
         bool columns=ImGui.GetContentRegionAvail().X>=720*unit;
         if(ImGui.BeginChild("##trial-layout",Vector2.Zero,false))
         {
@@ -183,14 +207,69 @@ internal sealed partial class TableWindow
             {
                 ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthStretch,2.25f);
                 ImGui.TableSetupColumn("Trial",ImGuiTableColumnFlags.WidthStretch,1);
-                ImGui.TableNextColumn();DrawTrialMap(view,canAct,unit,act);
-                ImGui.TableNextColumn();DrawTrialDetails(state,view,canAct,player,act);ImGui.EndTable();
+                ImGui.TableNextColumn();DrawTrialMap(view,canAct&&!rolling,rolling,unit,act);
+                ImGui.TableNextColumn();DrawTrialRollTray(view,canAct,rolling,now,unit,act);DrawTrialDetails(state,view,canAct&&!rolling,player,act);
+                ImGui.EndTable();
             }
-            else{DrawTrialMap(view,canAct,unit,act);DrawTrialDetails(state,view,canAct,player,act);}
+            else
+            {
+                DrawTrialRollTray(view,canAct,rolling,now,unit,act);
+                DrawTrialMap(view,canAct&&!rolling,rolling,unit,act);
+                DrawTrialDetails(state,view,canAct&&!rolling,player,act);
+            }
         }
         ImGui.EndChild();
     }
-    private void DrawTrialMap(BrightTrialView view,bool canAct,float unit,Action<BoardMove> act)
+
+    private void DrawTrialRollTray(BrightTrialView view,bool canAct,bool rolling,long now,float unit,Action<BoardMove> act)
+    {
+        AccentText("MOVEMENT DICE");
+        float width=Math.Max(1,ImGui.GetContentRegionAvail().X);
+        float height=135*unit;
+        var origin=ImGui.GetCursorScreenPos();
+        var draw=ImGui.GetWindowDrawList();
+        var felt=TrayFelts[Math.Clamp(settings.FiveDiceFelt,0,TrayFelts.Length-1)];
+        var skin=TraySkins[Math.Clamp(settings.FiveDiceSkin,0,TraySkins.Length-1)];
+        var texture=skin.File is {} file
+            ? textures.GetFromFile(Path.Combine(assetDirectory,"DiceSkins",file+".png")).GetWrapOrDefault()
+            : null;
+        draw.AddRectFilled(origin,origin+new Vector2(width,height),felt.Felt,9*unit);
+        draw.AddRect(origin,origin+new Vector2(width,height),felt.Rim,9*unit);
+        for(int i=0;i<95;i++)
+        {
+            var grain=origin+new Vector2(width*((i*59)%97)/97f,height*((i*31)%101)/101f);
+            draw.AddCircleFilled(grain,.65f*unit,0x20ffffff,5);
+        }
+        float size=Math.Min(76*unit,width*.36f);
+        var center=origin+new Vector2(width*.5f,height*.57f);
+        float progress=rolling?trialRollMotion.Progress(now-trialRollStarted):1;
+        var offset=rolling?trialRollMotion.Offset(progress,new Vector2(width*.65f,height)):Vector2.Zero;
+        var rotation=rolling?trialRollMotion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
+        draw.PushClipRect(origin,origin+new Vector2(width,height),true);
+        if(view.Die>0)
+        {
+            draw.AddCircleFilled(center+new Vector2(offset.X,size*.37f),size*.45f,0x500a0810);
+            DrawTrayDie(draw,center+offset,size,view.Die,rotation,false,skin,texture);
+        }
+        else PokerLabel(draw,"Ready to roll",center,Math.Min(18*unit,width*.085f),0xffdef1f4);
+        draw.PopClipRect();
+        ImGui.Dummy(new Vector2(width,height));
+        if(view.Phase=="roll")
+        {
+            ImGui.BeginDisabled(!canAct||rolling);
+            if(CyanButton("Roll for movement"))act(new("trial-roll"));
+            ImGui.EndDisabled();
+        }
+        else if(rolling)AccentText("Rolling…");
+        else if(view.Die>0)
+        {
+            AccentText($"ROLLED {view.Die}");
+            if(view.Phase=="move")ImGui.TextWrapped("Choose a highlighted destination exactly this many spaces away.");
+        }
+        ImGui.Separator();
+    }
+
+    private void DrawTrialMap(BrightTrialView view,bool canAct,bool rolling,float unit,Action<BoardMove> act)
     {
         float size=Math.Max(100,Math.Min(ImGui.GetContentRegionAvail().X,Math.Max(300*unit,ImGui.GetContentRegionAvail().Y-10*unit)));
         var p=ImGui.GetCursorScreenPos();var draw=ImGui.GetWindowDrawList();
@@ -212,7 +291,7 @@ internal sealed partial class TableWindow
             var space=BoardGame.TrialSpaces[i];var at=At(i);bool centerNode=i==BoardGame.TrialCenter;
             float r=centerNode?size*.065f:size*.032f;
             uint color=space.Category<0?0xffb08b62:TrialPalette[space.Category];
-            bool available=view.Destinations.Contains(i);draw.AddCircleFilled(at,r,color,24);
+            bool available=!rolling&&view.Destinations.Contains(i);draw.AddCircleFilled(at,r,color,24);
             draw.AddCircle(at,r,available?0xffd3ffff:0xff271e22,24,available?3*unit:2*unit);
             if(space.Seal)draw.AddCircle(at,r+3*unit,0xff6ed5ff,24,2*unit);
             PokerLabel(draw,centerNode?"TRIAL":space.Category<0?"+":BoardGame.TrialCategories[space.Category][..1],at,Math.Min(size*.025f,20*unit),0xff30251d);
@@ -243,12 +322,7 @@ internal sealed partial class TableWindow
         }
         ImGui.Separator();
         ImGui.BeginDisabled(!canAct);
-        if(view.Phase=="roll"){if(CyanButton("Roll for movement"))act(new("trial-roll"));}
-        else if(view.Phase=="move")
-        {
-            AccentText($"ROLL · {view.Die}");ImGui.TextWrapped("Choose a highlighted destination exactly this many spaces away.");
-        }
-        else if(view.Phase=="category")
+        if(view.Phase=="category")
         {
             AccentText("CHOOSE A CATEGORY");
             for(int i=0;i<6;i++)if(ImGui.Button(BoardGame.TrialCategories[i]))act(new("trial-category",i));
@@ -263,4 +337,5 @@ internal sealed partial class TableWindow
         ImGui.Separator();ImGui.TextWrapped("Double-bordered spaces award seals. Collect all six and reach the Grand Trial with an exact roll.");
     }
 }
+
 
