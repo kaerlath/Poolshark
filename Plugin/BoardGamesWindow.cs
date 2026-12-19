@@ -13,6 +13,8 @@ internal sealed partial class TableWindow
     private string blankLetter="A", boardError="";
     private string boardDraftKey="";
     private int boardLocalSequence;
+    private (string Game,long Revision) boardDiceRollKey;
+    private long boardDiceRollUntil;
     private string boardRoomTitle="Board game night";
     private BoardGame? localBoard;
     private bool localBoardBots;
@@ -54,7 +56,31 @@ internal sealed partial class TableWindow
         const string heading="CROSSWORD TILES";
         if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
-        bool canAct=!state.Finished&&!waiting&&viewer==actor&&(live is null||online.Connected);
+        long now=Environment.TickCount64;
+        if(boardDiceRollKey.Game!=gameKey)
+        {
+            boardDiceRollKey=(gameKey,0);
+            boardDiceRollUntil=0;
+        }
+        if(state.DiceRoll is { } roll&&boardDiceRollKey.Revision!=roll.Revision)
+        {
+            boardDiceRollKey=(gameKey,roll.Revision);
+            // Keep the received roll visible through its own post-roll effect.
+            if(state.ActionRevision==roll.Revision)
+            {
+                int toss=state.Kind switch
+                {
+                    BoardGameKind.FiveDice=>DiceRollDuration,
+                    BoardGameKind.Guild=>950,
+                    BoardGameKind.Mystery=>CaseRollDuration,
+                    BoardGameKind.BrightTrial=>1150+(int)(roll.Seed%401),
+                    BoardGameKind.Wyrms=>WyrmDiceDuration,
+                    _=>0
+                };
+                boardDiceRollUntil=now+toss+RollEffectDuration(roll);
+            }
+        }
+        bool canAct=!state.Finished&&!waiting&&viewer==actor&&now>=boardDiceRollUntil&&(live is null||online.Connected);
         if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial))
         {
             if(state.Finished)
@@ -67,6 +93,7 @@ internal sealed partial class TableWindow
         if(boardError.Length>0)ImGui.TextWrapped(boardError);
         void Act(BoardMove move)
         {
+            move=WithDiceStyle(move);
             if(live is not null)
             {
                 if(!online.Send(new("board-act",live.Seq,Board:move)))boardError="Could not send the action.";

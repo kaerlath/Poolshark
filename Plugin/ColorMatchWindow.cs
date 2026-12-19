@@ -10,7 +10,7 @@ internal sealed partial class TableWindow
         if(localBoard is not {Finished:false,ActionSeat:>0} game){boardBotDue=0;return;}
         long now=Environment.TickCount64;
         if(boardBotDue==0){boardBotDue=now+450;return;}
-        if(now<boardBotDue)return;
+        if(now<boardBotDue||now<boardDiceRollUntil)return;
         var kind=game.View(-1).Kind;
         if(kind==BoardGameKind.FiveDice&&now<diceAnimationEnd)return;
         if(kind==BoardGameKind.Mystery&&now-caseRollStarted<CaseRollDuration)return;
@@ -27,7 +27,7 @@ internal sealed partial class TableWindow
         if(!boardBotTask.IsCompleted)return;
         try
         {
-            if(!game.Apply(game.ActionSeat,boardBotTask.GetAwaiter().GetResult(),out var error))boardError=error;
+            if(!game.Apply(game.ActionSeat,WithDiceStyle(boardBotTask.GetAwaiter().GetResult()),out var error))boardError=error;
         }
         catch(Exception){boardError="The computer could not complete its turn.";}
         finally {boardBotTask=null;boardBotDue=0;}

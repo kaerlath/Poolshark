@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using SharedDice;
+using Poolshark.Core;
 
 namespace Poolshark;
 internal sealed partial class TableWindow
@@ -48,14 +49,36 @@ internal sealed partial class TableWindow
     ];
 
     private sealed record DiceAppearance(TraySkin Skin,TrayFelt Felt,Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Texture,PipEffect Pips,TextureEffect Effect);
-    private DiceAppearance CurrentDiceAppearance()
+    private DiceAppearance CurrentDiceAppearance(BoardDiceRoll? roll=null)
     {
         // Keep the original serialized configuration fields so existing players
         // retain their chosen finish and felt when they update.
-        var skin=TraySkins[Math.Clamp(settings.FiveDiceSkin,0,TraySkins.Length-1)];
+        var skin=TraySkins[Math.Clamp(roll?.Style.Skin??settings.FiveDiceSkin,0,TraySkins.Length-1)];
         var felt=TrayFelts[Math.Clamp(settings.FiveDiceFelt,0,TrayFelts.Length-1)];
+        if(roll is not null)return new(skin,felt,DiceTexture(skin),DiceFaceEffects.PipFromId(roll.Style.Pips),DiceFaceEffects.TextureFromId(roll.Style.Texture));
         return new(skin,felt,DiceTexture(skin),Enum.IsDefined(settings.DicePipEffect)?settings.DicePipEffect:PipEffect.Static,
             Enum.IsDefined(settings.DiceTextureEffect)?settings.DiceTextureEffect:TextureEffect.Static);
+    }
+    private BoardMove WithDiceStyle(BoardMove move)
+        =>move.Kind is "roll" or "trial-roll" or "wyrm-roll"
+            ?move with {DiceStyle=new BoardDiceStyle(settings.FiveDiceSkin,DiceFaceEffects.Id(settings.DicePipEffect),DiceFaceEffects.Id(settings.DiceTextureEffect)).Validated()}
+            :move;
+
+
+    private static int RollEffectDuration(BoardDiceRoll roll)
+    {
+        var pips=DiceFaceEffects.PipFromId(roll.Style.Pips);
+        var texture=DiceFaceEffects.TextureFromId(roll.Style.Texture);
+        for(int i=0;i<roll.Faces.Length;i++)
+        {
+            int face=roll.Faces[i];
+            uint seed=unchecked(roll.Seed+(uint)i);
+            var active=DiceFaceEffects.Resolve(pips,face,seed);
+            if(active!=PipEffect.Static&&(active!=PipEffect.HappySix||face==6)||
+               face==6&&DiceFaceEffects.Resolve(texture,seed,true)==TextureEffect.Critical)
+                return DiceFaceEffects.PipDurationMs;
+        }
+        return 0;
     }
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? DiceTexture(TraySkin skin)
         =>skin.File is {} file?textures.GetFromFile(Path.Combine(assetDirectory,"DiceSkins",file+".png")).GetWrapOrDefault():null;

@@ -66,7 +66,7 @@ internal sealed partial class TableWindow
         if(width>290*unit)ImGui.SameLine();
         if(ImGui.Button("Test six",new Vector2(0,40*unit)))TestAppearanceRoll(now,true);
         if(ImGui.Button("Restore defaults"))SetDiceAppearance(0,0,PipEffect.Static,TextureEffect.Static);
-        ImGui.TextWrapped("These preferences are used in Five Dice, Guild & Gild, The Final Final Fantasy, The Bright Trial, and Wyrms & Waygates.");
+        ImGui.TextWrapped("Your dice finish and animations are shown to opponents and spectators in every dice game. Your tray felt is personal.");
     }
 
     private void TestAppearanceRoll(long now,bool six)

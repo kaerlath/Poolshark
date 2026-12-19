@@ -316,6 +316,7 @@ public sealed partial class BoardGame
         {
             guildTokenLocked[seat]=true;
             guildDice=[GuildRandom(1,7),GuildRandom(1,7)];
+            RecordDiceRoll(seat,move,guildDice);
             guildDoubles=guildDice[0]==guildDice[1]?guildDoubles+1:0;
             if(guildDoubles==3){SendToFae();return true;}
             guildRoutes=GuildPaths(guildPosition[seat],guildDice.Sum());guildPhase="route";return true;

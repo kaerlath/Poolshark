@@ -224,7 +224,7 @@ public sealed partial class BoardGame
         if(finished||!Active(seat))return false;
         if(move.Kind=="concede"){conceded[seat]=true;message=$"Seat {seat+1} conceded.";if(conceded.Count(c=>!c)<=1){finished=true;return true;}if(turn==seat)TrialEnd();return true;}
         if(turn!=seat){error="Wait for your turn.";return false;}
-        if(move.Kind=="trial-roll"&&trialPhase=="roll"){trialDie=System.Security.Cryptography.RandomNumberGenerator.GetInt32(1,7);trialPhase="move";message=$"Seat {seat+1} rolled {trialDie}.";return true;}
+        if(move.Kind=="trial-roll"&&trialPhase=="roll"){trialDie=System.Security.Cryptography.RandomNumberGenerator.GetInt32(1,7);RecordDiceRoll(seat,move,[trialDie]);trialPhase="move";message=$"Seat {seat+1} rolled {trialDie}.";return true;}
         if(move.Kind=="trial-move"&&trialPhase=="move"&&TrialDestinations().Contains(move.Value))
         {
             trialPositions[seat]=move.Value;var p=TrialSpaces[move.Value];

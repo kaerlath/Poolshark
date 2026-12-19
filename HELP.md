@@ -155,3 +155,5 @@ All six support CPU opponents, public rooms, spectators, concessions and rematch
 
 
 **Animated dice appearances (0.21.3).** Appearances includes twenty dice finishes, ten tray finishes, Playful Bounce, Chasing Pips, Happy Six, Arcane Shimmer, and Aether Pulse. Effects are optional and can be mixed independently. Random per die chooses an eligible pip or texture animation independently for every die. Constellation connects glowing pips, Magnetic Pips attract and repel, Fireflies flutter and glow, Domino Wave pulses pips in sequence, Elemental Magic adds fire, frost, lightning or aether, and Critical Celebration fires celebratory sparks on maximum rolls. The fixed result remains visible during pip movement and all pips return to their standard positions. Appearance choices are cosmetic and saved locally. Test Roll and Test Six use the same renderer and rolling motion.
+
+**Shared dice appearances (0.21.6).** Each accepted board-game roll carries the selected skin, pip animation and texture animation of the roller. Opponents and spectators see the same choices, including Random per die, and keep their own tray felt preference.

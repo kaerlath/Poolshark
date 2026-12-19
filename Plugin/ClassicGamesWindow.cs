@@ -61,7 +61,7 @@ internal sealed partial class TableWindow
             wyrmRollSeen=wyrm.RollNumber;wyrmAnimationAt=now;
             uint seed=2166136261;foreach(char ch in game)seed=unchecked((seed^ch)*16777619);
             seed=unchecked((seed^(uint)wyrm.RollNumber)*16777619);
-            wyrmMotion=DiceMotion.For(seed,0,1,WyrmDiceDuration);
+            wyrmMotion=DiceMotion.For(state.DiceRoll?.Seed??seed,0,1,WyrmDiceDuration);
             wyrmBaseAnimationEnds=now+WyrmDiceDuration+WyrmMotionDuration(new(wyrm.Rider,wyrm.Start,wyrm.Landing,wyrm.End,wyrm.BraverySpent));
             wyrmAnimationEnds=wyrmBaseAnimationEnds;
         }

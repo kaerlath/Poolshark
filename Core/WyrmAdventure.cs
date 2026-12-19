@@ -202,7 +202,9 @@ public sealed partial class BoardGame
         }
         if(move.Kind=="wyrm-token"&&!wyrmHasRolled[seat]&&move.Value is >=0 and <12){wyrmTokens[seat]=move.Value;return true;}
         if(move.Kind!="wyrm-roll"||turn!=seat)return false;
-        return RollWyrms(seat,RandomNumberGenerator.GetInt32(1,7));
+        if(!RollWyrms(seat,RandomNumberGenerator.GetInt32(1,7)))return false;
+        RecordDiceRoll(seat,move,[wyrmRoll]);
+        return true;
     }
     private BoardMove ChooseWyrmBot(ComputerSkill skill,Random random)
     {

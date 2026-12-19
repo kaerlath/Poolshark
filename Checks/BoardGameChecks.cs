@@ -22,6 +22,53 @@ static class BoardGameChecks
         Check(dice.Apply(0,new("score",12),out _)&&dice.Turn==1&&dice.View(-1).Rolls==0&&dice.View(-1).DiceHeld==0,"Score advances turn");
         Check(dice.Apply(0,new("concede"),out _)&&dice.View(-1).Winners.SequenceEqual([1]),"Concede awards game");
 
+
+        var styleA=new BoardDiceStyle(19,"random","elemental");
+        var styleB=new BoardDiceStyle(4,"constellation","critical");
+        foreach(var (kind,count,action) in new[]{
+            (BoardGameKind.FiveDice,2,"roll"),(BoardGameKind.Guild,2,"roll"),
+            (BoardGameKind.Mystery,3,"roll"),(BoardGameKind.BrightTrial,2,"trial-roll"),
+            (BoardGameKind.Wyrms,2,"wyrm-roll")})
+        {
+            var game=new BoardGame(kind,count);
+            Check(game.Apply(0,new(action,DiceStyle:styleA),out _),$"{kind} accepts a styled roll");
+            var accepted=game.View(-1).DiceRoll!;
+            Check(accepted.Seat==0&&accepted.Revision==game.View(0).ActionRevision&&accepted.Style==styleA&&
+                accepted.Faces.All(face=>face is >=1 and <=6)&&game.View(1).DiceRoll==accepted,
+                $"{kind} shares the roller, seed, appearance and accepted faces with every viewer");
+        }
+        var sharedDiceRoom=new Room(["a","b"],"view",CancellationToken.None,"Shared dice",new(BoardGame:BoardGameKind.FiveDice));
+        var playerAGuest=sharedDiceRoom.Claim("First",false,owner:true)!;
+        var playerBGuest=sharedDiceRoom.Claim("Second",false)!;
+        var viewerGuest=sharedDiceRoom.Claim("Viewer",true)!;
+        var firstPeer=sharedDiceRoom.Join(0,playerAGuest.GuestId,boardAware:true)!;
+        var secondPeer=sharedDiceRoom.Join(1,playerBGuest.GuestId,boardAware:true)!;
+        var spectator=sharedDiceRoom.Join(-1,viewerGuest.GuestId,boardAware:true)!;
+        var initial=Last(spectator).Frame!;
+        sharedDiceRoom.Act(firstPeer,new("board-act",initial.Seq,Board:new("roll",DiceStyle:styleA)));
+        var firstRoll=Last(spectator).Frame!;
+        Check(firstRoll.Board!.DiceRoll is {Seat:0,Style:var firstStyle}&&firstStyle==styleA&&
+            Last(firstPeer).Frame!.Board!.DiceRoll==firstRoll.Board.DiceRoll&&
+            Last(secondPeer).Frame!.Board!.DiceRoll==firstRoll.Board.DiceRoll,"All peers receive the same accepted roll");
+        var wireRoll=System.Text.Json.JsonSerializer.Deserialize<BoardDiceRoll>(
+            System.Text.Json.JsonSerializer.Serialize(firstRoll.Board.DiceRoll,Wire.Json),Wire.Json)!;
+        Check(wireRoll.Style==styleA&&wireRoll.Seed==firstRoll.Board.DiceRoll!.Seed&&
+            wireRoll.Faces.SequenceEqual(firstRoll.Board.DiceRoll.Faces),"Appearance, seed and faces survive relay serialization");
+        firstPeer.LastAction=long.MinValue;
+        sharedDiceRoom.Act(firstPeer,new("board-act",firstRoll.Seq,Board:new("score",12,DiceStyle:styleB)));
+        var scored=Last(spectator).Frame!;
+        Check(scored.Board!.DiceRoll==firstRoll.Board.DiceRoll,"Scoring cannot rewrite the prior roll's appearance");
+        secondPeer.LastAction=long.MinValue;
+        sharedDiceRoom.Act(secondPeer,new("board-act",scored.Seq,Board:new("roll",DiceStyle:styleB)));
+        var secondRoll=Last(spectator).Frame!;
+        Check(secondRoll.Board!.DiceRoll is {Seat:1,Style:var secondStyle}&&secondStyle==styleB&&
+            secondRoll.Board.DiceRoll.Revision>firstRoll.Board.DiceRoll!.Revision,"The next player's own appearance is used");
+        secondPeer.LastAction=long.MinValue;
+        sharedDiceRoom.Act(secondPeer,new("board-act",secondRoll.Seq,Board:new("roll",DiceStyle:new(999,"bad","bad"))));
+        var sanitized=Last(spectator).Frame!;
+        Check(sanitized.Board!.DiceRoll!.Style==new BoardDiceStyle(),"Invalid cosmetics use the safe default");
+        sharedDiceRoom.Close();
+        Console.WriteLine("PASS shared roller dice appearances and animation seeds across all board dice games");
         var solo=new BoardGame(BoardGameKind.FiveDice,1);
         int[] finalFaces=[];
         for(int category=0;category<BoardGame.DiceCategories.Count;category++)

@@ -27,7 +27,7 @@ internal sealed partial class TableWindow
         {
             caseRollStarted=caseRollState.Game==game&&mystery.Roll>0&&mystery.Stage==CaseStage.Move?now:0;
             caseRollState=rollKey;
-            caseRollMotion=DiceMotion.For((uint)Random.Shared.NextInt64(0,1L<<32),0,1,CaseRollDuration);
+            caseRollMotion=DiceMotion.For(state.DiceRoll?.Seed??(uint)Random.Shared.NextInt64(0,1L<<32),0,1,CaseRollDuration);
         }
         bool rolling=caseRollStarted!=0&&now-caseRollStarted<CaseRollDuration;
         DisplayHeading(BoardGame.MysteryTitle);
@@ -97,7 +97,7 @@ internal sealed partial class TableWindow
         float width=Math.Max(1,ImGui.GetContentRegionAvail().X);
         float height=82*unit;
         var draw=ImGui.GetWindowDrawList();
-        var appearance=CurrentDiceAppearance();
+        var appearance=CurrentDiceAppearance(state.DiceRoll);
         DrawDiceTraySurface(draw,p,new Vector2(width,height),unit,appearance.Felt);
         var center=p+new Vector2(44*unit,height*.47f);
         float faceSize=52*unit;
@@ -107,7 +107,7 @@ internal sealed partial class TableWindow
         draw.PushClipRect(p,p+new Vector2(width,height),true);
         draw.AddCircleFilled(center+new Vector2(offset.X,5*unit),faceSize*.45f,0x500a0810);
         if(mystery.Roll>0)DrawTrayDie(draw,center+offset,faceSize,mystery.Roll,rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
-            caseRollStarted>0?now-caseRollStarted-CaseRollDuration:-1,unchecked((uint)caseRollStarted));
+            caseRollStarted>0?now-caseRollStarted-CaseRollDuration:-1,state.DiceRoll?.Seed??unchecked((uint)caseRollStarted));
         else draw.AddRect(center-new Vector2(faceSize*.5f),center+new Vector2(faceSize*.5f),0xff927689,6*unit);
         draw.PopClipRect();
         ImGui.SetCursorScreenPos(p+new Vector2(84*unit,10*unit));

@@ -240,6 +240,7 @@ internal sealed partial class TableWindow
             uint seed=2166136261;
             foreach(char ch in game)seed=unchecked((seed^ch)*16777619);
             seed=unchecked((seed^(uint)state.ActionRevision)*16777619);
+            seed=state.DiceRoll?.Seed??seed;
             int duration=1150+(int)(seed%401);
             trialRollMotion=DiceMotion.For(seed,0,1,duration);
             trialRollStarted=now;
@@ -267,12 +268,12 @@ internal sealed partial class TableWindow
                 ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthStretch,2.25f);
                 ImGui.TableSetupColumn("Trial",ImGuiTableColumnFlags.WidthStretch,1);
                 ImGui.TableNextColumn();DrawTrialMap(view,canAct&&!rolling,rolling,unit,act);
-                ImGui.TableNextColumn();DrawTrialRollTray(view,canAct,rolling,now,unit,act);DrawTrialDetails(state,view,canAct&&!rolling,player,act);
+                ImGui.TableNextColumn();DrawTrialRollTray(view,state.DiceRoll,canAct,rolling,now,unit,act);DrawTrialDetails(state,view,canAct&&!rolling,player,act);
                 ImGui.EndTable();
             }
             else
             {
-                DrawTrialRollTray(view,canAct,rolling,now,unit,act);
+                DrawTrialRollTray(view,state.DiceRoll,canAct,rolling,now,unit,act);
                 DrawTrialMap(view,canAct&&!rolling,rolling,unit,act);
                 DrawTrialDetails(state,view,canAct&&!rolling,player,act);
             }
@@ -280,14 +281,14 @@ internal sealed partial class TableWindow
         ImGui.EndChild();
     }
 
-    private void DrawTrialRollTray(BrightTrialView view,bool canAct,bool rolling,long now,float unit,Action<BoardMove> act)
+    private void DrawTrialRollTray(BrightTrialView view,BoardDiceRoll? roll,bool canAct,bool rolling,long now,float unit,Action<BoardMove> act)
     {
         AccentText("MOVEMENT DICE");
         float width=Math.Max(1,ImGui.GetContentRegionAvail().X);
         float height=135*unit;
         var origin=ImGui.GetCursorScreenPos();
         var draw=ImGui.GetWindowDrawList();
-        var appearance=CurrentDiceAppearance();
+        var appearance=CurrentDiceAppearance(roll);
         DrawDiceTraySurface(draw,origin,new Vector2(width,height),unit,appearance.Felt);
         float size=Math.Min(76*unit,width*.36f);
         var center=origin+new Vector2(width*.5f,height*.57f);
@@ -299,7 +300,7 @@ internal sealed partial class TableWindow
         {
             draw.AddCircleFilled(center+new Vector2(offset.X,size*.37f),size*.45f,0x500a0810);
             DrawTrayDie(draw,center+offset,size,view.Die,rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
-                trialRollEnds>0?now-trialRollEnds:-1,unchecked((uint)trialRollStarted));
+                trialRollEnds>0?now-trialRollEnds:-1,roll?.Seed??unchecked((uint)trialRollStarted));
         }
         else PokerLabel(draw,"Ready to roll",center,Math.Min(18*unit,width*.085f),appearance.Felt.Text);
         draw.PopClipRect();

@@ -151,7 +151,7 @@ public sealed partial class BoardGame
         if(caseStage==CaseStage.Move)
         {
             if(move.Kind=="roll"&&caseRoll==0)
-            {caseRoll=RandomNumberGenerator.GetInt32(1,7);caseCalledIn[seat]=false;return true;}
+            {caseRoll=RandomNumberGenerator.GetInt32(1,7);RecordDiceRoll(seat,move,[caseRoll]);caseCalledIn[seat]=false;return true;}
             if(move.Kind=="move"&&CaseDestinations().Contains(move.Value)||
                move.Kind=="shortcut"&&caseRoll==0&&CaseBoard.Shortcut(casePositions[seat]) is int next&&move.Value==next)
             {

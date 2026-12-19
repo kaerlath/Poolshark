@@ -21,7 +21,7 @@ internal sealed partial class TableWindow
                 (diceTrayState.Turn!=state.Turn||state.Rolls>diceTrayState.Rolls);
             diceTrayState=key;
             diceAnimationEnd=newRoll&&state.DiceHeld!=31?now+DiceRollDuration:0;
-            uint seed=(uint)Random.Shared.NextInt64(0,1L<<32);
+            uint seed=state.DiceRoll?.Seed??(uint)Random.Shared.NextInt64(0,1L<<32);
             int rollingCount=Enumerable.Range(0,5).Count(i=>(state.DiceHeld&(1<<i))==0);
             int index=0;
             for(int i=0;i<5;i++)
@@ -35,7 +35,7 @@ internal sealed partial class TableWindow
         DrawFiveDiceScorecard(state,viewer,canAct,rolling,unit,player,act);
         ImGui.Spacing();
         AccentText("DICE TRAY");
-        var appearance=CurrentDiceAppearance();
+        var appearance=CurrentDiceAppearance(state.DiceRoll);
         var origin=ImGui.GetCursorScreenPos();
         float width=Math.Max(1,ImGui.GetContentRegionAvail().X);
         var draw=ImGui.GetWindowDrawList();
@@ -61,7 +61,7 @@ internal sealed partial class TableWindow
             var rotation=animated?motion.Rotation(progress,Quaternion.Identity):Quaternion.Identity;
             draw.AddCircleFilled(center+new Vector2(offset.X,8*unit),size*.43f,0x400f1812);
             DrawTrayDie(draw,center+offset,size,faces[i],rotation,held&&!animated,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
-                !held&&diceAnimationEnd>0?now-diceAnimationEnd:-1,unchecked((uint)(diceAnimationEnd+i)));
+                !held&&diceAnimationEnd>0?now-diceAnimationEnd:-1,unchecked((state.DiceRoll?.Seed??(uint)diceAnimationEnd)+(uint)i));
             if(held&&!animated)
                 PokerLabel(draw,"HELD",center+new Vector2(0,size*.61f),Math.Min(13*unit,size*.2f),appearance.Felt.Text);
         }

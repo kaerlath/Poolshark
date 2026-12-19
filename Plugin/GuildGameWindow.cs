@@ -11,7 +11,7 @@ internal sealed partial class TableWindow
     private readonly HashSet<int> guildOfferDeeds=[];
     private long displayedGuildOffer;
     private string displayedGuildGame="";
-    private long shownGuildMove,guildMoveAt,guildDiceAt;
+    private long shownGuildMove,guildMoveAt,guildDiceAt,shownGuildRoll;
     private int lastGuildActor=-1;
     private string lastGuildPhase="";
     private readonly DiceMotion[] guildDiceMotion=new DiceMotion[2];
@@ -34,20 +34,19 @@ internal sealed partial class TableWindow
         long now=Environment.TickCount64;
         if(displayedGuildGame!=game)
         {
-            displayedGuildGame=game;guildSelected=guildRoute=0;guildMoveAt=0;guildDiceAt=0;
+            displayedGuildGame=game;guildSelected=guildRoute=0;guildMoveAt=0;guildDiceAt=0;shownGuildRoll=0;
             shownGuildMove=view.MoveNumber;displayedGuildOffer=0;lastGuildActor=-1;lastGuildPhase="";
         }
         if(view.MoveNumber!=shownGuildMove){shownGuildMove=view.MoveNumber;guildMoveAt=now;}
-        if(view.Actor!=lastGuildActor||view.Phase!=lastGuildPhase)
+        if(state.DiceRoll is { } roll&&roll.Revision!=shownGuildRoll||
+           state.DiceRoll is null&&view.Phase=="route"&&(view.Actor!=lastGuildActor||view.Phase!=lastGuildPhase))
         {
-            if(view.Phase=="route")
-            {
-                guildDiceAt=now;guildRoute=0;
-                uint seed=(uint)Random.Shared.NextInt64(0,1L<<32);
-                for(int i=0;i<2;i++)guildDiceMotion[i]=DiceMotion.For(seed,i,2,950);
-            }
-            lastGuildActor=view.Actor;lastGuildPhase=view.Phase;
+            shownGuildRoll=state.DiceRoll?.Revision??0;
+            guildDiceAt=now;guildRoute=0;
+            uint seed=state.DiceRoll?.Seed??(uint)Random.Shared.NextInt64(0,1L<<32);
+            for(int i=0;i<2;i++)guildDiceMotion[i]=DiceMotion.For(seed,i,2,950);
         }
+        lastGuildActor=view.Actor;lastGuildPhase=view.Phase;
         bool rolling=guildDiceAt!=0&&now-guildDiceAt<950;
         bool moving=guildMoveAt!=0&&now-guildMoveAt<view.LastRoute.Length*135;
         DisplayHeading(BoardGame.GuildTitle);
@@ -66,13 +65,13 @@ internal sealed partial class TableWindow
             {
                 ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthFixed,boardSize);
                 ImGui.TableSetupColumn("Details",ImGuiTableColumnFlags.WidthStretch,1);
-                ImGui.TableNextColumn();DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
+                ImGui.TableNextColumn();DrawGuildBoard(view,state.DiceRoll,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
                 ImGui.TableNextColumn();DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,unit,player,act);
                 ImGui.EndTable();
             }
             else
             {
-                DrawGuildBoard(view,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
+                DrawGuildBoard(view,state.DiceRoll,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
                 DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,unit,player,act);
             }
         }
@@ -88,7 +87,7 @@ internal sealed partial class TableWindow
         return colors[hash%colors.Length];
     }
 
-    private void DrawGuildBoard(GuildView view,int viewer,bool canAct,float unit,float boardSize,long now,bool rolling,bool moving,Action<BoardMove> act)
+    private void DrawGuildBoard(GuildView view,BoardDiceRoll? roll,int viewer,bool canAct,float unit,float boardSize,long now,bool rolling,bool moving,Action<BoardMove> act)
     {
         float tile=boardSize/12;
         var edge=ImGui.GetCursorScreenPos();
@@ -143,7 +142,7 @@ internal sealed partial class TableWindow
         ImGui.PopStyleColor(3);
         var tray=origin+new Vector2(3.25f,3.25f)*tile;
         var trayEnd=origin+new Vector2(8.75f,8.75f)*tile;
-        var appearance=CurrentDiceAppearance();
+        var appearance=CurrentDiceAppearance(roll);
         DrawDiceTraySurface(draw,tray,trayEnd-tray,unit,appearance.Felt);
         var center=(tray+trayEnd)*.5f;
         using(fonts.Display?.Push())PokerLabel(draw,"Guild & Gild",center-new Vector2(0,1.55f*tile),tile*.63f,appearance.Felt.Text);
@@ -155,8 +154,8 @@ internal sealed partial class TableWindow
             var offset=rolling?guildDiceMotion[i].Offset(progress,new(tile,tile)):Vector2.Zero;
             var rotation=rolling?guildDiceMotion[i].Rotation(progress,Quaternion.Identity):Quaternion.Identity;
             DrawTrayDie(draw,center+new Vector2((i==0?-.64f:.64f)*tile,-.12f*tile)+offset,tile*.74f,
-                view.Dice[i],rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
-                guildDiceAt>0?now-guildDiceAt-950:-1,unchecked((uint)(guildDiceAt+i)));
+                (roll?.Faces.Length==2&&now<boardDiceRollUntil?roll.Faces[i]:view.Dice[i]),rotation,false,appearance.Skin,appearance.Texture,appearance.Pips,appearance.Effect,
+                guildDiceAt>0?now-guildDiceAt-950:-1,unchecked((roll?.Seed??(uint)guildDiceAt)+(uint)i));
         }
         ImGui.SetCursorScreenPos(center+new Vector2(-1.58f,1.16f)*tile);
         ImGui.BeginDisabled(!canAct||view.Phase!="roll");
