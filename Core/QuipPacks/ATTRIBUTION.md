@@ -1,4 +1,4 @@
-# Quips of Eorzea deck credits
+# Cards Against Eorzea deck credits
 
 Tavern Tales and Eorzea After Dark are original Poolshark card sets.
 

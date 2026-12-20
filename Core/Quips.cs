@@ -18,7 +18,7 @@ public sealed record QuipView(int Round,int Judge,int Actor,QuipPhase Phase,Quip
 
 public sealed partial class BoardGame
 {
-    public const string QuipsTitle="Quips of Eorzea";
+    public const string QuipsTitle="Cards Against Eorzea";
     public static bool ValidQuipOptions(QuipPack packs,int target,int timer)
         =>packs!=0&&(packs&~QuipPack.All)==0&&target is >=3 and <=20&&timer is 0 or 30 or 45 or 60 or 90;
 

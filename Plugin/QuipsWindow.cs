@@ -57,8 +57,8 @@ internal sealed partial class TableWindow
         draw.AddRect(front,front+new Vector2(card,card*1.16f),0xffd3ac67,8*unit,ImDrawFlags.None,2*unit);
         using(fonts.Display?.Push())
         {
-            PokerLabel(draw,"QUIPS",center-new Vector2(0,size*.31f),size*.135f,0xff9edfff);
-            PokerLabel(draw,"OF EORZEA",center-new Vector2(0,size*.19f),size*.075f,0xfff2ddac);
+            PokerLabel(draw,"CARDS AGAINST",center-new Vector2(0,size*.31f),size*.082f,0xff9edfff);
+            PokerLabel(draw,"EORZEA",center-new Vector2(0,size*.19f),size*.115f,0xfff2ddac);
             PokerLabel(draw,"?",back+new Vector2(card*.5f,card*.58f),card*.53f,Gold);
             PokerLabel(draw,"!",front+new Vector2(card*.5f,card*.58f),card*.53f,0xff393349);
             PokerLabel(draw,"3–10 PLAYERS",center+new Vector2(0,size*.43f),size*.064f,0xffead9af);

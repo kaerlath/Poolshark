@@ -45,7 +45,7 @@ function Get-CheckProperty($object,[string]$name){
 try{
     if($Quips){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
-            name='Quip check A';title='Temporary Quips verification';supportsBoard=$true;supportsQuips=$true;
+            name='Quip check A';title='Temporary Cards Against Eorzea verification';supportsBoard=$true;supportsQuips=$true;
             options=@{boardGame=13;boardSeats=10;quipPacks=15;quipTarget=3;quipTimer=0}
         }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
         $a=Open-CheckSocket $hostTicket
@@ -57,8 +57,9 @@ try{
             $null=Open-CheckSocket $peer
         }
         do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame 'session';$board=Get-CheckProperty $frame 'board';$party=Get-CheckProperty $board 'quips'}until($session -and !$session.waitingForPlayers -and $party)
-        if($party.hand.Count -ne 10 -or $party.submitted.Count -ne 10 -or $party.target -ne 3){throw 'Quips relay returned an unexpected game state.'}
-        Write-Host 'Verified live: Quips accepts ten players and deals private hands.' -ForegroundColor Green
+        if($party.hand.Count -ne 10 -or $party.submitted.Count -ne 10 -or $party.target -ne 3){throw 'Cards Against Eorzea relay returned an unexpected game state.'}
+        if((Get-CheckProperty (Get-CheckProperty $frame 'options') 'gameLabel') -ne 'Cards Against Eorzea'){throw 'The relay still reports the previous game name. Close existing tables and use -ResumeAfterRelay.'}
+        Write-Host 'Verified live: Cards Against Eorzea accepts ten players and deals private hands.' -ForegroundColor Green
         return
     }
     if($PokerTimer){

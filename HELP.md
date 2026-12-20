@@ -168,6 +168,6 @@ All six support CPU opponents, public rooms, spectators, concessions and rematch
 
 **Holdem timer (0.21.10).** Online human players have 45 seconds to act on each turn. Cards flash at 10 seconds remaining; the optional timer alarm sounds at 10 and 5 seconds.
 
-## Quips of Eorzea
+## Cards Against Eorzea
 
 A judge-and-answer party game for three to ten players, with local computer opponents, public rooms and spectators. Select any combination of the original and community packs. The community packs contain adult humor. Each non-judge chooses the number of response cards printed on the prompt, then submits them in the chosen order. The judge sees anonymous entries and awards one point to a favorite. After the reveal, the judge starts the next round and judging rotates. First to the configured score wins. The optional round timer resolves missed actions automatically. Hands are private; spectators see the prompt and anonymous entries, and identities after judging. Poker shuffle and deal sound settings also apply to this game. Community deck credits and licenses are included in licenses/Quips-ATTRIBUTION.md.
