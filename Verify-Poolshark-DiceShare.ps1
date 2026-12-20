@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer)
+param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips)
 $ErrorActionPreference='Stop'
 $hostTicket=$null
 $sockets=[Collections.Generic.List[Net.WebSockets.ClientWebSocket]]::new()
@@ -9,7 +9,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -43,6 +43,24 @@ function Get-CheckProperty($object,[string]$name){
     return $null
 }
 try{
+    if($Quips){
+        $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+            name='Quip check A';title='Temporary Quips verification';supportsBoard=$true;supportsQuips=$true;
+            options=@{boardGame=13;boardSeats=10;quipPacks=15;quipTarget=3;quipTimer=0}
+        }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+        $a=Open-CheckSocket $hostTicket
+        foreach($number in 2..10){
+            $name="Quip check $number"
+            $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+                name=$name;supportsBoard=$true;supportsQuips=$true
+            }|ConvertTo-Json -Compress) -TimeoutSec 15
+            $null=Open-CheckSocket $peer
+        }
+        do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame 'session';$board=Get-CheckProperty $frame 'board';$party=Get-CheckProperty $board 'quips'}until($session -and !$session.waitingForPlayers -and $party)
+        if($party.hand.Count -ne 10 -or $party.submitted.Count -ne 10 -or $party.target -ne 3){throw 'Quips relay returned an unexpected game state.'}
+        Write-Host 'Verified live: Quips accepts ten players and deals private hands.' -ForegroundColor Green
+        return
+    }
     if($PokerTimer){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
             name='Poker timer check A';title='Temporary poker timer verification';supportsPoker=$true;

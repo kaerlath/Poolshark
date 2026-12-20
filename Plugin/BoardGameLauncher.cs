@@ -44,10 +44,11 @@ internal sealed partial class TableWindow
         ,new(BoardGameKind.AetherFour,BoardGame.AetherFourTitle,"aether-four.png","Drop glowing crystals into an enchanted frame.","2 players · Four in a row",["Choose a column and drop a crystal.","Connect four horizontally, vertically or diagonally.","A full board without a line is a draw."])
         ,new(BoardGameKind.Phantom,BoardGame.PhantomTitle,"phantom-of-uldah.png","Investigators hunt a hidden fugitive across an original city map.","3–6 players · Hidden movement",["Spend transport tickets to move through the city.","The Phantom reveals their location at intervals.","Investigators capture the Phantom, or the Phantom escapes."])
         ,new(BoardGameKind.Wyrms,BoardGame.WyrmsTitle,"wyrms-and-waygates.png","Race adventurers through an enchanted landscape, with surprising Adventure cards.","2–6 players · Dice race",["Choose a fantasy figurine and roll the die.","Waygates carry you forward; wyrms send you backward.","Roll 3 or 6 to resolve an Adventure card. Reach space 100 exactly."])
+        ,new(BoardGameKind.Quips,BoardGame.QuipsTitle,"","Hilarious prompts, ridiculous answers, and a rotating judge. Mix fantasy and community decks for an unforgettable party night.","3–10 players · Private hands and anonymous answers",["Everyone except the judge submits answers to fill the prompt.","The judge awards a point to their favorite anonymous answer.","Reveal the authors, rotate the judge, and race to the target score."])
     ];
 
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
-        => textures.GetFromFile(Path.Combine(assetDirectory,"BoardCovers",game.Cover)).GetWrapOrDefault();
+        => game.Cover.Length==0?null:textures.GetFromFile(Path.Combine(assetDirectory,"BoardCovers",game.Cover)).GetWrapOrDefault();
 
     private void DrawBoardGameTabs(float unit)
     {
@@ -128,6 +129,7 @@ internal sealed partial class TableWindow
     private void DrawBoardCover(BoardLauncherGame game,float unit)
     {
         float size=Math.Min(ImGui.GetContentRegionAvail().X,500*unit);
+        if(game.Kind==BoardGameKind.Quips){DrawQuipCover(size,unit);return;}
         if(GetBoardCover(game) is { } cover)
         {
             ImGui.Image(cover.Handle,new Vector2(size));
@@ -157,6 +159,7 @@ internal sealed partial class TableWindow
         ImGui.SetNextItemWidth(-1);
         ImGui.SliderInt("##board-seats",ref boardSeats,BoardGame.MinimumBoardSeats(selectedBoardGame),BoardGame.MaximumBoardSeats(selectedBoardGame));
         if(selectedBoardGame==BoardGameKind.Guild)DrawGuildFormat();
+        if(selectedBoardGame==BoardGameKind.Quips)DrawQuipSetup();
         ImGui.TextUnformatted("CPU difficulty");
         ImGui.SetNextItemWidth(-1);
         if(ImGui.BeginCombo("##board-cpu-skill",boardBotSkill.ToString()))
@@ -182,7 +185,7 @@ internal sealed partial class TableWindow
         {
             onlineMode=true;showConnect=false;pendingUrl=LobbyUrl;lobbyStatus="Creating room…";
             joining=lobby.Enter(pendingUrl,null,new(guestName.Trim(),boardRoomTitle.Trim(),
-                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardSeats,GuildRounds:guildRounds),Cue:settings.Cue));
+                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardSeats,GuildRounds:guildRounds,QuipPacks:quipPacks,QuipTarget:quipGoal,QuipTimer:quipTimerSeconds),Cue:settings.Cue));
         }
         ImGui.EndDisabled();
     }
@@ -190,7 +193,7 @@ internal sealed partial class TableWindow
     private void StartBoardGame(bool bots,int? replaySeats=null)
     {
         int seats=replaySeats??(!bots&&selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats);
-        localBoard=new(selectedBoardGame,seats,guildRounds);
+        localBoard=new(selectedBoardGame,seats,guildRounds,quipPacks:quipPacks,quipTarget:quipGoal,quipTimer:quipTimerSeconds);
         localBoardBots=bots;
         boardLocalRevealed=false;
         boardBotTask=null;

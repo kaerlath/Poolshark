@@ -29,6 +29,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     {
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
+        if(input.Options.BoardGame==BoardGameKind.Quips&&!input.SupportsQuips)return Results.Conflict(new {error="Update Poolshark to play Quips of Eorzea."});
         if(input.Options.BoardGame==BoardGameKind.Wyrms&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to play Wyrms & Waygates Adventure mode."});
         if(input.Options.BoardGame is { } newGame&&BoardGame.IsNewClassic(newGame)&&!input.SupportsClassicGames)return Results.Conflict(new {error="Update Poolshark to play the new board games."});
         if(input.Options.BoardGame is BoardGameKind.Skyline or BoardGameKind.BrightTrial&&!input.SupportsSkylineTrial) return Results.Conflict(new {error="Update Poolshark to play the new board games."});
@@ -51,6 +52,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         var name=Clean(input.Name,64);
         if(name is null||!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1)) return Results.BadRequest(new { error="Enter a guest name and valid team." });
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        if(room.IsQuips&&!input.SupportsQuips)return Results.Conflict(new {error="Update Poolshark to join Quips of Eorzea."});
         if(room.IsWyrmAdventure&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to join Wyrms & Waygates Adventure mode."});
         if(room.IsClassicGames&&!input.SupportsClassicGames)return Results.Conflict(new {error="Update Poolshark to join the new board games."});
         if(room.IsSkylineTrial&&!input.SupportsSkylineTrial) return Results.Conflict(new {error="Update Poolshark to join the new board games."});

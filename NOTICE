@@ -27,3 +27,5 @@ Upstream: https://github.com/3583Bytes/Moonforge-Chess
 Revision: 104c90415b4343ada8677020f0d294a0152f04de
 The upstream license is included at Core/Moonforge/LICENSE-MIT.txt and in the client licenses folder.
 Other classic games use original Poolshark C# implementations and original artwork.
+
+Quips of Eorzea includes original decks and licensed community cards. See Core/QuipPacks/ATTRIBUTION.md (installed as licenses/Quips-ATTRIBUTION.md) for upstream sources and Creative Commons terms.

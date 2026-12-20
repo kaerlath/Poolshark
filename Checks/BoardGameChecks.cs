@@ -80,6 +80,26 @@ static class BoardGameChecks
         Check(solo.View(-1) is {Finished:true,FinalDice:{ } finalDice}&&finalDice.SequenceEqual(finalFaces),
             "The final scorecard preserves the final scored roll for spectators");
 
+        var party=new BoardGame(BoardGameKind.Quips,10,quipTarget:3);
+        var startParty=party.View(-1).Quips!;
+        Check(startParty.Hand is null&&startParty.Entries.Length==0,"Quips hides hands and unsubmitted answers");
+        var allHands=Enumerable.Range(0,10).Select(i=>party.View(i).Quips!.Hand!).ToArray();
+        Check(allHands.All(h=>h.Length==10)&&allHands.SelectMany(h=>h).Select(c=>c.Id).Distinct().Count()==100,"Ten players receive distinct ten-card hands");
+        foreach(int seat in Enumerable.Range(1,9).Reverse())
+        {
+            var ids=allHands[seat].Take(startParty.Prompt.Pick).Select(c=>c.Id).ToArray();
+            Check(!party.Apply(seat,new("quip-submit",startParty.Round+1,Choices:ids),out _),"Reject stale round");
+            Check(!party.Apply(seat,new("quip-submit",startParty.Round,Choices:allHands[0].Take(startParty.Prompt.Pick).Select(c=>c.Id).ToArray()),out _),"Reject another player's cards");
+            Check(party.Apply(seat,new("quip-submit",startParty.Round,Choices:ids),out _),"Accept simultaneous responders regardless of seat order");
+            Check(!party.Apply(seat,new("quip-submit",startParty.Round,Choices:ids),out _),"Reject duplicate response");
+        }
+        var judging=party.View(-1).Quips!;
+        Check(judging.Phase==QuipPhase.Judge&&judging.Entries.Length==9&&judging.Entries.All(e=>e.Seat is null),"Nine anonymous answers");
+        Check(!party.Apply(1,new("quip-judge",0),out _)&&party.Apply(0,new("quip-judge",0),out _),"Only the judge awards a point");
+        var reveal=party.View(-1);
+        Check(reveal.Quips is {Phase:QuipPhase.Reveal,Winner:int won}&&reveal.Totals[won]==1&&reveal.Quips.Entries.All(e=>e.Seat.HasValue),"Reveal winner and point");
+        Check(party.Apply(0,new("quip-next"),out _)&&party.View(-1).Quips is {Judge:1,Round:2},"Rotate judge");
+        Console.WriteLine("PASS Quips ten seats, private hands, anonymous entries, judging and rotation");
         bool placed=false;
         for(int retry=0;retry<25&&!placed;retry++)
         {
@@ -216,7 +236,7 @@ static class BoardGameChecks
         Console.WriteLine("PASS Midnight Case movement, private evidence, accusations and scoring");
         foreach(var kind in Enum.GetValues<BoardGameKind>().Where(k=>!BoardGame.IsNewClassic(k)))
         {
-            var game=new BoardGame(kind,kind==BoardGameKind.Mystery?3:2);
+            var game=new BoardGame(kind,kind is BoardGameKind.Mystery or BoardGameKind.Quips?3:2);
             var rng=new Random(411);
             int steps=0;
             while(!game.Finished&&steps++<1000)

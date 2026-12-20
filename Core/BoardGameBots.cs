@@ -7,6 +7,7 @@ public sealed partial class BoardGame
         if(finished)throw new InvalidOperationException("The game is over.");
         return kind switch
         {
+            BoardGameKind.Quips=>ChooseQuipMove(skill,random,ActionSeat),
             BoardGameKind.FiveDice=>ChooseDiceMove(skill,random),
             BoardGameKind.CrosswordTiles=>ChooseWordMove(skill),
             BoardGameKind.Mystery=>ChooseMysteryMove(skill,random),
