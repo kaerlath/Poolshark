@@ -100,7 +100,7 @@ internal sealed partial class TableWindow
         }
     }
 
-    private int DrawPokerFelt(PokerView v,int seats,int viewer,float unit,bool connected)
+    private int DrawPokerFelt(PokerView v,int seats,int viewer,float unit,bool connected,int? playSeconds,long now)
     {
         var available=ImGui.GetContentRegionAvail();
         var size=new Vector2(Math.Max(1,available.X),Math.Clamp(available.Y-42*unit,170*unit,available.X*.68f));
@@ -175,8 +175,22 @@ internal sealed partial class TableWindow
             else cp.X-=MathF.Sign(direction.X)*(pw*.5f+small*1.13f+5*unit);
             if(pc is {Length:2}||backs)
             {
+                bool urgent=turn&&connected&&playSeconds is <=10&&s.InHand&&!s.Folded;
+                float pulse=urgent?.5f-.5f*MathF.Cos((now%1000)*MathF.Tau/1000f):0;
                 for(int j=0;j<2;j++)
-                    PokerDrawCard(dl,cp+new Vector2((j-1.04f)*small*1.06f,-sh*.5f),small,pc?[j]??-1);
+                {
+                    var cardPos=cp+new Vector2((j-1.04f)*small*1.06f,-sh*.5f);
+                    PokerDrawCard(dl,cardPos,small,pc?[j]??-1);
+                    if(urgent)
+                    {
+                        var far=cardPos+new Vector2(small,sh);
+                        float corner=small*.067f;
+                        uint wash=ImGui.ColorConvertFloat4ToU32(new Vector4(1,.10f,.08f,.09f+.23f*pulse));
+                        uint border=ImGui.ColorConvertFloat4ToU32(new Vector4(1,.16f,.13f,.70f+.30f*pulse));
+                        dl.AddRectFilled(cardPos,far,wash,corner);
+                        dl.AddRect(cardPos,far,border,corner,ImDrawFlags.None,Math.Max(1.5f*unit,small*.05f));
+                    }
+                }
             }
             if(v.Button==seat)
             {

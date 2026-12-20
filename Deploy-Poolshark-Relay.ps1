@@ -9,5 +9,7 @@ try {
     $health=Invoke-RestMethod 'https://poolshark-relay.kaerlath.workers.dev/health' -TimeoutSec 15
     if($health.protocol -ne 'poolshark.v4' -or !$health.configured){throw 'Worker health did not verify.'}
     $health | Format-List
-    Write-Host 'Worker is responding. Verify container diagnostics by opening a fresh table and checking the Containers logs.'
+    Write-Host 'Worker is responding. Checking the poker timer and shared dice on the actual container.'
+    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1') -PokerTimer
+    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1')
 } finally { Pop-Location }

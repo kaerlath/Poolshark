@@ -1,0 +1,97 @@
+[CmdletBinding()]
+param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer)
+$ErrorActionPreference='Stop'
+$hostTicket=$null
+$sockets=[Collections.Generic.List[Net.WebSockets.ClientWebSocket]]::new()
+$cts=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(75))
+function Open-CheckSocket($ticket){
+    $socket=[Net.WebSockets.ClientWebSocket]::new()
+    $sockets.Add($socket)
+    $socket.Options.AddSubProtocol('poolshark.v4')
+    $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    $wsUri=[UriBuilder]::new($Relay)
+    $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
+    $wsUri.Path="/tables/$($ticket.code)/ws"
+    $socket.ConnectAsync($wsUri.Uri,$cts.Token).GetAwaiter().GetResult()|Out-Null
+    return $socket
+}
+function Read-CheckNotice($socket){
+    $buffer=[byte[]]::new(16384)
+    $stream=[IO.MemoryStream]::new()
+    try{
+        do{
+            $frame=$socket.ReceiveAsync([ArraySegment[byte]]::new($buffer),$cts.Token).GetAwaiter().GetResult()
+            if($frame.MessageType -eq 'Close'){throw 'Test socket closed.'}
+            $stream.Write($buffer,0,$frame.Count)
+        }until($frame.EndOfMessage)
+        return ConvertFrom-Json -InputObject ([Text.Encoding]::UTF8.GetString($stream.ToArray()))
+    }finally{$stream.Dispose()}
+}
+function Read-CheckFrame($socket){
+    while($true){
+        $notice=Read-CheckNotice $socket
+        if($notice.kind -eq 'rejected'){throw 'The relay rejected the verification action.'}
+        $property=$notice.PSObject.Properties['frame']
+        if($null -ne $property -and $null -ne $property.Value){return $property.Value}
+    }
+}
+function Get-CheckProperty($object,[string]$name){
+    if($null -eq $object){return $null}
+    $property=$object.PSObject.Properties[$name]
+    if($null -ne $property){return $property.Value}
+    return $null
+}
+try{
+    if($PokerTimer){
+        $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+            name='Poker timer check A';title='Temporary poker timer verification';supportsPoker=$true;
+            options=@{poker=2}
+        }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+        $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+            name='Poker timer check B';supportsPoker=$true
+        }|ConvertTo-Json -Compress) -TimeoutSec 15
+        $a=Open-CheckSocket $hostTicket
+        $b=Open-CheckSocket $peer
+        do{$frame=Read-CheckFrame $a;$poker=Get-CheckProperty $frame "poker"}until($poker -and $poker.hand -gt 0 -and $poker.actor -ge 0)
+        $first=Get-CheckProperty $poker "actionMs"
+        do{$frame=Read-CheckFrame $b;$poker=Get-CheckProperty $frame "poker"}until($poker -and $poker.hand -gt 0 -and $poker.actor -ge 0)
+        $second=Get-CheckProperty $poker "actionMs"
+        if($first -le 40000 -or $first -gt 45000 -or $second -le 40000 -or $second -gt 45000){
+            throw "The live poker timer returned $first / $second ms instead of 45 seconds. Close open tables and unfinished tournaments before retrying."
+        }
+        Write-Host 'Verified live: both poker players receive the 45-second play timer.' -ForegroundColor Green
+        return
+    }
+    $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+        name='Dice share check A';title='Temporary dice share verification';supportsBoard=$true;supportsClassicGames=$true;supportsWyrmAdventure=$true;
+        options=@{boardGame=12;boardSeats=2;guildRounds=12}
+    }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+    $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+        name='Dice share check B';supportsBoard=$true;supportsClassicGames=$true;supportsWyrmAdventure=$true
+    }|ConvertTo-Json -Compress) -TimeoutSec 15
+    $a=Open-CheckSocket $hostTicket
+    $b=Open-CheckSocket $peer
+    do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame "session"}until($session -and $session.waitingForPlayers -eq $false)
+    $body=@{kind='board-act';seq=$frame.seq;board=@{kind='wyrm-roll';diceStyle=@{skin=19;pips='constellation';texture='elemental'}}}|ConvertTo-Json -Compress -Depth 5
+    $bytes=[Text.Encoding]::UTF8.GetBytes($body)
+    $a.SendAsync([ArraySegment[byte]]::new($bytes),[Net.WebSockets.WebSocketMessageType]::Text,$true,$cts.Token).GetAwaiter().GetResult()|Out-Null
+    do{$frame=Read-CheckFrame $b;$board=Get-CheckProperty $frame "board";$wyrms=Get-CheckProperty $board "wyrms"}until($wyrms -and $wyrms.rollNumber -gt 0)
+    $opponent=Get-CheckProperty $board "diceRoll"
+    do{$frame=Read-CheckFrame $a;$board=Get-CheckProperty $frame "board";$wyrms=Get-CheckProperty $board "wyrms"}until($wyrms -and $wyrms.rollNumber -gt 0)
+    $roller=Get-CheckProperty $board "diceRoll"
+    if(!$opponent -or !$roller -or $opponent.style.skin -ne 19 -or $opponent.style.pips -ne 'constellation' -or
+       $opponent.style.texture -ne 'elemental' -or $opponent.seed -ne $roller.seed -or $opponent.seat -ne 0){
+        throw 'The running relay did not share the dice appearance. If the new image has been deployed, close the remaining tables and finish or cancel unfinished tournaments, then rerun this check.'
+    }
+    Write-Host 'Verified live: both players received the same roller appearance and animation seed.' -ForegroundColor Green
+}finally{
+    foreach($socket in $sockets){$socket.Dispose()}
+    if($hostTicket){
+        try{
+            Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/end" -Headers @{Authorization=('Bearer '+$hostTicket.token)} -TimeoutSec 15|Out-Null
+            Write-Host 'Temporary verification table closed.'
+        }catch{Write-Warning 'Temporary verification table could not be closed and will expire when idle.'}
+    }
+    $cts.Dispose()
+}

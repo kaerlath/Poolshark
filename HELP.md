@@ -157,3 +157,13 @@ All six support CPU opponents, public rooms, spectators, concessions and rematch
 **Animated dice appearances (0.21.3).** Appearances includes twenty dice finishes, ten tray finishes, Playful Bounce, Chasing Pips, Happy Six, Arcane Shimmer, and Aether Pulse. Effects are optional and can be mixed independently. Random per die chooses an eligible pip or texture animation independently for every die. Constellation connects glowing pips, Magnetic Pips attract and repel, Fireflies flutter and glow, Domino Wave pulses pips in sequence, Elemental Magic adds fire, frost, lightning or aether, and Critical Celebration fires celebratory sparks on maximum rolls. The fixed result remains visible during pip movement and all pips return to their standard positions. Appearance choices are cosmetic and saved locally. Test Roll and Test Six use the same renderer and rolling motion.
 
 **Shared dice appearances (0.21.6).** Each accepted board-game roll carries the selected skin, pip animation and texture animation of the roller. Opponents and spectators see the same choices, including Random per die, and keep their own tray felt preference.
+
+**Holdem play timer warning (0.21.7).** The acting player cards pulse red in the final ten seconds of a timed online turn. The warning clears when the turn advances or the hand ends.
+
+**Holdem alarm (0.21.8).** In Settings, enable Holdem turn alarm to hear a short alert at ten and five seconds remaining on your online turn. Test alarm previews the sound.
+
+**Dice roll sounds (0.21.9).** In Settings, enable Single die roll and Multiple dice roll independently. The appropriate sound plays when visible dice begin rolling, including opponent, computer and spectator views. Five Dice uses the single sound when only one die is rerolled. Preview buttons play each sound.
+
+**Holdem card sounds (0.21.9).** Enable Poker card shuffle and Poker card deal separately in Settings, with individual Preview buttons. New hands play the selected shuffle and deal sounds. The deal option also covers the flop, turn and river.
+
+**Holdem timer (0.21.10).** Online human players have 45 seconds to act on each turn. Cards flash at 10 seconds remaining; the optional timer alarm sounds at 10 and 5 seconds.

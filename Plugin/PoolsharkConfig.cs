@@ -11,6 +11,11 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     public TableStyle PracticeTable { get; set; }
     public bool PracticeGuides { get; set; }=true;
     public GuideMode? PracticeAimGuide { get; set; }
+    public bool PokerTurnAlarm { get; set; }
+    public bool SingleDieSound { get; set; }
+    public bool MultipleDiceSound { get; set; }
+    public bool PokerShuffleSound { get; set; }
+    public bool PokerDealSound { get; set; }
     public float DartSensitivity { get; set; }=1;
     public string CustomRelay { get; set; }="";
     // These legacy serialized names now store the shared appearance for every dice game.

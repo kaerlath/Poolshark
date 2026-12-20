@@ -106,6 +106,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         }
         help.Draw(fonts);
         DrawBoardTurnReminders(stamp);
+        TickPokerTurnAlarm(stamp);
         if(!open) { CancelDartGesture(); if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
@@ -612,6 +613,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         if(PickGuide("Practice shot guides",ref mode))
         { settings.PracticeAimGuide=mode; settings.PracticeGuides=mode==GuideMode.Full; preview=null; saveSettings(); }
         ImGui.EndDisabled();
+        ImGui.Separator();
+        DrawSoundSettings();
         ImGui.Separator();
         if(ImGui.CollapsingHeader("Darts sensitivity"))DrawDartTuningSettings(unit);
         if(ImGui.CollapsingHeader("Relay connection"))

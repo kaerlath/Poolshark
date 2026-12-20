@@ -26,7 +26,11 @@ internal sealed partial class TableWindow
             int index=0;
             for(int i=0;i<5;i++)
                 if((state.DiceHeld&(1<<i))==0)diceMotions[i]=DiceMotion.For(seed,index++,rollingCount,DiceRollDuration);
-            if(newRoll)boardHeld=state.DiceHeld;
+            if(newRoll)
+            {
+                boardHeld=state.DiceHeld;
+                PlayDiceRollSound(rollingCount);
+            }
         }
         bool rolling=now<diceAnimationEnd;
         float trayHeight=152*unit;

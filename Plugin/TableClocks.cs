@@ -25,10 +25,14 @@ internal sealed partial class TableWindow
         DrawTableClock("SHOT TIMER",connected?clock.SecondsLeft:null,running,status.Length>0?status:side,width,unit);
     }
 
-    private void DrawPokerPlayClock(PokerView view,float unit)
+    private static int? PokerPlaySeconds(PokerView view,bool connected,long now)
+        =>connected&&view.Actor>=0&&view.ActionMs is int remaining
+            ?(int)Math.Ceiling(Math.Max(0,remaining-(now-view.ReceivedAt))/1000d):null;
+
+    private void DrawPokerPlayClock(PokerView view,int? seconds,float unit)
     {
-        bool active=online.Connected&&view.Actor>=0&&view.ActionMs.HasValue;
-        int? seconds=active?(int)Math.Ceiling(Math.Max(0,view.ActionMs!.Value-(Environment.TickCount64-view.ReceivedAt))/1000d):null;
+        bool active=seconds.HasValue;
+
         string status=!online.Connected?"Disconnected":view.Actor<0?"Between hands":
             view.ActionMs is null?"Relay timer unavailable":$"{view.Seats.ElementAtOrDefault(view.Actor)?.Name??"Player"} to act";
         DrawTableClock("PLAY TIMER",seconds,active,status,ImGui.GetContentRegionAvail().X,unit);

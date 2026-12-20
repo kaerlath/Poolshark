@@ -82,10 +82,13 @@ internal sealed partial class TableWindow
         var v=live?.Poker??poker.View(0);
         int viewer=live is null?0:online.Seat;
         string betRoom=live is null?"local":room;
+        PlayPokerCardSounds(betRoom,v,live is null||online.Connected);
         if(pokerBetRoom!=betRoom||pokerBetHand!=v.Hand)
         { pokerBetRoom=betRoom;pokerBetHand=v.Hand;pokerRaise=0; }
-        if(live is not null)DrawPokerPlayClock(v,unit);
-        int clicked=DrawPokerFelt(v,live?.Options.Poker??pokerActiveSeats,viewer,unit,live is null||online.Connected);
+        long renderNow=Environment.TickCount64;
+        int? playSeconds=live is null?null:PokerPlaySeconds(v,online.Connected,renderNow);
+        if(live is not null)DrawPokerPlayClock(v,playSeconds,unit);
+        int clicked=DrawPokerFelt(v,live?.Options.Poker??pokerActiveSeats,viewer,unit,live is null||online.Connected,playSeconds,renderNow);
         if(clicked>=0&&live is {Tournament:false})
             online.Send(new("poker-sit",live.Seq,Poker:new(PokerMove.Check,clicked)));
         if(viewer<0||v.Hole is null||v.Actor!=viewer||live is not null&&!online.Connected)return;

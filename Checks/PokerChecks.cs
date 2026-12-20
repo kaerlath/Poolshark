@@ -62,7 +62,7 @@ static class PokerChecks
         var ap=Latest(first).Frame!;
         var bp=Latest(second).Frame!;
         Check(pub.Poker is {Hand:1,Actor:0,Hole:null}&&pub.Poker.Seats.All(s=>s?.Revealed is null),"No private cards in spectator view");
-        Check(pub.Poker?.ActionMs is >0 and <=25000&&ap.Poker?.ActionMs is >0 and <=25000,"Relay exposes running play timer to players and spectators");
+        Check(pub.Poker?.ActionMs is >40_000 and <=45_000&&ap.Poker?.ActionMs is >40_000 and <=45_000,"Relay exposes the 45-second play timer to players and spectators");
         Check(ap.Poker?.Hole is {Length:2} ac&&bp.Poker?.Hole is {Length:2} bc&&!ac.Intersect(bc).Any(),"Distinct private recipient snapshots");
         var joined=room.Claim("C",false)!;
         var third=room.Join(2,joined.GuestId,pokerAware:true)!;

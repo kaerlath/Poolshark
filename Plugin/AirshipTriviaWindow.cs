@@ -244,6 +244,7 @@ internal sealed partial class TableWindow
             int duration=1150+(int)(seed%401);
             trialRollMotion=DiceMotion.For(seed,0,1,duration);
             trialRollStarted=now;
+            PlayDiceRollSound(1);
             trialRollEnds=now+duration;
         }
         if(view.Die==0||state.Finished)trialRollEnds=0;

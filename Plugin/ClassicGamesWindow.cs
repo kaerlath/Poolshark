@@ -59,6 +59,7 @@ internal sealed partial class TableWindow
         if(state.Wyrms is {RollNumber:>0} wyrm&&wyrm.RollNumber!=wyrmRollSeen)
         {
             wyrmRollSeen=wyrm.RollNumber;wyrmAnimationAt=now;
+            PlayDiceRollSound(1);
             uint seed=2166136261;foreach(char ch in game)seed=unchecked((seed^ch)*16777619);
             seed=unchecked((seed^(uint)wyrm.RollNumber)*16777619);
             wyrmMotion=DiceMotion.For(state.DiceRoll?.Seed??seed,0,1,WyrmDiceDuration);

@@ -823,7 +823,7 @@ sealed partial class Room
     private void ArmPoker()
     {
         var now=Environment.TickCount64;
-        pokerDeadline=now+(poker?.Actor is int bot&&onlinePokerBots.ContainsKey(bot)?650:tournament&&poker?.Actor is int seat&&!peers.Any(p=>p.Role==seat)?2500:25000);
+        pokerDeadline=now+(poker?.Actor is int bot&&onlinePokerBots.ContainsKey(bot)?650:tournament&&poker?.Actor is int seat&&!peers.Any(p=>p.Role==seat)?2500:45_000);
         pokerNextDeal=now+5500;
     }
     private void TickPoker()

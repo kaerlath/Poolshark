@@ -72,6 +72,7 @@ internal sealed partial class TableWindow
     private void TestAppearanceRoll(long now,bool six)
     {
         appearanceRollAt=now;appearanceRollEnd=now+AppearanceRollDuration;
+        PlayDiceRollSound(appearanceFaces.Length);
         uint seed=(uint)Random.Shared.NextInt64(0,1L<<32);
         for(int i=0;i<appearanceFaces.Length;i++)
         {

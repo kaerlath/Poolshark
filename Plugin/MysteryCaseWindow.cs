@@ -27,6 +27,7 @@ internal sealed partial class TableWindow
         {
             caseRollStarted=caseRollState.Game==game&&mystery.Roll>0&&mystery.Stage==CaseStage.Move?now:0;
             caseRollState=rollKey;
+            if(caseRollStarted!=0)PlayDiceRollSound(1);
             caseRollMotion=DiceMotion.For(state.DiceRoll?.Seed??(uint)Random.Shared.NextInt64(0,1L<<32),0,1,CaseRollDuration);
         }
         bool rolling=caseRollStarted!=0&&now-caseRollStarted<CaseRollDuration;

@@ -43,6 +43,7 @@ internal sealed partial class TableWindow
         {
             shownGuildRoll=state.DiceRoll?.Revision??0;
             guildDiceAt=now;guildRoute=0;
+            PlayDiceRollSound(2);
             uint seed=state.DiceRoll?.Seed??(uint)Random.Shared.NextInt64(0,1L<<32);
             for(int i=0;i<2;i++)guildDiceMotion[i]=DiceMotion.For(seed,i,2,950);
         }

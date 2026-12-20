@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { route } from "./gateway.mjs";
+import { refreshIdleImage } from "./image-refresh.mjs";
 
 const PORT = 8080;
 const IDLE_MS = 10 * 60_000;
@@ -8,8 +9,37 @@ export class PoolsharkHost extends DurableObject {
   starting;
   ready = false;
   monitoring;
+  pendingMutations = 0;
 
   async fetch(request) {
+    const mutating = request.method === "POST" || request.method === "DELETE";
+    if (mutating) this.pendingMutations++;
+    try {
+      const path = new URL(request.url).pathname;
+      if (request.method === "POST" && ["/lobby", "/tables", "/tournaments"].includes(path)
+          && this.ctx.container.running && this.pendingMutations === 1) {
+        // Serialize the idle check with incoming work so a concurrent create
+        // cannot admit a new game just before we replace its container.
+        await this.ctx.blockConcurrencyWhile(async () => {
+          if (this.pendingMutations !== 1) return;
+          try {
+            if (await refreshIdleImage(this.ctx.container, this.env.POOLSHARK_ADMIN_KEY)) {
+              await this.monitoring;
+              this.ready = false;
+              console.log({ event: "poolshark.idle_image_refreshed" });
+            }
+          } catch {
+            console.warn({ event: "poolshark.image_refresh_deferred" });
+          }
+        });
+      }
+      return await this.forward(request);
+    } finally {
+      if (mutating) this.pendingMutations--;
+    }
+  }
+
+  async forward(request) {
     const container = this.ctx.container;
     // An old room cannot still exist after the container stops. Do not wake
     // a paid container for an arbitrary or expired table ticket.
