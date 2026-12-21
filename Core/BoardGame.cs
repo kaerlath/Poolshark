@@ -40,7 +40,7 @@ public sealed partial class BoardGame
     private bool finished;
     private string message="";
 
-    public BoardGame(BoardGameKind kind,int seats,int guildRounds=12,Random? guildRandom=null,QuipPack quipPacks=QuipPack.All,int quipTarget=7,int quipTimer=0)
+    public BoardGame(BoardGameKind kind,int seats,int guildRounds=12,Random? guildRandom=null,QuipPack quipPacks=QuipPack.All,int quipTarget=7,int quipTimer=0,TrialQuestionDeck? trialDeck=null)
     {
         if(!Enum.IsDefined(kind)||seats<1||seats>(kind==BoardGameKind.Quips?10:6)||kind==BoardGameKind.Quips&&(seats<3||!ValidQuipOptions(quipPacks,quipTarget,quipTimer))||(kind is BoardGameKind.CrosswordTiles or BoardGameKind.Dominion)&&(seats is <2 or >4)||kind==BoardGameKind.ColorMatch&&seats<2||kind==BoardGameKind.Mystery&&seats<3||kind==BoardGameKind.Guild&&(seats is <2 or >4||guildRounds is not (0 or 8 or 12 or 16))||(kind is BoardGameKind.Skyline or BoardGameKind.BrightTrial||IsNewClassic(kind))&&(seats<MinimumBoardSeats(kind)||seats>MaximumBoardSeats(kind)))
             throw new ArgumentOutOfRangeException(nameof(seats));
@@ -55,7 +55,7 @@ public sealed partial class BoardGame
         if(kind==BoardGameKind.Mystery){InitializeMystery();return;}
         if(kind==BoardGameKind.Guild){InitializeGuild(guildRounds,guildRandom);UpdateGuildScores();return;}
         if(kind==BoardGameKind.Skyline){InitializeSkyline();return;}
-        if(kind==BoardGameKind.BrightTrial){InitializeBrightTrial();return;}
+        if(kind==BoardGameKind.BrightTrial){InitializeBrightTrial(trialDeck);return;}
         if(IsNewClassic(kind)){InitializeClassic();return;}
         if(kind!=BoardGameKind.CrosswordTiles)return;
         const string distribution="AAAAAAAAAB BCCDDD EEEEEEEEEEEE FFGGG HHIIIIIIIII JKLLLLMMNNNNNN OOOOOOOOPPQ RRRRRRSSSSTTTTTT UUUUVVWWXYYZ??";

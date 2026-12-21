@@ -31,3 +31,5 @@ Other classic games use original Poolshark C# implementations and original artwo
 Cards Against Eorzea includes original decks and licensed community cards. See Core/QuipPacks/ATTRIBUTION.md (installed as licenses/Quips-ATTRIBUTION.md) for upstream sources and Creative Commons terms.
 
 Crystal Dominion's move, opening, and territory rules were researched from Wall-Go by Gary Chu (https://github.com/schaoss/wall-go, MIT) and the WallZero research project (https://rlg.iis.sinica.edu.tw/papers/wallzero/). The 3–4 player variant and game presentation are original Poolshark adaptations.
+
+The Bright Trial includes 3,177 selected community trivia questions from Open Trivia Database (https://opentdb.com/), distributed under CC BY-SA 4.0. See Core/TrialDeck/ATTRIBUTION.md (installed as licenses/BrightTrial-ATTRIBUTION.md).

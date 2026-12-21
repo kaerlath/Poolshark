@@ -4,5 +4,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup><EmbeddedResource Include="enable1.txt" LogicalName="Poolshark.Enable" /><EmbeddedResource Include="QuipPacks/*.txt" LogicalName="Poolshark.Quips.%(Filename)%(Extension)" /></ItemGroup></Project>
+  <ItemGroup><EmbeddedResource Include="TrialDeck/open-trivia.tsv" LogicalName="Poolshark.TrialDeck.OpenTrivia" /><EmbeddedResource Include="enable1.txt" LogicalName="Poolshark.Enable" /><EmbeddedResource Include="QuipPacks/*.txt" LogicalName="Poolshark.Quips.%(Filename)%(Extension)" /></ItemGroup></Project>
 

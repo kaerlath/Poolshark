@@ -23,8 +23,8 @@ export class PoolsharkHost extends DurableObject {
         await this.ctx.blockConcurrencyWhile(async () => {
           if (this.pendingMutations !== 1) return;
           try {
-            if (await refreshIdleImage(this.ctx.container, this.env.POOLSHARK_ADMIN_KEY)) {
-              await this.monitoring;
+            if (await refreshIdleImage(this.ctx.container, this.env.POOLSHARK_ADMIN_KEY, this.env.POOLSHARK_RELAY_BUILD)) {
+              if (this.monitoring) await this.monitoring;
               this.ready = false;
               console.log({ event: "poolshark.idle_image_refreshed" });
             }

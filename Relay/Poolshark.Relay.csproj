@@ -4,5 +4,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Core/Poolshark.Core.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Core/Poolshark.Core.csproj" /><Content Include="../repo.json" Link="Poolshark-release.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
 </Project>

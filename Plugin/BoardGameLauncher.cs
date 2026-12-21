@@ -192,10 +192,12 @@ internal sealed partial class TableWindow
         ImGui.EndDisabled();
     }
 
+    private readonly BoardGame.TrialQuestionDeck localTrialDeck=new();
+
     private void StartBoardGame(bool bots,int? replaySeats=null)
     {
         int seats=replaySeats??(!bots&&selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats);
-        localBoard=new(selectedBoardGame,seats,guildRounds,quipPacks:quipPacks,quipTarget:quipGoal,quipTimer:quipTimerSeconds);
+        localBoard=new(selectedBoardGame,seats,guildRounds,quipPacks:quipPacks,quipTarget:quipGoal,quipTimer:quipTimerSeconds,trialDeck:localTrialDeck);
         localBoardBots=bots;
         boardLocalRevealed=false;
         boardBotTask=null;

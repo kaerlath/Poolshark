@@ -3,7 +3,7 @@ namespace Poolshark.Core;
 public sealed partial class BoardGame
 {
     private sealed record TriviaEntry(int Category,string Text,string[] Answers,int Correct);
-    private static readonly TriviaEntry[] TrialQuestions=
+    private static readonly TriviaEntry[] OriginalTrialQuestions=
     [
         new(0,"Which planet has the highest average surface temperature?",["Mars","Venus","Mercury"],1),
         new(0,"What gas do plants primarily absorb during photosynthesis?",["Oxygen","Nitrogen","Carbon dioxide"],2),
@@ -78,4 +78,57 @@ public sealed partial class BoardGame
         new(5,"How many points is a basketball free throw worth?",["One","Two","Three"],0),
         new(5,"How many bases are on a baseball diamond, including home plate?",["Three","Four","Five"],1)
     ];
+
+    private static readonly TriviaEntry[] TrialQuestions=LoadTrialQuestions();
+
+    private static TriviaEntry[] LoadTrialQuestions()
+    {
+        var questions=new List<TriviaEntry>(OriginalTrialQuestions);
+        var seen=new HashSet<string>(OriginalTrialQuestions.Select(q=>q.Text),StringComparer.OrdinalIgnoreCase);
+        using var resource=typeof(BoardGame).Assembly.GetManifestResourceStream("Poolshark.TrialDeck.OpenTrivia")
+            ??throw new InvalidOperationException("The Bright Trial question library is missing.");
+        using var reader=new StreamReader(resource);
+        while(reader.ReadLine() is { } line)
+        {
+            var fields=line.Split('\t');
+            if(fields.Length!=6||!int.TryParse(fields[0],out int category)||category is <0 or >5||
+               fields.Skip(1).Any(string.IsNullOrWhiteSpace)||fields.Skip(2).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=4)
+                throw new InvalidDataException("Invalid Bright Trial question entry.");
+            if(seen.Add(fields[1]))questions.Add(new(category,fields[1],fields[2..],0));
+        }
+        return questions.ToArray();
+    }
+
+    public static int[] TrialQuestionCounts=>Enumerable.Range(0,6)
+        .Select(category=>TrialQuestions.Count(q=>q.Category==category)).ToArray();
+
+    // One history belongs to a room (or local practice session). Each
+    // category refills independently, and the final question uses a category
+    // that still has unseen questions.
+    public sealed class TrialQuestionDeck
+    {
+        private static readonly int[][] ByCategory=Enumerable.Range(0,6)
+            .Select(category=>Enumerable.Range(0,TrialQuestions.Length)
+                .Where(i=>TrialQuestions[i].Category==category).ToArray()).ToArray();
+        private readonly HashSet<int> used=[];
+
+        internal int Draw(int category)
+        {
+            if(category<0)
+            {
+                var available=Enumerable.Range(0,6).Where(c=>ByCategory[c].Any(i=>!used.Contains(i))).ToArray();
+                if(available.Length==0){used.Clear();available=Enumerable.Range(0,6).ToArray();}
+                category=available[System.Security.Cryptography.RandomNumberGenerator.GetInt32(available.Length)];
+            }
+            var candidates=ByCategory[category].Where(i=>!used.Contains(i)).ToArray();
+            if(candidates.Length==0)
+            {
+                used.ExceptWith(ByCategory[category]);
+                candidates=ByCategory[category];
+            }
+            int question=candidates[System.Security.Cryptography.RandomNumberGenerator.GetInt32(candidates.Length)];
+            used.Add(question);
+            return question;
+        }
+    }
 }

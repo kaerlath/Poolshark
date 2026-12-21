@@ -47,6 +47,43 @@ static class AirshipTriviaChecks
         Console.WriteLine("PASS ordinary and crossroads seal awards, duplicate and wrong answers, public feedback");
     }
 
+    private static void CheckTrialQuestionLibrary()
+    {
+        var counts=BoardGame.TrialQuestionCounts;
+        Require(counts.Length==6&&counts.All(c=>c>=200)&&counts.Sum()==3249,"Expanded six-category question library");
+        var deck=new BoardGame.TrialQuestionDeck();
+        int reserved=deck.Draw(1);
+        var science=new HashSet<int>();
+        for(int i=0;i<counts[0];i++)Require(science.Add(deck.Draw(0)),"Science cards do not repeat before exhaustion");
+        Require(science.Contains(deck.Draw(0)),"Only exhausted category recycles");
+        for(int i=1;i<counts[1];i++)Require(deck.Draw(1)!=reserved,"Other category history survives science refill");
+        Require(new HashSet<int>(Enumerable.Range(0,50).Select(_=>deck.Draw(4))).Count==50,"Words has substantial variety");
+        var shared=new BoardGame.TrialQuestionDeck();
+        var encountered=new HashSet<string>();
+        var answerSlots=new HashSet<int>();
+        for(int gameIndex=0;gameIndex<5;gameIndex++)
+        {
+            var game=new BoardGame(BoardGameKind.BrightTrial,2,trialDeck:shared);
+
+            for(int actions=0;actions<35&&!game.Finished;actions++)
+            {
+                var view=game.View(-1).BrightTrial!;
+                var move=game.ChooseBotMove(ComputerSkill.Advanced,new AnswerRandom(true));
+                if(view.Phase=="answer")
+                {
+                    Require(encountered.Add(view.Question!.Text),"No repeated questions across shared-deck rematches");
+                    Require(view.Question.Answers.Length is 3 or 4&&view.Question.Answers.Distinct().Count()==view.Question.Answers.Length,"Valid unique answer options");
+                    answerSlots.Add(move.Value);
+                    string answer=view.Question.Answers[move.Value];
+                    Require(game.Apply(game.Turn,move,out _),"Correct shuffled answer accepted");
+                    Require(game.View(-1).BrightTrial!.LastAnswer is {Correct:true} last&&last.Answer==answer,"Correct answer survives shuffle");
+                }
+                else Require(game.Apply(game.Turn,move,out _),"Legal trial action");
+            }
+        }
+        Require(encountered.Count>30&&answerSlots.Count>=3,"Multiple games and shuffled answer positions");
+        Console.WriteLine($"PASS {counts.Sum()} Bright Trial questions, independent category refills, rematch history and shuffled answers.");
+    }
     public static void Run()
     {
         Require(!new MatchOptions(BoardGame:BoardGameKind.Skyline,BoardSeats:6).Valid&&new MatchOptions(BoardGame:BoardGameKind.BrightTrial,BoardSeats:6).Valid,"Seat limits");
@@ -55,6 +92,7 @@ static class AirshipTriviaChecks
         Require(BoardGame.SkyRoutes.Select(r=>r.Length).Distinct().Count()==6,"Route lengths");
         Require(BoardGame.TrialSpaces.Length==61&&BoardGame.TrialSpaces.Count(s=>s.Seal)==6,"Trial layout");
         Require(BoardGame.TrialSpaces[BoardGame.TrialCenter].Links.Length==4,"Four center approaches");
+        CheckTrialQuestionLibrary();
         CheckTrialSeals();
         foreach(var kind in new[]{BoardGameKind.Skyline,BoardGameKind.BrightTrial})
         {

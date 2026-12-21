@@ -7,7 +7,7 @@ public sealed record SkylineView(int[] Owners,int[] Fleets,int[] HandCounts,int[
 public sealed record TrialSpace(float X,float Y,int Category,bool Seal,int[] Links);
 public sealed record TrialQuestion(string Text,string[] Answers);
 public sealed record TrialAnswerResult(int Seat,int Category,bool Correct,bool SealAwarded,string Answer,int SealCount);
-public sealed record BrightTrialView(int[] Positions,int[] Seals,int Die,int[] Destinations,string Phase,TrialQuestion? Question,int Category,TrialAnswerResult? LastAnswer=null);
+public sealed record BrightTrialView(int[] Positions,int[] Seals,int Die,int[] Destinations,string Phase,TrialQuestion? Question,int Category,TrialAnswerResult? LastAnswer=null,int LibrarySize=0);
 public sealed partial class BoardGame
 {
     public const string SkylineTitle="Skyline Express", BrightTrialTitle="The Bright Trial";
@@ -193,8 +193,10 @@ public sealed partial class BoardGame
     private int trialDie,trialCategory,trialQuestion=-1;
     private string trialPhase="roll";
     private TrialAnswerResult? trialLastAnswer;
-    private readonly HashSet<int> trialUsed=[];
-    private void InitializeBrightTrial(){trialPositions=Enumerable.Range(0,seats).Select(i=>i*32/seats).ToArray();trialSeals=new int[seats];}
+    private TrialQuestionDeck? trialDeck;
+    private string[] trialAnswers=[];
+    private int trialCorrect;
+    private void InitializeBrightTrial(TrialQuestionDeck? history){trialDeck=history??new();trialPositions=Enumerable.Range(0,seats).Select(i=>i*32/seats).ToArray();trialSeals=new int[seats];}
     private int[] TrialDestinations()
     {
         var result=new HashSet<int>();var visited=new HashSet<int>{trialPositions[turn]};
@@ -210,12 +212,21 @@ public sealed partial class BoardGame
         Walk(trialPositions[turn],trialDie);return result.Order().ToArray();
     }
     private BrightTrialView BrightTrialSnapshot()=>new([..trialPositions],[..trialSeals],trialDie,trialPhase=="move"?TrialDestinations():[],trialPhase,
-        trialPhase=="answer"?new(TrialQuestions[trialQuestion].Text,[..TrialQuestions[trialQuestion].Answers]):null,trialCategory,trialLastAnswer);
+        trialPhase=="answer"?new(TrialQuestions[trialQuestion].Text,[..trialAnswers]):null,trialCategory,trialLastAnswer,TrialQuestions.Length);
     private void TrialChooseQuestion(int category)
     {
-        trialCategory=category;int[] candidates=Enumerable.Range(0,TrialQuestions.Length).Where(i=>(category<0||TrialQuestions[i].Category==category)&&!trialUsed.Contains(i)).ToArray();
-        if(candidates.Length==0){trialUsed.Clear();candidates=Enumerable.Range(0,TrialQuestions.Length).Where(i=>category<0||TrialQuestions[i].Category==category).ToArray();}
-        trialQuestion=candidates[System.Security.Cryptography.RandomNumberGenerator.GetInt32(candidates.Length)];trialUsed.Add(trialQuestion);trialPhase="answer";
+        trialCategory=category;
+        trialQuestion=trialDeck!.Draw(category);
+        var question=TrialQuestions[trialQuestion];
+        int[] order=Enumerable.Range(0,question.Answers.Length).ToArray();
+        for(int i=order.Length-1;i>0;i--)
+        {
+            int j=System.Security.Cryptography.RandomNumberGenerator.GetInt32(i+1);
+            (order[i],order[j])=(order[j],order[i]);
+        }
+        trialAnswers=order.Select(i=>question.Answers[i]).ToArray();
+        trialCorrect=Array.IndexOf(order,question.Correct);
+        trialPhase="answer";
     }
     private void TrialEnd(){trialPhase="roll";trialDie=0;trialQuestion=-1;AdvanceTurn();}
     private bool ApplyBrightTrial(int seat,BoardMove move,out string error)
@@ -232,16 +243,16 @@ public sealed partial class BoardGame
             return true;
         }
         if(move.Kind=="trial-category"&&trialPhase=="category"&&move.Value is >=0 and <6){TrialChooseQuestion(move.Value);return true;}
-        if(move.Kind=="trial-answer"&&trialPhase=="answer"&&move.Value>=0&&move.Value<TrialQuestions[trialQuestion].Answers.Length)
+        if(move.Kind=="trial-answer"&&trialPhase=="answer"&&move.Value>=0&&move.Value<trialAnswers.Length)
         {
-            var q=TrialQuestions[trialQuestion];bool correct=move.Value==q.Correct;
+            bool correct=move.Value==trialCorrect;
             bool final=trialPositions[seat]==TrialCenter;
             bool awarded=correct&&!final&&(trialSeals[seat]&(1<<trialCategory))==0;
             if(awarded)trialSeals[seat]|=1<<trialCategory;
             int sealCount=System.Numerics.BitOperations.PopCount((uint)trialSeals[seat]);
             scores[seat]=sealCount;
-            trialLastAnswer=new(seat,trialCategory,correct,awarded,q.Answers[q.Correct],sealCount);
-            message=$"Seat {seat+1}: {(correct?"Correct":"Incorrect")}. Answer: {q.Answers[q.Correct]}.";
+            trialLastAnswer=new(seat,trialCategory,correct,awarded,trialAnswers[trialCorrect],sealCount);
+            message=$"Seat {seat+1}: {(correct?"Correct":"Incorrect")}. Answer: {trialAnswers[trialCorrect]}.";
             if(awarded)message+=$" Earned the {TrialCategories[trialCategory]} seal ({sealCount}/6).";
             else if(correct&&!final)message+=$" {TrialCategories[trialCategory]} seal already collected ({sealCount}/6).";
             if(correct&&final){scores[seat]=7;finished=true;return true;}
@@ -260,8 +271,8 @@ public sealed partial class BoardGame
         }
         if(trialPhase=="answer")
         {
-            var q=TrialQuestions[trialQuestion];double chance=skill switch{ComputerSkill.Beginner=>.40,ComputerSkill.Intermediate=>.65,_=>.85};
-            return new("trial-answer",random.NextDouble()<chance?q.Correct:(q.Correct+1+random.Next(q.Answers.Length-1))%q.Answers.Length);
+            double chance=skill switch{ComputerSkill.Beginner=>.40,ComputerSkill.Intermediate=>.65,_=>.85};
+            return new("trial-answer",random.NextDouble()<chance?trialCorrect:(trialCorrect+1+random.Next(trialAnswers.Length-1))%trialAnswers.Length);
         }
         var moves=TrialDestinations();
         if(skill==ComputerSkill.Beginner)return new("trial-move",moves[random.Next(moves.Length)]);

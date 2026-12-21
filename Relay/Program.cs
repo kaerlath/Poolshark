@@ -33,7 +33,14 @@ app.Lifetime.ApplicationStarted.Register(()=>telemetry.LogInformation(
     "poolshark.relay_started boot={Boot} protocol={Protocol} diagnostics=1",boot,TableWire.Protocol));
 app.Lifetime.ApplicationStopping.Register(()=>telemetry.LogInformation(
     "poolshark.relay_stopping boot={Boot} rooms={RoomCount}",boot,rooms.Count));
-app.MapGet("/health",()=>Results.Ok(new { protocol=TableWire.Protocol }));
+var releaseManifest=Path.Combine(AppContext.BaseDirectory,"Poolshark-release.json");
+string releaseBuild="unknown";
+if(File.Exists(releaseManifest))
+{
+    using var metadata=JsonDocument.Parse(File.ReadAllText(releaseManifest));
+    releaseBuild=metadata.RootElement[0].GetProperty("AssemblyVersion").GetString()??"unknown";
+}
+app.MapGet("/health",()=>Results.Ok(new { protocol=TableWire.Protocol,build=releaseBuild }));
 app.MapPost("/tables",(HttpContext ctx)=>
 {
     if(!Tokens.Equal(ctx.Request.Headers.Authorization,"Bearer "+secret)) return Results.Unauthorized();
@@ -216,6 +223,7 @@ sealed partial class Room
     private string? dartResultHome,dartResultAway;
     private BoardGame? boardGame;
     private bool boardStarted;
+    private readonly BoardGame.TrialQuestionDeck trialDeck=new();
     private long guildBidDeadline;
     public bool IsBoard=>boardGame is not null;
     public bool IsDominion=>match.Options.BoardGame==BoardGameKind.Dominion;
@@ -293,7 +301,7 @@ sealed partial class Room
             bowling=new(format,breaker);
         }
         if(options.Poker is not null)poker=new();
-        if(options.BoardGame is { } board)boardGame=new(board,SeatCount,match.Options.GuildRounds,quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer);
+        if(options.BoardGame is { } board)boardGame=new(board,SeatCount,match.Options.GuildRounds,quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer,trialDeck:trialDeck);
         life=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         latest=TableWire.Capture(match,seq);
         if(!IsDarts&&(!IsBoard||IsMystery||IsGuild||IsQuips||IsDominion)) _=Run(life.Token);
@@ -672,7 +680,7 @@ sealed partial class Room
         ++rack; breaker=match.Options.Breaker(rack); scored=rotated=false; rotatedFrom=rotatedTo=null; readySeats.Clear();
         if(match.Options.BoardGame is { } board)
         {
-            boardGame=new(board,SeatCount,match.Options.GuildRounds,quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer);
+            boardGame=new(board,SeatCount,match.Options.GuildRounds,quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer,trialDeck:trialDeck);
             completedBoardSeats=null;
             boardStarted=true;
             evidenceDeadline=0;

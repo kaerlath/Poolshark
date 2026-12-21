@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion)
+param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia)
 $ErrorActionPreference='Stop'
 $hostTicket=$null
 $sockets=[Collections.Generic.List[Net.WebSockets.ClientWebSocket]]::new()
@@ -9,7 +9,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -43,6 +43,22 @@ function Get-CheckProperty($object,[string]$name){
     return $null
 }
 try{
+    if($Trivia){
+        $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+            name='Trivia check A';title='Temporary Bright Trial library verification';supportsBoard=$true;supportsSkylineTrial=$true;
+            options=@{boardGame=6;boardSeats=2}
+        }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+        $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+            name='Trivia check B';supportsBoard=$true;supportsSkylineTrial=$true
+        }|ConvertTo-Json -Compress) -TimeoutSec 15
+        $a=Open-CheckSocket $hostTicket
+        $b=Open-CheckSocket $peer
+        do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame 'session';$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial'}until($session -and !$session.waitingForPlayers -and $trial)
+        $count=Get-CheckProperty $trial 'librarySize'
+        if($count -lt 3249){throw "The live relay has not loaded the expanded Bright Trial library. Close existing tables and use -ResumeAfterRelay."}
+        Write-Host "Verified live: The Bright Trial library contains $count questions." -ForegroundColor Green
+        return
+    }
     if($Dominion){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
             name='Dominion check A';title='Temporary Crystal Dominion verification';supportsBoard=$true;supportsDominion=$true;
