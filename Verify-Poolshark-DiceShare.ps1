@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia)
+param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia,[switch]$GuildLarge)
 $ErrorActionPreference='Stop'
 $hostTicket=$null
 $sockets=[Collections.Generic.List[Net.WebSockets.ClientWebSocket]]::new()
@@ -9,7 +9,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -43,6 +43,37 @@ function Get-CheckProperty($object,[string]$name){
     return $null
 }
 try{
+    if($GuildLarge){
+        $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+            name='Guild check 1';title='Temporary Guild & Gild verification for eight players';supportsBoard=$true;supportsGuild=$true;supportsGuildLarge=$true;
+            options=@{boardGame=4;boardSeats=8;guildRounds=8}
+        }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+        $a=Open-CheckSocket $hostTicket
+        foreach($number in 2..8){
+            $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+                name="Guild check $number";supportsBoard=$true;supportsGuild=$true;supportsGuildLarge=$true
+            }|ConvertTo-Json -Compress) -TimeoutSec 15
+            if($peer.seat -ne $number-1){throw 'Guild relay allocated an unexpected seat.'}
+            $null=Open-CheckSocket $peer
+        }
+        $viewer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+            name='Guild spectator';spectate=$true;supportsBoard=$true;supportsGuild=$true;supportsGuildLarge=$true
+        }|ConvertTo-Json -Compress) -TimeoutSec 15
+        $watch=Open-CheckSocket $viewer
+        do{$frame=Read-CheckFrame $a;$guild=Get-CheckProperty (Get-CheckProperty $frame 'board') 'guild';$session=Get-CheckProperty $frame 'session'}until($session -and !$session.waitingForPlayers -and $guild -and @($frame.guests|Where-Object {$_.seat -lt 0 -and $_.connected}).Count -gt 0)
+        if($guild.gold.Count -ne 8 -or $guild.position.Count -ne 8 -or $guild.tokens.Count -ne 8){throw 'Guild & Gild did not initialize eight merchants.'}
+        $heartbeat=Invoke-WebRequest -UseBasicParsing -Uri "$Relay/tables/$($hostTicket.code)/heartbeat" -Headers @{Authorization=('Bearer '+$hostTicket.token)} -TimeoutSec 15
+        if([int]$heartbeat.StatusCode -ne 204){throw 'Relay connection heartbeat did not verify.'}
+        $body=@{kind='board-act';seq=$frame.seq;board=@{kind='roll';diceStyle=@{skin=19;pips='constellation';texture='elemental'}}}|ConvertTo-Json -Compress -Depth 5
+        $bytes=[Text.Encoding]::UTF8.GetBytes($body)
+        $split=[int]($bytes.Length/2)
+        $a.SendAsync([ArraySegment[byte]]::new($bytes,0,$split),[Net.WebSockets.WebSocketMessageType]::Text,$false,$cts.Token).GetAwaiter().GetResult()|Out-Null
+        $a.SendAsync([ArraySegment[byte]]::new($bytes,$split,$bytes.Length-$split),[Net.WebSockets.WebSocketMessageType]::Text,$true,$cts.Token).GetAwaiter().GetResult()|Out-Null
+        do{$frame=Read-CheckFrame $watch;$board=Get-CheckProperty $frame 'board';$guild=Get-CheckProperty $board 'guild';$roll=Get-CheckProperty $board 'diceRoll'}until($guild -and $roll -and $roll.seat -eq 0)
+        if($roll.faces.Count -ne 2 -or $roll.style.skin -ne 19){throw 'The Guild spectator did not receive the accepted styled dice roll.'}
+        Write-Host 'Verified live: Guild & Gild accepts eight merchants, connection heartbeats, fragmented messages, long room names and shared styled dice.' -ForegroundColor Green
+        return
+    }
     if($Trivia){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
             name='Trivia check A';title='Temporary Bright Trial library verification';supportsBoard=$true;supportsSkylineTrial=$true;

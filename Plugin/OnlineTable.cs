@@ -7,6 +7,7 @@ namespace Poolshark;
 internal sealed class OnlineTable : IDisposable
 {
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
+    private static readonly HttpClient HeartbeatHttp=new(){Timeout=TimeSpan.FromSeconds(8)};
     private Link? link;
     private sealed class Link : IDisposable
     {
@@ -19,6 +20,9 @@ internal sealed class OnlineTable : IDisposable
         public volatile bool Owner;
         public volatile string? GuestId;
         public volatile int Rejected;
+        public volatile bool HeartbeatSupported;
+        public volatile bool Retryable=true;
+        public long LastReceived;
         public GuestTicket? Redirect;
         public void Dispose()
         {
@@ -36,9 +40,10 @@ internal sealed class OnlineTable : IDisposable
     public GuestTicket? TakeRedirect() => link is { } current?Interlocked.Exchange(ref current.Redirect,null):null;
     public bool Connecting => link?.Status=="Connecting…";
     public int Rejected => link?.Rejected??0;
-    public bool Connected => link?.Socket.State==WebSocketState.Open && Seat!=-2;
+    public bool Connected => link is { } current&&!current.Stop.IsCancellationRequested&&current.Socket.State==WebSocketState.Open&&current.Seat!=-2;
+    public bool CanRetry=>link is {Retryable:true}&&!Connected&&!Connecting;
 
-    public void Connect(string url,string table,string token,bool resume=false,string? displayName=null)
+    public void Connect(string url,string table,string token,bool resume=false,string? displayName=null,TableFrame? previousFrame=null)
     {
         Dispose();
         if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out var root) ||
@@ -50,9 +55,11 @@ internal sealed class OnlineTable : IDisposable
             return;
         }
         var endpoint=new Uri(root,root.AbsolutePath.TrimEnd('/')+"/tables/"+table.ToLowerInvariant()+"/ws");
-        var current=new Link();
+        var current=new Link {Frame=previousFrame};
         link=current;
         current.Socket.Options.CollectHttpResponseDetails=true;
+        current.Socket.Options.KeepAliveInterval=TimeSpan.FromSeconds(15);
+        current.Socket.Options.KeepAliveTimeout=TimeSpan.FromSeconds(20);
         current.Socket.Options.SetRequestHeader("X-Poolshark-Rotation","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Darts","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Bowling","1");
@@ -66,15 +73,16 @@ internal sealed class OnlineTable : IDisposable
         current.Socket.Options.SetRequestHeader("X-Poolshark-Wyrm-Adventure","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Quips","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Dominion","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Guild-Large","1");
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         if(displayName?.Trim() is {Length:>0 and <=64} name)
             current.Socket.Options.SetRequestHeader("X-Poolshark-Display",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name)));
         current.Socket.Options.AddSubProtocol(TableWire.Protocol);
         current.Socket.Options.SetRequestHeader("Authorization","Bearer "+token);
-        _=Receive(current,endpoint);
+        _=Receive(current,endpoint,token);
     }
 
-    private static async Task Receive(Link c,Uri endpoint)
+    private static async Task Receive(Link c,Uri endpoint,string token)
     {
         var ct=c.Stop.Token;
         using var connectionTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -82,6 +90,8 @@ internal sealed class OnlineTable : IDisposable
         try
         {
             await c.Socket.ConnectAsync(endpoint,connectionTimeout.Token);
+            Interlocked.Exchange(ref c.LastReceived,Environment.TickCount64);
+            _=Heartbeat(c,endpoint,token);
             byte[] buffer=new byte[131072];
             while(!ct.IsCancellationRequested)
             {
@@ -95,10 +105,12 @@ internal sealed class OnlineTable : IDisposable
                     if(result.MessageType!=WebSocketMessageType.Text) throw new WebSocketException("Unexpected message.");
                     count+=result.Count;
                 }while(!result.EndOfMessage);
+                Interlocked.Exchange(ref c.LastReceived,Environment.TickCount64);
                 var message=JsonSerializer.Deserialize<RelayNotice>(buffer.AsSpan(0,count),Json);
                 if(message?.Kind=="welcome")
                 {
                     c.Owner=message.CanEndTable;
+                    c.HeartbeatSupported=message.HeartbeatSupported;
                     c.GuestId=message.GuestId;
                     c.Seat=message.Seat;
                     c.Status=message.Seat<0?"Spectating":$"Connected as Player {message.Seat+1}";
@@ -124,14 +136,20 @@ internal sealed class OnlineTable : IDisposable
               System.Net.HttpStatusCode.BadRequest=>"The relay rejected the WebSocket upgrade (400). Check the plugin and relay versions.",
               _=>"Connection lost. Reconnect to your player seat."
           }; }
-        finally { c.Socket.Abort(); }
+        finally
+        {
+            if(!ct.IsCancellationRequested&&c.Socket.HttpStatusCode is (System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.BadRequest))
+                c.Retryable=false;
+            c.Stop.Cancel();
+            try{c.Socket.Abort();}catch(ObjectDisposedException){}
+        }
     }
 
     public bool Send(RelayAction action)
     {
         var c=link;
         bool watchAction=action.Kind is "challenge" or "cancel-challenge" or "poker-sit" or "doubles-sit" or "board-sit";
-        if(!Connected || c is null || (c.Seat<0)!=watchAction || !c.Sending.Wait(0)) return false;
+        if(!Connected || c is null || (c.Seat<0)!=watchAction&&!(action.Kind=="board-restore"&&c.Owner) || !c.Sending.Wait(0)) return false;
         _=Transmit(c,action);
         return true;
     }
@@ -165,6 +183,47 @@ internal sealed class OnlineTable : IDisposable
         }
     }
 
+    private static async Task Heartbeat(Link c,Uri endpoint,string token)
+    {
+        long lastHttp=0;
+        try
+        {
+            while(!c.Stop.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(12),c.Stop.Token);
+                if(!c.HeartbeatSupported||c.Seat==-2)continue;
+                if(Environment.TickCount64-Interlocked.Read(ref c.LastReceived)>45000)
+                {
+                    c.Status="Relay stopped responding. Reconnecting…";
+                    c.Socket.Abort();
+                    return;
+                }
+                if(c.Sending.Wait(0))await Transmit(c,new("ping",0));
+                // A proxied WebSocket may live beyond the edge request that
+                // opened it. Periodically reach the relay through its Worker
+                // so inactivity cannot silently expire an occupied host.
+                if(Environment.TickCount64-lastHttp<30000)continue;
+                lastHttp=Environment.TickCount64;
+                var address=new UriBuilder(endpoint){Scheme=endpoint.Scheme=="wss"?"https":"http",Port=endpoint.IsDefaultPort?-1:endpoint.Port,
+                    Path=endpoint.AbsolutePath[..^2]+"heartbeat"};
+                using var request=new HttpRequestMessage(HttpMethod.Get,address.Uri);
+                request.Headers.Authorization=new("Bearer",token);
+                try
+                {
+                    using var response=await HeartbeatHttp.SendAsync(request,c.Stop.Token);
+                    if(response.StatusCode==System.Net.HttpStatusCode.Conflict)
+                    { c.Status="Relay seat disconnected. Reconnecting…";c.Socket.Abort();return; }
+                    if(response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
+                    { c.Retryable=false;c.Status="The relay no longer recognizes this table or ticket.";c.Socket.Abort();return; }
+                }
+                catch(HttpRequestException){}
+                catch(OperationCanceledException) when(!c.Stop.IsCancellationRequested){}
+            }
+        }
+        catch(OperationCanceledException){}
+        catch(ObjectDisposedException){}
+    }
+
     private static async Task Transmit(Link c,RelayAction action)
     {
         try
@@ -173,7 +232,7 @@ internal sealed class OnlineTable : IDisposable
             await c.Socket.SendAsync(bytes.AsMemory(),WebSocketMessageType.Text,true,c.Stop.Token);
         }
         catch(Exception e) when(e is WebSocketException or OperationCanceledException or InvalidOperationException)
-        { if(!c.Stop.IsCancellationRequested) c.Status="Could not send. Reconnect to resync."; }
+        { if(!c.Stop.IsCancellationRequested){c.Status="Could not send. Reconnecting…";c.Socket.Abort();} }
         finally { c.Sending.Release(); }
     }
 

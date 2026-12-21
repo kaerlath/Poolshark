@@ -106,8 +106,6 @@ internal sealed partial class TableWindow
                     online.Send(new(ready?"unready-rack":"ready-rack",session.Rack));
                 ImGui.EndDisabled();
             }
-            if(!online.Connected&&seats.Find(url,room) is { } saved&&ImGui.SmallButton("Reconnect to seat"))
-                ConnectSeat(saved,true);
             ImGui.TextDisabled(live.Options.Darts is DartDistance distance?$"{distance} · {DartFlick.Metres(distance):0.00} m · Double out":"Double out");
         }
         else

@@ -26,6 +26,8 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
     private Task<GuestTicket>? joining;
     private readonly SeatHistory seats=new();
     private SavedSeat? pendingSeatCheck,endTarget;
+    private long nextReconnect;
+    private int reconnectAttempts;
     private readonly List<SavedSeat> watchTickets=[];
     private int lastObservedSeat=-2;
     private SavedSeat? OwnedTable=>online.Owner&&room.Length!=0?new(url,room,token,online.Seat,true):seats.Find(url,room) is {Owner:true} owned?owned:null;
@@ -107,6 +109,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         help.Draw(fonts);
         DrawBoardTurnReminders(stamp);
         TickPokerTurnAlarm(stamp);
+        TickReconnect(stamp);
         if(!open) { CancelDartGesture(); if(computerJob is not null||computerAim is not null) CancelComputerTurn(); return; }
         PollLobby();
         if(pendingSeatCheck is { } candidate && online.Seat!=-2)
@@ -169,6 +172,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         {
             if(!shown) return;
             DrawNavigation(unit);
+            DrawConnectionRecovery();
             if(appearanceMode){DrawEndTable();DrawAppearances(unit);return;}
             if(boardMode) { DrawBoardGames(unit); return; }
             if(pokerMode) { DrawPoker(unit); return; }
@@ -420,9 +424,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             if(onlineMode)
             {
                 ImGui.TextDisabled(OnlineStatus());
-                if(!online.Connecting && seats.Find(url,room) is { } saved && (!online.Connected || online.Seat<0) &&
-                    ImGui.SmallButton($"Reconnect Player {saved.Seat+1}##table"))
-                    ConnectSeat(saved,true);
+
             }
             else if(matchMode) ImGui.TextDisabled(MatchStatus());
             else ImGui.TextDisabled(game.Active?"Shot in motion":game.TimedOut?"Shot stopped at the simulation time limit":
@@ -505,13 +507,17 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
     private void ConnectSeat(SavedSeat handle,bool resume)
     {
+        bool sameTicket=SameRelay(handle.Url,url)&&handle.Table==room&&handle.Token==token;
+        var previous=resume&&sameTicket?online.Frame:null;
         url=handle.Url; room=handle.Table; token=handle.Token;
+        reconnectAttempts=0;nextReconnect=0;
+        seats.Remember(handle);
         pendingSeatCheck=handle;
         lastObservedSeat=-2;
         ResetAim(); shownSeq=-1; shownShooter=-1;
         string name=string.IsNullOrWhiteSpace(guestName)?characterLabel():guestName;
         boardMode=pokerMode=bowlingMode=dartsMode=false; dartSeenThrow=-1; CancelDartGesture();
-        online.Connect(url,room,token,resume,name);
+        online.Connect(url,room,token,resume,name,previous);
         showConnect=false;
         lobbyStatus="";
     }

@@ -1,6 +1,7 @@
 const AUTH = /^Bearer [0-9a-f]{48}$/;
 const ADMIN_DELETE = /^\/admin\/tables\/[0-9a-f]{16}(?:\/seats\/[0-3])?$/;
 const TABLE = /^\/tables\/[0-9a-f]{16}\/ws$/;
+const HEARTBEAT = /^\/tables\/[0-9a-f]{16}\/heartbeat$/;
 const EVENT = /^\/tournaments\/[0-9a-f]{16}$/;
 const EVENT_JOIN = /^\/tournaments\/[0-9a-f]{16}\/join$/;
 const EVENT_CANCEL = /^\/tournaments\/[0-9a-f]{16}\/cancel$/;
@@ -67,6 +68,13 @@ export async function route(request, env) {
     if (request.method === "POST" && (!request.headers.get("content-type")?.startsWith("application/json") ||
         Number(request.headers.get("content-length")) > 4096)) return reply({ error: "Invalid lobby request." },400);
     return env.POOLSHARK_HOST.getByName("private-relay-v1").fetch(request);
+  }
+
+  if (request.method === "GET" && HEARTBEAT.test(pathname)) {
+    const ticket = request.headers.get("Authorization") ?? "";
+    if (!AUTH.test(ticket)) return reply({ error: "A table ticket is required." }, 401);
+    return env.POOLSHARK_HOST.getByName("private-relay-v1").fetch(
+      new Request(request.url, { headers: { Authorization: ticket } }));
   }
 
   if (request.method === "GET" && TABLE.test(pathname)) {

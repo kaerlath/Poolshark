@@ -27,16 +27,23 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     }
     public IResult Create(LobbyRequest input)
     {
-        var name=Clean(input.Name,64);
-        var title=Clean(input.Title,48);
+        var name=Clean(input.Name,LobbyRequest.MaxNameLength);
+        var title=Clean(input.Title,LobbyRequest.MaxTitleLength);
         if(input.Options.BoardGame==BoardGameKind.Dominion&&!input.SupportsDominion)return Results.Conflict(new {error="Update Poolshark to play Crystal Dominion."});
         if(input.Options.BoardGame==BoardGameKind.Quips&&!input.SupportsQuips)return Results.Conflict(new {error="Update Poolshark to play Cards Against Eorzea."});
         if(input.Options.BoardGame==BoardGameKind.Wyrms&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to play Wyrms & Waygates Adventure mode."});
         if(input.Options.BoardGame is { } newGame&&BoardGame.IsNewClassic(newGame)&&!input.SupportsClassicGames)return Results.Conflict(new {error="Update Poolshark to play the new board games."});
         if(input.Options.BoardGame is BoardGameKind.Skyline or BoardGameKind.BrightTrial&&!input.SupportsSkylineTrial) return Results.Conflict(new {error="Update Poolshark to play the new board games."});
+        if(input.Options.BoardGame==BoardGameKind.Guild&&input.Options.BoardSeats>4&&!input.SupportsGuildLarge)return Results.Conflict(new {error="Update Poolshark to host a Guild & Gild room with more than four players."});
         if(input.Options.BoardGame==BoardGameKind.Guild&&!input.SupportsGuild) return Results.Conflict(new {error="Update Poolshark to play Guild & Gild."});
         if(input.Options.BoardGame==BoardGameKind.Mystery&&!input.SupportsMysteryTravel) return Results.Conflict(new {error=$"Update Poolshark to use the {BoardGame.MysteryTitle} travel board."});
-        if(name is null||title is null||input.Spectate||!input.Options.Valid||input.Options.BoardGame==BoardGameKind.ColorMatch&&!input.SupportsColorMatch||input.Options.BoardGame is not null&&!input.SupportsBoard||input.Options.Poker is not null&&!input.SupportsPoker||input.Options.Bowling is not null&&!input.SupportsBowling||!Enum.IsDefined(input.Cue)) return Results.BadRequest(new { error="Enter a guest name and table title." });
+        if(name is null)return Results.BadRequest(new {error=$"Enter a display name of 1–{LobbyRequest.MaxNameLength} characters."});
+        if(title is null)return Results.BadRequest(new {error=$"Enter a room name of 1–{LobbyRequest.MaxTitleLength} characters."});
+        if(!input.Options.Valid)return Results.BadRequest(new {error="The selected game options or player count are invalid."});
+        if(input.Spectate||!Enum.IsDefined(input.Cue))return Results.BadRequest(new {error="The host must select a valid player seat and cue."});
+        if(input.Options.BoardGame==BoardGameKind.ColorMatch&&!input.SupportsColorMatch||input.Options.BoardGame is not null&&!input.SupportsBoard||
+            input.Options.Poker is not null&&!input.SupportsPoker||input.Options.Bowling is not null&&!input.SupportsBowling)
+            return Results.Conflict(new {error="Update Poolshark to host this game."});
         lock(gate)
         {
             Sweep();
@@ -50,14 +57,16 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     }
     public IResult Enter(string id,LobbyRequest input)
     {
-        var name=Clean(input.Name,64);
-        if(name is null||!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1)) return Results.BadRequest(new { error="Enter a guest name and valid team." });
+        var name=Clean(input.Name,LobbyRequest.MaxNameLength);
+        if(name is null)return Results.BadRequest(new {error=$"Enter a display name of 1–{LobbyRequest.MaxNameLength} characters."});
+        if(!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1))return Results.BadRequest(new {error="Choose a valid cue and team."});
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
         if(room.IsDominion&&!input.SupportsDominion)return Results.Conflict(new {error="Update Poolshark to join Crystal Dominion."});
         if(room.IsQuips&&!input.SupportsQuips)return Results.Conflict(new {error="Update Poolshark to join Cards Against Eorzea."});
         if(room.IsWyrmAdventure&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to join Wyrms & Waygates Adventure mode."});
         if(room.IsClassicGames&&!input.SupportsClassicGames)return Results.Conflict(new {error="Update Poolshark to join the new board games."});
         if(room.IsSkylineTrial&&!input.SupportsSkylineTrial) return Results.Conflict(new {error="Update Poolshark to join the new board games."});
+        if(room.IsGuildLarge&&!input.SupportsGuildLarge)return Results.Conflict(new {error="Update Poolshark to join a Guild & Gild room with more than four players."});
         if(room.IsGuild&&!input.SupportsGuild) return Results.Conflict(new {error="Update Poolshark to play Guild & Gild."});
         if(room.IsMystery&&!input.SupportsMysteryTravel) return Results.Conflict(new {error=$"Update Poolshark to join {BoardGame.MysteryTitle}."});
         if(room.IsColorMatch&&!input.SupportsColorMatch) return Results.Conflict(new {error=$"Update Poolshark to join {BoardGame.GemsTitle}."});

@@ -33,7 +33,7 @@ internal sealed partial class TableWindow
              "Track which suspects, weapons, and locations you can rule out.",
              "Make a final accusation when you think you know all three."]),
         new(BoardGameKind.Guild,BoardGame.GuildTitle,"guild-and-gild.png",
-            "Build a fortune across two rings of a fantasy market city.", "2–4 players · Property trading",
+            "Build a fortune across two rings of a fantasy market city.", "2–8 players · Property trading",
             ["Roll and choose a route at a passage.","Buy deeds, bid at auction, and trade with other players.",
              "Upgrade districts, take contracts, and watch for the Fae Ring."]),
         new(BoardGameKind.Skyline,BoardGame.SkylineTitle,"skyline-express.png","Connect Eorzea and the Far East with fleets of airships. Compete for airways and complete voyage contracts.","2–5 players · Strategy and private contracts",["Draw matching fleet cards or deploy airships.","Connect ports through your own airways.","Score routes and fulfilled contracts when the last flights begin."]),

@@ -111,7 +111,7 @@ selected tiles while at least seven tiles remain in the bag, or pass.
 
 **The Final Final Fantasy** is a deduction game for three through six players. Roll to travel, enter a location to make an inquiry, and track your clues in the private notebook.
 
-**Guild & Gild** supports two to four players. Roll two dice and select a route. Guild Gate pays 200 gold when landed on or passed. Buy deeds or auction them, complete districts to build evenly, and pledge unbuilt properties if you need gold. Click another player's property to make a private offer. After three consecutive doubles or a Fae encounter, wait three turns, pay 500 gold, or use Escape the Fae.
+**Guild & Gild** supports two to eight players. Roll two dice and select a route. Guild Gate pays 200 gold when landed on or passed. Buy deeds or auction them, complete districts to build evenly, and pledge unbuilt properties if you need gold. Click another player's property to make a private offer. After three consecutive doubles or a Fae encounter, wait three turns, pay 500 gold, or use Escape the Fae.
 
 **Gems** supports two through six players, with local pass-and-play
 and online rooms. Match color or rank to empty your hand. The four colors are Ruby, Amber, Jade, and Indigo. Special cards
@@ -177,3 +177,7 @@ A judge-and-answer party game for three to ten players, with local computer oppo
 A fantasy territory game for 2–4 players. Two players begin with four pre-positioned pieces, then each places two more; three or four players place two pieces each. The opening follows a snake order. On a turn, select one piece, move it zero, one or two orthogonal steps (never through pieces or walls), then build one wall on an interior edge adjacent to its final square. In three- and four-player games, each player can instead break an adjacent wall once per match. Confirm the combined move. Each square in a wall-separated region containing only your pieces is worth one point. Empty and contested regions are neutral. The game ends when all pieces are in exclusive territories or no turns remain. The largest single region breaks a score tie. The turn timer is 90 seconds, with a random legal action on expiry. Computer opponents, spectators, concessions and rematches are supported.
 
 The Bright Trial has 3,249 questions across six categories, including science, geography, arts and entertainment, history, words and literature, and sports and games. Answer positions are shuffled every time. A category is drawn without repetition until exhausted; room rematches and local practice retain question history. Community credits are in licenses/BrightTrial-ATTRIBUTION.md.
+
+## Reconnecting to online games
+
+Poolshark automatically retries an interrupted connection using the same table ticket. The connection status and Reconnect button appear above every game. If you rejoin as a spectator while your original player seat is reserved, use Reconnect Player to return to your original seat. In board games the owner can confirm Restore seat for an away player whose matching display name is connected as a spectator; this transfers that spectator to the original seat without changing the game state. It invalidates the abandoned ticket. Player tickets are retained for the current plugin session.

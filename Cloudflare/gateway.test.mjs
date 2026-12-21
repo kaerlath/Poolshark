@@ -98,3 +98,12 @@ test("tournament routes are allowlisted and organizer cancellation requires a ti
   assert.equal(await route(incoming(event+"/cancel",{method:"POST",headers:{Authorization:"Bearer "+validTicket},body:"not forwarded"}),publicEnv),response);
   assert.equal(forwarded.at(-1).body,null);
 });
+
+test("heartbeat reaches the running relay only with a valid-shaped ticket", async ()=>{
+  const {env,forwarded,response}=setup();
+  const path="/tables/0123456789abcdef/heartbeat";
+  assert.equal((await route(incoming(path),env)).status,401);
+  assert.equal(await route(incoming(path,{headers:{Authorization:"Bearer "+validTicket}}),env),response);
+  assert.equal(forwarded.length,1);
+  assert.equal(forwarded[0].headers.get("Authorization"),"Bearer "+validTicket);
+});

@@ -72,10 +72,6 @@ internal sealed partial class TableWindow
             else bowlingAnimating=false;
             if(live!.Tournament&&!net.Complete) DrawForfeit();
             if(online.Seat<0) DrawWatcherActions();
-            if(!online.Connected&&seats.Find(url,room) is { } saved&&ImGui.SmallButton("Reconnect to seat"))
-            {
-                seenBowl=-1; ConnectSeat(saved,true);
-            }
             if(net.Complete&&live is {Tournament:false,Session:{ } session}&&online.Seat>=0&&online.Connected)
             {
                 bool ready=session.ReadySeats.Contains(online.Seat);

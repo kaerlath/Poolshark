@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using Poolshark.Core;
 
 namespace Poolshark;
@@ -72,8 +73,21 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true});
-        if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("This role is full. Try spectating.");
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true});
+        if(!response.IsSuccessStatusCode&&response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
+        {
+            string? detail=null;
+            try
+            {
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                if(json.RootElement.ValueKind==JsonValueKind.Object&&json.RootElement.TryGetProperty("error",out var error)&&error.ValueKind==JsonValueKind.String)
+                    detail=error.GetString();
+            }
+            catch(JsonException){}
+            if(!string.IsNullOrWhiteSpace(detail))throw new InvalidOperationException(detail);
+            if(response.StatusCode==System.Net.HttpStatusCode.Conflict)throw new InvalidOperationException("This role is full or the relay needs an update. Try spectating.");
+            throw new InvalidOperationException("The room name, display name or game options were rejected by the relay.");
+        }
         if(response.StatusCode==System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("Table expired or public lobby is not enabled on this relay.");
         response.EnsureSuccessStatusCode();
         var ticket=await response.Content.ReadFromJsonAsync<GuestTicket>() ?? throw new InvalidOperationException("No guest ticket received.");

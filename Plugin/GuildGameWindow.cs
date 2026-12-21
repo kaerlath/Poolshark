@@ -66,13 +66,13 @@ internal sealed partial class TableWindow
             {
                 ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthFixed,boardSize);
                 ImGui.TableSetupColumn("Details",ImGuiTableColumnFlags.WidthStretch,1);
-                ImGui.TableNextColumn();DrawGuildBoard(view,state.DiceRoll,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
+                ImGui.TableNextColumn();DrawGuildBoard(view,state.Conceded,state.DiceRoll,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
                 ImGui.TableNextColumn();DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,unit,player,act);
                 ImGui.EndTable();
             }
             else
             {
-                DrawGuildBoard(view,state.DiceRoll,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
+                DrawGuildBoard(view,state.Conceded,state.DiceRoll,viewer,canAct&&!moving&&!rolling,unit,boardSize,now,rolling,moving,act);
                 DrawGuildSidebar(state,view,viewer,canAct&&!moving&&!rolling,waiting,unit,player,act);
             }
         }
@@ -88,7 +88,7 @@ internal sealed partial class TableWindow
         return colors[hash%colors.Length];
     }
 
-    private void DrawGuildBoard(GuildView view,BoardDiceRoll? roll,int viewer,bool canAct,float unit,float boardSize,long now,bool rolling,bool moving,Action<BoardMove> act)
+    private void DrawGuildBoard(GuildView view,bool[] conceded,BoardDiceRoll? roll,int viewer,bool canAct,float unit,float boardSize,long now,bool rolling,bool moving,Action<BoardMove> act)
     {
         float tile=boardSize/12;
         var edge=ImGui.GetCursorScreenPos();
@@ -165,6 +165,7 @@ internal sealed partial class TableWindow
 
         for(int seat=0;seat<view.Position.Length;seat++)
         {
+            if(conceded[seat])continue;
             int node=view.Position[seat];
             Vector2 position=At(BoardGame.GuildSpaces[node]);
             if(moving&&seat==view.Mover)
@@ -175,9 +176,22 @@ internal sealed partial class TableWindow
                 var prior=At(BoardGame.GuildSpaces[step==0?view.MoveOrigin:view.LastRoute[step-1]]);
                 position=Vector2.Lerp(prior,destination,t-step)-new Vector2(0,MathF.Sin((t-step)*MathF.PI)*tile*.14f);
             }
-            var occupants=Enumerable.Range(0,view.Position.Length).Where(s=>view.Position[s]==node).ToArray();
-            int index=Array.IndexOf(occupants,seat);float scale=occupants.Length==1?.68f:.45f;
-            var token=position+new Vector2(occupants.Length==1?.5f:.30f+.40f*(index%2),occupants.Length<=2?.75f:.54f+.29f*(index/2))*tile;
+            var occupants=Enumerable.Range(0,view.Position.Length).Where(s=>!conceded[s]&&view.Position[s]==node).ToArray();
+            int index=Array.IndexOf(occupants,seat);
+            int columns=occupants.Length<=4?Math.Min(2,occupants.Length):3;
+            int rows=(occupants.Length+columns-1)/columns;
+            float scale=occupants.Length==1?.68f:occupants.Length<=4?.42f:.29f;
+            Vector2 offset;
+            if(occupants.Length==1)offset=new(.5f,.75f);
+            else
+            {
+                int row=index/columns;
+                int rowCount=Math.Min(columns,occupants.Length-row*columns);
+                float x=.5f+(index%columns-(rowCount-1)/2f)*scale;
+                float y=occupants.Length<=4?.56f+row*.29f:.5f+(row-(rows-1)/2f)*.30f;
+                offset=new(x,y);
+            }
+            var token=position+offset*tile;
             float half=tile*scale/2;
             draw.AddCircleFilled(token+new Vector2(0,half*.45f),half*.85f,ClassicPlayerColors[seat]);
             DrawFig(draw,view.Tokens?[seat]??seat,token-new Vector2(half),token+new Vector2(half));
@@ -192,16 +206,17 @@ internal sealed partial class TableWindow
         Func<int,string> player,Action<BoardMove> act)
     {
         AccentText("MERCHANTS");
+        float rowHeight=(state.SeatCount>4?40:52)*unit;
         for(int i=0;i<state.SeatCount;i++)
         {
             float width=ImGui.GetContentRegionAvail().X;var p=ImGui.GetCursorScreenPos();var draw=ImGui.GetWindowDrawList();
-            ImGui.Dummy(new Vector2(width,52*unit));
-            draw.AddRectFilled(p,p+new Vector2(width,52*unit),i==view.Actor?0xff394b4c:0xff2e383b,5*unit);
-            draw.AddRectFilled(p,p+new Vector2(4*unit,52*unit),ClassicPlayerColors[i],3*unit);
-            DrawFig(draw,view.Tokens?[i]??i,p+new Vector2(6*unit,2*unit),p+new Vector2(52*unit,48*unit));
-            draw.PushClipRect(p+new Vector2(55*unit,0),p+new Vector2(width,52*unit),true);
-            draw.AddText(p+new Vector2(55*unit,5*unit),ClassicPlayerColors[i],$"{i+1} · {player(i)}{(state.Conceded[i]?" · Out":"")}");
-            draw.AddText(p+new Vector2(55*unit,28*unit),0xffbde7ff,$"{view.Gold[i]} gold · {state.Totals[i]} net worth");
+            ImGui.Dummy(new Vector2(width,rowHeight));
+            draw.AddRectFilled(p,p+new Vector2(width,rowHeight),i==view.Actor?0xff394b4c:0xff2e383b,5*unit);
+            draw.AddRectFilled(p,p+new Vector2(4*unit,rowHeight),ClassicPlayerColors[i],3*unit);
+            DrawFig(draw,view.Tokens?[i]??i,p+new Vector2(6*unit,2*unit),p+new Vector2(rowHeight,rowHeight-4*unit));
+            draw.PushClipRect(p+new Vector2(rowHeight+3*unit,0),p+new Vector2(width,rowHeight),true);
+            draw.AddText(p+new Vector2(rowHeight+3*unit,3*unit),ClassicPlayerColors[i],$"{i+1} · {player(i)}{(state.Conceded[i]?" · Out":"")}");
+            draw.AddText(p+new Vector2(rowHeight+3*unit,rowHeight*.53f),0xffbde7ff,$"{view.Gold[i]} gold · {state.Totals[i]} net worth");
             draw.PopClipRect();
         }
         if(viewer>=0&&view.Tokens is not null&&view.TokenLocked is {} locked&&!locked[viewer]&&!state.Finished)

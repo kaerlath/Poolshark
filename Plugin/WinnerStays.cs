@@ -30,6 +30,7 @@ internal sealed partial class TableWindow
 
     private void DrawWatcherActions()
     {
+        if(!online.Connected)return;
         ImGui.TextDisabled("Spectating · read-only");
         if(frame is { Options.WinnerStays:true, Session.Challenges:{ } queue } current&&online.GuestId is { } own)
         {

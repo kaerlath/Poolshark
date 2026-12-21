@@ -141,6 +141,46 @@ static class BoardGameChecks
             Check(dominion.View(-1).Winners.Length>0,"Scores determine winners");
         }
         Console.WriteLine("PASS Crystal Dominion 2–4 players, snake setup, legal movement, wall actions, scoring and CPU completion");
+        var registry=new System.Collections.Concurrent.ConcurrentDictionary<string,Room>();
+        var directory=new Lobby(registry,CancellationToken.None);
+        var caseRequest=new LobbyRequest("Lynnaes Krasikaz @ Mateus","Board game night - The Final Final Fantasy (Clue)",
+            Options:new(BoardGame:BoardGameKind.Mystery,BoardSeats:5),SupportsBoard:true,SupportsMysteryTravel:true);
+        Check(directory.Create(caseRequest) is Microsoft.AspNetCore.Http.IStatusCodeHttpResult {StatusCode:200},"Five-seat Final Final Fantasy accepts a 49-character title");
+        Check(directory.Create(caseRequest with {Title=new string('x',80)}) is Microsoft.AspNetCore.Http.IStatusCodeHttpResult {StatusCode:200},"Room title accepts 80 characters");
+        Check(directory.Create(caseRequest with {Title=new string('x',81)}) is Microsoft.AspNetCore.Http.IStatusCodeHttpResult {StatusCode:400},"Room title has a defined maximum");
+        foreach(var open in registry.Values)open.Close();
+        var recover=new Room(["a","b"],"watch",CancellationToken.None,"Six-player case",new(BoardGame:BoardGameKind.Mystery,BoardSeats:6));
+        var investigators=Enumerable.Range(0,6).Select(i=>recover.Claim($"Investigator {i+1}",false,owner:i==0)!).ToArray();
+        var connected=investigators.Select(g=>recover.Join(g.Seat,g.GuestId,boardAware:true,mysteryAware:true)!).ToArray();
+        var originalCase=Last(connected[4]).Frame!;
+        var originalHand=originalCase.Board!.Mystery!.Hand!;
+        Check(originalCase.Session is {WaitingForPlayers:false},"Six investigators can start");
+        recover.Leave(connected[4]);
+        Check(Last(connected[0]).Frame!.Guests!.Any(g=>g.Seat==4&&!g.Connected),"Fifth investigator is marked away");
+        var resumedInvestigator=recover.Join(4,investigators[4].GuestId,true,boardAware:true,mysteryAware:true)!;
+        Check(Last(resumedInvestigator).Frame!.Board!.Mystery!.Hand!.SequenceEqual(originalHand),"Original fifth player resumes their private evidence");
+        recover.Leave(resumedInvestigator);
+        var observer= recover.Claim(investigators[4].Name,true)!;
+        var watcher=recover.Join(-1,observer.GuestId,boardAware:true,mysteryAware:true)!;
+        var impostor=recover.Claim("Different investigator",true)!;
+        var otherWatcher=recover.Join(-1,impostor.GuestId,boardAware:true,mysteryAware:true)!;
+        var waiting=Last(connected[0]).Frame!;
+        Check(Last(watcher).Frame!.Board!.Mystery!.Hand is null,"Spectator receives no private evidence");
+        recover.Act(watcher,new("ping",0));
+        Check(Last(watcher).Frame!.Board!.Mystery!.Hand is null,"Heartbeat preserves spectator privacy");
+        recover.Act(connected[1],new("board-restore",waiting.Seq,TargetSeat:4,TargetGuestId:observer.GuestId));
+        Check(watcher.Role<0,"A regular player cannot restore a seat");
+        recover.Act(connected[0],new("board-restore",waiting.Seq,TargetSeat:4,TargetGuestId:impostor.GuestId));
+        Check(otherWatcher.Role<0,"Host cannot assign a mismatched spectator");
+        connected[0].LastAction=long.MinValue;
+        recover.Act(connected[0],new("board-restore",waiting.Seq,TargetSeat:4,TargetGuestId:observer.GuestId));
+        var restored=Last(watcher);
+        Check(watcher.Role==4&&restored.CurrentSeat==4&&restored.Frame!.Board!.Mystery!.Hand!.SequenceEqual(originalHand)&&
+            !restored.Frame.Session!.WaitingForPlayers,"Host restores same seat, private cards and game state");
+        Check(recover.Lookup("Bearer "+investigators[4].Token) is null,"Replaced ticket is revoked");
+        recover.Act(watcher,new("ping",0));
+        recover.Close();
+        Console.WriteLine("PASS high-seat reconnect, spectator heartbeat privacy, owner-only seat restoration and preserved evidence");
         bool placed=false;
         for(int retry=0;retry<25&&!placed;retry++)
         {

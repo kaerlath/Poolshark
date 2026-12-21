@@ -30,7 +30,41 @@ static class GuildGameChecks
     {
         Check(BoardGame.GuildSpaces.Count==74&&BoardGame.GuildSpaces.Select(s=>(s.X,s.Y)).Distinct().Count()==74,
             "Guild board covers two distinct rings and two connectors");
-        Check(!new MatchOptions(BoardGame:BoardGameKind.Guild,BoardSeats:5).Valid,"Guild rooms cap at four");
+        for(int seats=2;seats<=8;seats++)
+        {
+            Check(new MatchOptions(BoardGame:BoardGameKind.Guild,BoardSeats:seats).Valid,$"Guild accepts {seats} seats");
+            var sized=new BoardGame(BoardGameKind.Guild,seats);
+            var view=sized.View(-1).Guild!;
+            Check(view.Gold.Length==seats&&view.Position.Length==seats&&view.Tokens!.Distinct().Count()==seats,
+                "Every merchant has gold, a position and an independent figurine");
+        }
+        Check(!new MatchOptions(BoardGame:BoardGameKind.Guild,BoardSeats:1).Valid&&
+            !new MatchOptions(BoardGame:BoardGameKind.Guild,BoardSeats:9).Valid,"Guild rooms are limited to two through eight");
+        var crowded=new BoardGame(BoardGameKind.Guild,8,8,new Dice(2,4));
+        RollTo(crowded,0,6);
+        Move(crowded,0,"auction");
+        for(int seat=0;seat<8;seat++)
+        {
+            Check(crowded.ActionSeat==seat,$"All eight merchants get auction turns: {seat}");
+            Move(crowded,seat,"bid",10+seat*10);
+        }
+        for(int seat=0;seat<7;seat++)Move(crowded,seat,"pass-bid");
+        Check(crowded.View(-1).Guild!.Deeds[6].Owner==7,"Eighth merchant can win the auction");
+        Move(crowded,0,"offer",trade:new GuildTrade(0,7,6,100,[]));
+        Check(crowded.View(7).Guild!.Trade is {Seller:7}&&crowded.View(5).Guild!.Trade is null,"High-seat trades remain private");
+        Move(crowded,7,"accept");
+        Check(crowded.View(-1).Guild!.Deeds[6].Owner==0,"High-seat trade settles correctly");
+        Move(crowded,0,"end");
+        Check(crowded.Turn==1,"Turn returns to the proper next merchant");
+        var bots=new BoardGame(BoardGameKind.Guild,8,8);
+        var rng=new Random(1482);
+        var actors=new HashSet<int>();
+        for(int step=0;step<3000&&!bots.Finished;step++)
+        {
+            int seat=bots.ActionSeat;actors.Add(seat);
+            Check(bots.Apply(seat,bots.ChooseBotMove(ComputerSkill.Intermediate,rng),out _),"Eight-seat CPU takes a legal turn");
+        }
+        Check(bots.Finished&&actors.Count==8&&bots.View(-1).Winners.Length>0,"Eight-seat computer game completes with all merchants");
         var fae=new BoardGame(BoardGameKind.Guild,2,12,new Dice(3,3,4,4,2,2,3,3));
         RollTo(fae,0,6);
         Move(fae,0,"buy");Move(fae,0,"end");

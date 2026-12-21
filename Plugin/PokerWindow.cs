@@ -66,7 +66,7 @@ internal sealed partial class TableWindow
                 $"Freezeout · blinds {blind/2:N0} / {blind:N0}":"Play chips · fixed blinds 10 / 20");
             if(live.Tournament&&live.Poker?.Street==PokerStreet.Complete)
                 ImGui.TextDisabled("Next deal waits for the other tables to finish their hands.");
-            if(!online.Connected&&seats.Find(url,room) is { } saved&&ImGui.SmallButton("Reconnect to seat"))ConnectSeat(saved,true);
+
             if(online.Seat>=0&&online.Connected&&!live.Tournament)
             {
                 if(live.Poker?.Seats[online.Seat]?.Stack==0&&live.Poker.Street==PokerStreet.Complete&&ImGui.Button("Refill play chips")) online.Send(new("poker-refill",live.Seq));

@@ -15,7 +15,7 @@ internal sealed partial class TableWindow
     private bool airshipVertical;
     private DiceMotion wyrmMotion;
     private const int WyrmDiceDuration=1250;
-    private static readonly uint[] ClassicPlayerColors=[0xffe6ed8c,0xff7cb8f4,0xffeaaac9,0xffa1dca5,0xff76cff4,0xfff2b68a];
+    private static readonly uint[] ClassicPlayerColors=[0xffe6ed8c,0xff7cb8f4,0xffeaaac9,0xffa1dca5,0xff76cff4,0xfff2b68a,0xff6974f4,0xffb87bf1];
     private static readonly string[] FigureLabels=["King","Queen","Guardian","Healer","Sky knight","Adventurer"];
     private static readonly string[] FleetArt=["flagship","dreadnought","cruiser","scout","interceptor"];
     private static readonly uint[] TravelColors=[0xffb0cae5,0xffa3c963,0xffed9bbb,0xffb0b5b6];

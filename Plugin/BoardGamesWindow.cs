@@ -107,9 +107,8 @@ internal sealed partial class TableWindow
         }
         if(live is not null)
         {
-            if(!online.Connected&&seats.Find(url,room) is { } saved&&ImGui.SmallButton("Reconnect to seat"))
-                ConnectSeat(saved,true);
             if(viewer<0)DrawWatcherActions();
+            DrawBoardSeatRecovery(live,state);
             if(online.Rejected>0&&online.ConnectionStatus!="Spectating"&&!online.ConnectionStatus.StartsWith("Connected as",StringComparison.Ordinal))
                 ImGui.TextWrapped(online.ConnectionStatus);
         }

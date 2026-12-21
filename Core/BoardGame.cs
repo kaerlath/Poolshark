@@ -42,7 +42,7 @@ public sealed partial class BoardGame
 
     public BoardGame(BoardGameKind kind,int seats,int guildRounds=12,Random? guildRandom=null,QuipPack quipPacks=QuipPack.All,int quipTarget=7,int quipTimer=0,TrialQuestionDeck? trialDeck=null)
     {
-        if(!Enum.IsDefined(kind)||seats<1||seats>(kind==BoardGameKind.Quips?10:6)||kind==BoardGameKind.Quips&&(seats<3||!ValidQuipOptions(quipPacks,quipTarget,quipTimer))||(kind is BoardGameKind.CrosswordTiles or BoardGameKind.Dominion)&&(seats is <2 or >4)||kind==BoardGameKind.ColorMatch&&seats<2||kind==BoardGameKind.Mystery&&seats<3||kind==BoardGameKind.Guild&&(seats is <2 or >4||guildRounds is not (0 or 8 or 12 or 16))||(kind is BoardGameKind.Skyline or BoardGameKind.BrightTrial||IsNewClassic(kind))&&(seats<MinimumBoardSeats(kind)||seats>MaximumBoardSeats(kind)))
+        if(!Enum.IsDefined(kind)||seats<1||seats>MaximumBoardSeats(kind)||kind==BoardGameKind.Quips&&(seats<3||!ValidQuipOptions(quipPacks,quipTarget,quipTimer))||(kind is BoardGameKind.CrosswordTiles or BoardGameKind.Dominion)&&(seats is <2 or >4)||kind==BoardGameKind.ColorMatch&&seats<2||kind==BoardGameKind.Mystery&&seats<3||kind==BoardGameKind.Guild&&(seats is <2 or >8||guildRounds is not (0 or 8 or 12 or 16))||(kind is BoardGameKind.Skyline or BoardGameKind.BrightTrial||IsNewClassic(kind))&&(seats<MinimumBoardSeats(kind)||seats>MaximumBoardSeats(kind)))
             throw new ArgumentOutOfRangeException(nameof(seats));
         this.kind=kind;this.seats=seats;
         conceded=new bool[seats];scores=new int[seats];

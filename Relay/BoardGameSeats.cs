@@ -17,6 +17,34 @@ sealed partial class Room
         };
     }
 
+    private void RestoreBoardSeat(Peer host,RelayAction action)
+    {
+        if(retired||tournament||boardGame is not {Finished:false}||!peers.Contains(host)||
+            host.GuestId is null||!guests.Any(g=>g.GuestId==host.GuestId&&g.Owner)||
+            action.TargetSeat is not int seat||!boardGame.Active(seat)||action.TargetGuestId is not { } id)
+            return;
+        var reserved=guests.FirstOrDefault(g=>g.Seat==seat);
+        var spectator=guests.FirstOrDefault(g=>g.Seat<0&&g.GuestId==id);
+        var connection=peers.FirstOrDefault(p=>p.Role<0&&p.GuestId==id);
+        if(reserved is null||reserved.Owner||peers.Any(p=>p.Role==seat)||spectator is null||connection is null||
+            !string.Equals(reserved.Name,spectator.Name,StringComparison.OrdinalIgnoreCase))
+        {
+            host.Out.Writer.TryWrite(new("rejected",Error:"Only an away player's matching connected spectator can be restored."));
+            return;
+        }
+        // The owner explicitly confirmed the matching spectator. Revoke the
+        // abandoned ticket and move the authenticated spectator connection
+        // into the same engine seat, keeping all existing game state.
+        guests.Remove(reserved);
+        int index=guests.IndexOf(spectator);
+        guests[index]=spectator with {Seat=seat};
+        connection.Role=seat;
+        readySeats.Remove(seat);
+        if(AllConnected)boardStarted=true;
+        lastSeen=DateTimeOffset.UtcNow;
+        Note($"{reserved.Name} was restored to seat {seat+1} by the host.");
+        Publish();
+    }
     private void ChangeBoardSeat(Peer peer,RelayAction action)
     {
         if(!peers.Contains(peer)||peer.GuestId is null)return;

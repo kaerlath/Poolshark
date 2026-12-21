@@ -88,6 +88,9 @@ static class RoomChecks
         retained.Remember(new(endpoint,"second",otherGuest.Token,1));
         Require(retained.Find(endpoint+"/","first")?.Token==host.Token &&
             retained.Latest?.Token==otherGuest.Token,"spectating cannot overwrite remembered player seat");
+        retained.Remember(new(endpoint,"eight","merchant-token",7));
+        retained.Remember(new(endpoint,"eight","spectator-token",-1));
+        Require(retained.Find(endpoint,"eight") is {Seat:7,Token:"merchant-token"},"Eighth merchant reconnects with the saved seat");
         Require(publicRoom.Join(host.Seat,viewer.GuestId,true) is null && !hostPeer.Replaced.IsCancellationRequested,
             "different guest cannot take over live seat");
         var resumed=publicRoom.Join(host.Seat,host.GuestId,true)!;
