@@ -29,3 +29,5 @@ The upstream license is included at Core/Moonforge/LICENSE-MIT.txt and in the cl
 Other classic games use original Poolshark C# implementations and original artwork.
 
 Cards Against Eorzea includes original decks and licensed community cards. See Core/QuipPacks/ATTRIBUTION.md (installed as licenses/Quips-ATTRIBUTION.md) for upstream sources and Creative Commons terms.
+
+Crystal Dominion's move, opening, and territory rules were researched from Wall-Go by Gary Chu (https://github.com/schaoss/wall-go, MIT) and the WallZero research project (https://rlg.iis.sinica.edu.tw/papers/wallzero/). The 3–4 player variant and game presentation are original Poolshark adaptations.

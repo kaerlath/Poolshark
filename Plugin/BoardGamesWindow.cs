@@ -38,7 +38,7 @@ internal sealed partial class TableWindow
             DrawBoardGameTabs(unit);
             if(localBoard is null){DrawBoardDirectory(unit);return;}
             if(ImGui.SmallButton("Back to game selection")){localBoard=null;boardBotTask=null;ResetBoardDraft();return;}
-            if(boardBotTask is null&&localBoard!.TickQuipTimer()){boardBotDue=0;boardLocalRevealed=false;}
+            if(boardBotTask is null&&(localBoard!.TickQuipTimer()||localBoard.TickDominionTimer())){boardBotDue=0;boardLocalRevealed=false;}
             if(localBoardBots)TickLocalBoardBot();
         }
         var state=live?.Board??localBoard!.View(-1);
@@ -55,7 +55,7 @@ internal sealed partial class TableWindow
         int resultViewer=state.CompletedViewer??viewer;
         string Player(int seat)=>state.CompletedPlayers is { } names?names[seat]:live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
         const string heading="CROSSWORD TILES";
-        if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial or BoardGameKind.Quips))AccentText(heading);
+        if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial or BoardGameKind.Quips or BoardGameKind.Dominion))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         long now=Environment.TickCount64;
         if(boardDiceRollKey.Game!=gameKey)
@@ -83,7 +83,7 @@ internal sealed partial class TableWindow
         }
         bool canSubmit=live is not null&&state.Quips is {Phase:QuipPhase.Submit} quip&&viewer>=0&&viewer<state.SeatCount&&viewer!=quip.Judge&&!state.Conceded[viewer]&&!quip.Submitted[viewer];
         bool canAct=!state.Finished&&!waiting&&(viewer==actor||canSubmit)&&now>=boardDiceRollUntil&&(live is null||online.Connected);
-        if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial or BoardGameKind.Quips))
+        if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial or BoardGameKind.Quips or BoardGameKind.Dominion))
         {
             if(state.Finished)
                 ImGui.TextWrapped(BoardResultHeading(state,resultViewer,Player));
@@ -113,7 +113,7 @@ internal sealed partial class TableWindow
             if(online.Rejected>0&&online.ConnectionStatus!="Spectating"&&!online.ConnectionStatus.StartsWith("Connected as",StringComparison.Ordinal))
                 ImGui.TextWrapped(online.ConnectionStatus);
         }
-        bool fixedConcedeLayout=state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Airship or BoardGameKind.Wyrms or BoardGameKind.Guild or BoardGameKind.Mystery;
+        bool fixedConcedeLayout=state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Airship or BoardGameKind.Wyrms or BoardGameKind.Guild or BoardGameKind.Mystery or BoardGameKind.Dominion;
         bool canConcede=live is null?(!localBoardBots||state.Turn==viewer):online.Connected;
         if(!state.Finished&&viewer>=0&&!state.Conceded[viewer]&&(fixedConcedeLayout||canConcede))
         {
@@ -166,7 +166,8 @@ internal sealed partial class TableWindow
                 ImGui.TextUnformatted($"Ready {session.ReadySeats.Length}/{state.SeatCount}");
             }
         }
-        if(state.Kind==BoardGameKind.Guild)DrawGuildGame(state,viewer,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
+        if(state.Kind==BoardGameKind.Dominion)DrawDominion(state,viewer,waiting,canAct,unit,gameKey,Player,Act,live is not null);
+        else if(state.Kind==BoardGameKind.Guild)DrawGuildGame(state,viewer,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
         else if(state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Wyrms)DrawNewClassic(state,viewer,canAct,unit,gameKey,Player,Act);
         else if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,resultViewer,canAct,unit,gameKey,waiting,Player,Act);
         else

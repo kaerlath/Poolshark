@@ -44,7 +44,8 @@ internal sealed partial class TableWindow
         ,new(BoardGameKind.AetherFour,BoardGame.AetherFourTitle,"aether-four.png","Drop glowing crystals into an enchanted frame.","2 players · Four in a row",["Choose a column and drop a crystal.","Connect four horizontally, vertically or diagonally.","A full board without a line is a draw."])
         ,new(BoardGameKind.Phantom,BoardGame.PhantomTitle,"phantom-of-uldah.png","Investigators hunt a hidden fugitive across an original city map.","3–6 players · Hidden movement",["Spend transport tickets to move through the city.","The Phantom reveals their location at intervals.","Investigators capture the Phantom, or the Phantom escapes."])
         ,new(BoardGameKind.Wyrms,BoardGame.WyrmsTitle,"wyrms-and-waygates.png","Race adventurers through an enchanted landscape, with surprising Adventure cards.","2–6 players · Dice race",["Choose a fantasy figurine and roll the die.","Waygates carry you forward; wyrms send you backward.","Roll 3 or 6 to resolve an Adventure card. Reach space 100 exactly."])
-        ,new(BoardGameKind.Quips,BoardGame.QuipsTitle,"","Hilarious prompts, ridiculous answers, and a rotating judge. Mix fantasy and community decks for an unforgettable party night.","3–10 players · Private hands and anonymous answers",["Everyone except the judge submits answers to fill the prompt.","The judge awards a point to their favorite anonymous answer.","Reveal the authors, rotate the judge, and race to the target score."])
+        ,new(BoardGameKind.Dominion,BoardGame.DominionTitle,"crystal-dominion.png","Claim the crystal citadel through strategic movement and walls. Enclose more territory than your opponents.","2–4 players · Strategic territory control",["Place your pieces, then move a piece zero, one or two orthogonal steps.","Build one wall beside its final position. Three- and four-player games allow one wall break per player.","Claim regions containing only your pieces. Highest territory score wins; largest region breaks ties."])
+        ,new(BoardGameKind.Quips,BoardGame.QuipsTitle,"cards-against-eorzea.png","Hilarious prompts, ridiculous answers, and a rotating judge. Mix fantasy and community decks for an unforgettable party night.","3–10 players · Private hands and anonymous answers",["Everyone except the judge submits answers to fill the prompt.","The judge awards a point to their favorite anonymous answer.","Reveal the authors, rotate the judge, and race to the target score."])
     ];
 
     private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetBoardCover(BoardLauncherGame game)
@@ -129,13 +130,14 @@ internal sealed partial class TableWindow
     private void DrawBoardCover(BoardLauncherGame game,float unit)
     {
         float size=Math.Min(ImGui.GetContentRegionAvail().X,500*unit);
-        if(game.Kind==BoardGameKind.Quips){DrawQuipCover(size,unit);return;}
+
         if(GetBoardCover(game) is { } cover)
         {
             ImGui.Image(cover.Handle,new Vector2(size));
             return;
         }
 
+        if(game.Kind==BoardGameKind.Quips){DrawQuipCover(size,unit);return;}
         DisplayHeading(game.Title);
         ImGui.TextDisabled("Loading cover…");
         ImGui.Dummy(new(0,Math.Min(size,160*unit)));

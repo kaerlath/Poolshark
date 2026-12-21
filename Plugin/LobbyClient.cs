@@ -72,7 +72,7 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true});
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("This role is full. Try spectating.");
         if(response.StatusCode==System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("Table expired or public lobby is not enabled on this relay.");
         response.EnsureSuccessStatusCode();

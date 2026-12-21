@@ -100,6 +100,47 @@ static class BoardGameChecks
         Check(reveal.Quips is {Phase:QuipPhase.Reveal,Winner:int won}&&reveal.Totals[won]==1&&reveal.Quips.Entries.All(e=>e.Seat.HasValue),"Reveal winner and point");
         Check(party.Apply(0,new("quip-next"),out _)&&party.View(-1).Quips is {Judge:1,Round:2},"Rotate judge");
         Console.WriteLine("PASS Quips ten seats, private hands, anonymous entries, judging and rotation");
+        Check(new MatchOptions(BoardGame:BoardGameKind.Dominion,BoardSeats:4).Valid&&
+              !new MatchOptions(BoardGame:BoardGameKind.Dominion,BoardSeats:5).Valid,"Dominion has 2–4 players");
+        foreach(int seats in new[]{2,3,4})
+        {
+            var dominion=new BoardGame(BoardGameKind.Dominion,seats);
+            var rng=new Random(175+seats);
+            var opening=dominion.View(-1).Dominion!;
+            Check(opening.Pieces.Count(p=>p>=0)==(seats==2?4:0)&&opening.Remaining.All(n=>n==2),"Correct opening pieces");
+            Check(!dominion.Apply(1,new("dominion-place",0),out _),"Placement respects turn order");
+            int placements=0;
+            while(dominion.View(-1).Dominion!.Placing)
+            {
+                var move=dominion.ChooseBotMove(ComputerSkill.Intermediate,rng);
+                Check(dominion.Apply(dominion.ActionSeat,move,out _),"Legal opening placement");
+                placements++;
+            }
+            var playing=dominion.View(-1).Dominion!;
+            Check(placements==seats*2&&playing.Pieces.Count(p=>p>=0)==(seats==2?8:2*seats),"Snake setup completes");
+            Check(playing.Breaks.All(n=>n==(seats==2?0:1)),"Wall break allowance");
+            Check(!dominion.Apply(dominion.ActionSeat,new("dominion-turn",Choices:[0,48,83]),out _),"Reject illegal movement or wall");
+            foreach(var action in playing.Legal)
+            {
+                var (a,b)=BoardGame.DominionEdge(action.Edge);
+                Check(action.To==a||action.To==b,"Walls adjacent to destination");
+                Check(playing.Pieces[action.From]==dominion.ActionSeat&&(action.From==action.To||playing.Pieces[action.To]<0),"Only own stones may move to vacant cells");
+            }
+            int turns=0;
+            while(!dominion.Finished&&turns++<100)
+            {
+                var prior=dominion.View(-1);
+                var move=dominion.ChooseBotMove((ComputerSkill)(turns%3),rng);
+                Check(dominion.Apply(dominion.ActionSeat,move,out _),"CPU chooses legal combined movement/wall action");
+                var after=dominion.View(-1);
+                Check(after.Totals.Sum()<=49&&after.Dominion!.Territory.Count(c=>c>=0)==after.Totals.Sum(),"Territory counted once");
+                int change=after.Dominion!.Walls.Count(w=>w>=0)-prior.Dominion!.Walls.Count(w=>w>=0);
+                Check(change==(move.Value==1?-1:1),"Each turn changes exactly one wall");
+            }
+            Check(dominion.Finished,"Dominion finishes within the bounded number of wall actions");
+            Check(dominion.View(-1).Winners.Length>0,"Scores determine winners");
+        }
+        Console.WriteLine("PASS Crystal Dominion 2–4 players, snake setup, legal movement, wall actions, scoring and CPU completion");
         bool placed=false;
         for(int retry=0;retry<25&&!placed;retry++)
         {

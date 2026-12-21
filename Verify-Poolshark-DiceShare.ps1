@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips)
+param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion)
 $ErrorActionPreference='Stop'
 $hostTicket=$null
 $sockets=[Collections.Generic.List[Net.WebSockets.ClientWebSocket]]::new()
@@ -9,7 +9,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -43,6 +43,31 @@ function Get-CheckProperty($object,[string]$name){
     return $null
 }
 try{
+    if($Dominion){
+        $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+            name='Dominion check A';title='Temporary Crystal Dominion verification';supportsBoard=$true;supportsDominion=$true;
+            options=@{boardGame=14;boardSeats=4}
+        }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+        $a=Open-CheckSocket $hostTicket
+        foreach($number in 2..4){
+            $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+                name="Dominion check $number";supportsBoard=$true;supportsDominion=$true
+            }|ConvertTo-Json -Compress) -TimeoutSec 15
+            $null=Open-CheckSocket $peer
+        }
+        $watcher=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+            name='Dominion spectator';spectate=$true;supportsBoard=$true;supportsDominion=$true
+        }|ConvertTo-Json -Compress) -TimeoutSec 15
+        $watch=Open-CheckSocket $watcher
+        do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame 'session';$board=Get-CheckProperty $frame 'board';$game=Get-CheckProperty $board 'dominion'}until($session -and !$session.waitingForPlayers -and $game -and @($frame.guests|Where-Object {$_.seat -lt 0 -and $_.connected}).Count -gt 0)
+        if($game.pieces.Count -ne 49 -or $game.walls.Count -ne 84 -or $game.breaks.Count -ne 4){throw 'Crystal Dominion returned an unexpected game state.'}
+        $body=@{kind='board-act';seq=$frame.seq;board=@{kind='dominion-place';value=0}}|ConvertTo-Json -Compress -Depth 4
+        $bytes=[Text.Encoding]::UTF8.GetBytes($body)
+        $a.SendAsync([ArraySegment[byte]]::new($bytes),[Net.WebSockets.WebSocketMessageType]::Text,$true,$cts.Token).GetAwaiter().GetResult()|Out-Null
+        do{$frame=Read-CheckFrame $watch;$game=Get-CheckProperty (Get-CheckProperty $frame 'board') 'dominion'}until($game -and $game.pieces[0] -eq 0)
+        Write-Host 'Verified live: Crystal Dominion accepts four players and shares the board with spectators.' -ForegroundColor Green
+        return
+    }
     if($Quips){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
             name='Quip check A';title='Temporary Cards Against Eorzea verification';supportsBoard=$true;supportsQuips=$true;
