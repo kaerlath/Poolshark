@@ -119,7 +119,7 @@ internal sealed class OnlineTable : IDisposable
                 if(message?.CurrentOwner is bool owner)c.Owner=owner;
                 if(message?.CurrentSeat is int changed) c.Seat=changed;
                 if(message?.Frame is { Balls.Length:10 or 16 } frame&&!(message.Kind=="rejected"&&(frame.Poker is not null||frame.Board is not null)))
-                    c.Frame=frame.Poker is { } poker?frame with {Poker=poker with {ReceivedAt=Environment.TickCount64}}:frame.Board?.Quips is { } quips?frame with {Board=frame.Board with {Quips=quips with {ReceivedAt=Environment.TickCount64}}}:frame.Board?.Dominion is { } dominion?frame with {Board=frame.Board with {Dominion=dominion with {ReceivedAt=Environment.TickCount64}}}:frame;
+                    c.Frame=frame.Poker is { } poker?frame with {Poker=poker with {ReceivedAt=Environment.TickCount64}}:frame.Board?.Quips is { } quips?frame with {Board=frame.Board with {Quips=quips with {ReceivedAt=Environment.TickCount64}}}:frame.Board?.Dominion is { } dominion?frame with {Board=frame.Board with {Dominion=dominion with {ReceivedAt=Environment.TickCount64}}}:frame.Board?.BrightTrial is { } trial?frame with {Board=frame.Board with {BrightTrial=trial with {ReceivedAt=Environment.TickCount64}}}:frame;
                 if(message?.Error is string error) { c.Status=error; if(message.Kind=="rejected") c.Rejected++; }
                 else if(message?.Kind=="frame" && c.Seat!=-2)
                     c.Status=c.Seat<0?"Spectating":$"Connected as Player {c.Seat+1}";

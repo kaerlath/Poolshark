@@ -6,8 +6,12 @@ public sealed record SkyContract(int A,int B,int Points);
 public sealed record SkylineView(int[] Owners,int[] Fleets,int[] HandCounts,int[] ContractCounts,int[]? Hand,int[] Market,SkyContract[]? Contracts,bool[]? Connected,int Deck,int ContractDeck,int FinalTurns,int Draws);
 public sealed record TrialSpace(float X,float Y,int Category,bool Seal,int[] Links);
 public sealed record TrialQuestion(string Text,string[] Answers);
-public sealed record TrialAnswerResult(int Seat,int Category,bool Correct,bool SealAwarded,string Answer,int SealCount);
-public sealed record BrightTrialView(int[] Positions,int[] Seals,int Die,int[] Destinations,string Phase,TrialQuestion? Question,int Category,TrialAnswerResult? LastAnswer=null,int LibrarySize=0);
+public sealed record TrialAnswerResult(int Seat,int Category,bool Correct,bool SealAwarded,string Answer,int SealCount,bool TimedOut=false);
+public sealed record BrightTrialView(int[] Positions,int[] Seals,int Die,int[] Destinations,string Phase,TrialQuestion? Question,int Category,TrialAnswerResult? LastAnswer=null,int LibrarySize=0,int? AnswerMs=null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long ReceivedAt {get;init;}
+}
 public sealed partial class BoardGame
 {
     public const string SkylineTitle="Skyline Express", BrightTrialTitle="The Bright Trial";
@@ -196,6 +200,27 @@ public sealed partial class BoardGame
     private TrialQuestionDeck? trialDeck;
     private string[] trialAnswers=[];
     private int trialCorrect;
+    public const int TrialAnswerSeconds=20;
+    private long trialClockAt;
+    private int trialAnswerRemaining;
+    private bool trialClockPaused;
+
+    private int TrialRemaining(long now)=>Math.Max(0,trialAnswerRemaining-
+        (trialClockPaused?0:(int)Math.Clamp(now-trialClockAt,0,int.MaxValue)));
+
+    public bool TickTrialTimer(bool paused=false)=>TickTrialTimer(Environment.TickCount64,paused);
+
+    internal bool TickTrialTimer(long now,bool paused)
+    {
+        if(kind!=BoardGameKind.BrightTrial||finished||trialPhase!="answer")return false;
+        trialAnswerRemaining=TrialRemaining(now);
+        trialClockAt=now;
+        trialClockPaused=paused;
+        if(trialAnswerRemaining>0||paused)return false;
+        ResolveTrialAnswer(false,true);
+        actionRevision++;
+        return true;
+    }
     private void InitializeBrightTrial(TrialQuestionDeck? history){trialDeck=history??new();trialPositions=Enumerable.Range(0,seats).Select(i=>i*32/seats).ToArray();trialSeals=new int[seats];}
     private int[] TrialDestinations()
     {
@@ -212,7 +237,7 @@ public sealed partial class BoardGame
         Walk(trialPositions[turn],trialDie);return result.Order().ToArray();
     }
     private BrightTrialView BrightTrialSnapshot()=>new([..trialPositions],[..trialSeals],trialDie,trialPhase=="move"?TrialDestinations():[],trialPhase,
-        trialPhase=="answer"?new(TrialQuestions[trialQuestion].Text,[..trialAnswers]):null,trialCategory,trialLastAnswer,TrialQuestions.Length);
+        trialPhase=="answer"?new(TrialQuestions[trialQuestion].Text,[..trialAnswers]):null,trialCategory,trialLastAnswer,TrialQuestions.Length,trialPhase=="answer"&&!finished?TrialRemaining(Environment.TickCount64):null);
     private void TrialChooseQuestion(int category)
     {
         trialCategory=category;
@@ -226,6 +251,9 @@ public sealed partial class BoardGame
         }
         trialAnswers=order.Select(i=>question.Answers[i]).ToArray();
         trialCorrect=Array.IndexOf(order,question.Correct);
+        trialAnswerRemaining=TrialAnswerSeconds*1000;
+        trialClockAt=Environment.TickCount64;
+        trialClockPaused=false;
         trialPhase="answer";
     }
     private void TrialEnd(){trialPhase="roll";trialDie=0;trialQuestion=-1;AdvanceTurn();}
@@ -245,21 +273,27 @@ public sealed partial class BoardGame
         if(move.Kind=="trial-category"&&trialPhase=="category"&&move.Value is >=0 and <6){TrialChooseQuestion(move.Value);return true;}
         if(move.Kind=="trial-answer"&&trialPhase=="answer"&&move.Value>=0&&move.Value<trialAnswers.Length)
         {
-            bool correct=move.Value==trialCorrect;
-            bool final=trialPositions[seat]==TrialCenter;
-            bool awarded=correct&&!final&&(trialSeals[seat]&(1<<trialCategory))==0;
-            if(awarded)trialSeals[seat]|=1<<trialCategory;
-            int sealCount=System.Numerics.BitOperations.PopCount((uint)trialSeals[seat]);
-            scores[seat]=sealCount;
-            trialLastAnswer=new(seat,trialCategory,correct,awarded,trialAnswers[trialCorrect],sealCount);
-            message=$"Seat {seat+1}: {(correct?"Correct":"Incorrect")}. Answer: {trialAnswers[trialCorrect]}.";
-            if(awarded)message+=$" Earned the {TrialCategories[trialCategory]} seal ({sealCount}/6).";
-            else if(correct&&!final)message+=$" {TrialCategories[trialCategory]} seal already collected ({sealCount}/6).";
-            if(correct&&final){scores[seat]=7;finished=true;return true;}
-            if(trialPositions[seat]==TrialCenter)trialPositions[seat]=57;
-            TrialEnd();return true;
+            if(TrialRemaining(Environment.TickCount64)<=0){error="Time to answer has expired.";return false;}
+            ResolveTrialAnswer(move.Value==trialCorrect,false);
+            return true;
         }
         return false;
+    }
+    private void ResolveTrialAnswer(bool correct,bool timedOut)
+    {
+        int seat=turn;
+        bool final=trialPositions[seat]==TrialCenter;
+        bool awarded=correct&&!final&&(trialSeals[seat]&(1<<trialCategory))==0;
+        if(awarded)trialSeals[seat]|=1<<trialCategory;
+        int sealCount=System.Numerics.BitOperations.PopCount((uint)trialSeals[seat]);
+        scores[seat]=sealCount;
+        trialLastAnswer=new(seat,trialCategory,correct,awarded,trialAnswers[trialCorrect],sealCount,timedOut);
+        message=$"Seat {seat+1}: {(timedOut?"Time expired":correct?"Correct":"Incorrect")}. Answer: {trialAnswers[trialCorrect]}.";
+        if(awarded)message+=$" Earned the {TrialCategories[trialCategory]} seal ({sealCount}/6).";
+        else if(correct&&!final)message+=$" {TrialCategories[trialCategory]} seal already collected ({sealCount}/6).";
+        if(correct&&final){scores[seat]=7;finished=true;return;}
+        if(final)trialPositions[seat]=57;
+        TrialEnd();
     }
     private BoardMove ChooseBrightTrialMove(ComputerSkill skill,Random random)
     {

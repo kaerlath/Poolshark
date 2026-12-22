@@ -84,6 +84,34 @@ static class AirshipTriviaChecks
         Require(encountered.Count>30&&answerSlots.Count>=3,"Multiple games and shuffled answer positions");
         Console.WriteLine($"PASS {counts.Sum()} Bright Trial questions, independent category refills, rematch history and shuffled answers.");
     }
+    private static void CheckTrialAnswerTimer()
+    {
+        var game=new BoardGame(BoardGameKind.BrightTrial,2);
+        Require(game.Apply(0,new("trial-roll"),out _),"Roll before timed question");
+        Require(game.View(-1).BrightTrial!.AnswerMs is null,"No timer during movement");
+        var destination=game.View(-1).BrightTrial!.Destinations.First();
+        Require(game.Apply(0,new("trial-move",destination),out _),"Reach a question");
+        if(game.View(-1).BrightTrial!.Phase=="category")
+        {
+            Require(game.View(-1).BrightTrial!.AnswerMs is null,"No timer during category selection");
+            Require(game.Apply(0,new("trial-category",0),out _),"Choose category before the clock");
+        }
+        var first=game.View(-1).BrightTrial!;
+        Require(first.AnswerMs is >19000 and <=20000&&first.Question is not null,"20-second timer starts with question");
+        long now=Environment.TickCount64;
+        Require(!game.TickTrialTimer(now+7000,true),"Disconnect pauses the remaining answer time");
+        var paused=game.View(-1).BrightTrial!.AnswerMs;
+        Require(paused is >12000 and <=13000,"Pause preserves elapsed time");
+        Require(!game.TickTrialTimer(now+120000,true)&&game.View(-1).BrightTrial!.AnswerMs==paused,"Long disconnection does not consume answer time");
+        Require(!game.TickTrialTimer(now+120000,false),"Reconnect resumes remaining time");
+        Require(game.TickTrialTimer(now+135000,false),"Time expires after the remaining interval");
+        var expired=game.View(-1);
+        Require(expired.Turn==1&&expired.Totals[0]==0&&expired.BrightTrial is {Phase:"roll",AnswerMs:null,LastAnswer:{TimedOut:true,Correct:false,SealAwarded:false}},
+            "Timeout reveals the correct answer and advances without awarding a seal");
+        Require(first.Question!.Answers.Contains(expired.BrightTrial!.LastAnswer!.Answer),"Timeout shows the authoritative answer");
+        Require(!game.Apply(0,new("trial-answer",0),out _),"Late answers are rejected");
+        Console.WriteLine("PASS Bright Trial 20-second answer timer, disconnect pause, expiry and late-answer rejection.");
+    }
     public static void Run()
     {
         Require(!new MatchOptions(BoardGame:BoardGameKind.Skyline,BoardSeats:6).Valid&&new MatchOptions(BoardGame:BoardGameKind.BrightTrial,BoardSeats:6).Valid,"Seat limits");
@@ -92,6 +120,7 @@ static class AirshipTriviaChecks
         Require(BoardGame.SkyRoutes.Select(r=>r.Length).Distinct().Count()==6,"Route lengths");
         Require(BoardGame.TrialSpaces.Length==61&&BoardGame.TrialSpaces.Count(s=>s.Seal)==6,"Trial layout");
         Require(BoardGame.TrialSpaces[BoardGame.TrialCenter].Links.Length==4,"Four center approaches");
+        CheckTrialAnswerTimer();
         CheckTrialQuestionLibrary();
         CheckTrialSeals();
         foreach(var kind in new[]{BoardGameKind.Skyline,BoardGameKind.BrightTrial})

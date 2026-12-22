@@ -247,6 +247,7 @@ sealed partial class Room
     public bool IsColorMatch=>match.Options.BoardGame==BoardGameKind.ColorMatch;
     public bool IsWyrmAdventure=>match.Options.BoardGame==BoardGameKind.Wyrms;
     public bool IsClassicGames=>match.Options.BoardGame is { } board&&BoardGame.IsNewClassic(board);
+    public bool IsBrightTrial=>match.Options.BoardGame==BoardGameKind.BrightTrial;
     public bool IsSkylineTrial=>match.Options.BoardGame is BoardGameKind.Skyline or BoardGameKind.BrightTrial;
     public bool IsGuildLarge=>IsGuild&&SeatCount>4;
     public bool IsGuild=>match.Options.BoardGame==BoardGameKind.Guild;
@@ -321,7 +322,7 @@ sealed partial class Room
         if(options.BoardGame is { } board)boardGame=new(board,SeatCount,match.Options.GuildRounds,quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer,trialDeck:trialDeck);
         life=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         latest=TableWire.Capture(match,seq);
-        if(!IsDarts&&(!IsBoard||IsMystery||IsGuild||IsQuips||IsDominion)) _=Run(life.Token);
+        if(!IsDarts&&(!IsBoard||IsMystery||IsGuild||IsQuips||IsDominion||IsBrightTrial)) _=Run(life.Token);
     }
     public int Role(string? authorization) => Tokens.Equal(authorization,"Bearer "+seats[0])?0:
         Tokens.Equal(authorization,"Bearer "+seats[1])?1:Tokens.Equal(authorization,"Bearer "+watch)?-1:-2;
@@ -921,6 +922,11 @@ sealed partial class Room
                 last=now;
                 lock(gate)
                 {
+                    if(IsBrightTrial)
+                    {
+                        if(boardGame!.TickTrialTimer(BoardWaiting)){Note(boardGame.View(-1).Message);Publish();}
+                        continue;
+                    }
                     if(IsDominion)
                     {
                         if(BoardWaiting)boardGame!.ResetDominionTimer();

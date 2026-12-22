@@ -87,7 +87,28 @@ try{
         do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame 'session';$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial'}until($session -and !$session.waitingForPlayers -and $trial)
         $count=Get-CheckProperty $trial 'librarySize'
         if($count -lt 3249){throw "The live relay has not loaded the expanded Bright Trial library. Close existing tables and use -ResumeAfterRelay."}
-        Write-Host "Verified live: The Bright Trial library contains $count questions." -ForegroundColor Green
+        function Send-TrialMove($socket,$seq,$kind,$value=0){
+            $body=@{kind='board-act';seq=$seq;board=@{kind=$kind;value=$value}}|ConvertTo-Json -Compress -Depth 4
+            $bytes=[Text.Encoding]::UTF8.GetBytes($body)
+            $socket.SendAsync([ArraySegment[byte]]::new($bytes),[Net.WebSockets.WebSocketMessageType]::Text,$true,$cts.Token).GetAwaiter().GetResult()|Out-Null
+        }
+        Send-TrialMove $a $frame.seq 'trial-roll'
+        do{$frame=Read-CheckFrame $a;$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial'}until($trial -and $trial.phase -eq 'move')
+        Start-Sleep -Milliseconds 120
+        Send-TrialMove $a $frame.seq 'trial-move' $trial.destinations[0]
+        do{$frame=Read-CheckFrame $a;$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial'}until($trial -and $trial.phase -in @('answer','category'))
+        if($trial.phase -eq 'category'){
+            Start-Sleep -Milliseconds 120
+            Send-TrialMove $a $frame.seq 'trial-category' 0
+            do{$frame=Read-CheckFrame $a;$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial'}until($trial -and $trial.phase -eq 'answer')
+        }
+        $answerMs=Get-CheckProperty $trial 'answerMs'
+        if(!$answerMs -or $answerMs -lt 16000 -or $answerMs -gt 20000){throw 'The live relay has not loaded the 20-second Bright Trial answer timer.'}
+        do{$other=Read-CheckFrame $b;$otherTrial=Get-CheckProperty (Get-CheckProperty $other 'board') 'brightTrial'}until($otherTrial -and $otherTrial.phase -eq 'answer')
+        if($otherTrial.question.text -ne $trial.question.text -or !(Get-CheckProperty $otherTrial 'answerMs')){throw 'The other player did not receive the same timed question.'}
+        do{$frame=Read-CheckFrame $a;$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial';$last=Get-CheckProperty $trial 'lastAnswer'}until($last -and (Get-CheckProperty $last 'timedOut') -eq $true)
+        if($frame.board.turn -ne 1 -or $last.correct -or $last.sealAwarded){throw 'Bright Trial answer expiration did not advance the turn.'}
+        Write-Host "Verified live: The Bright Trial library contains $count questions, both players see the 20-second timer, and timeout advances the turn." -ForegroundColor Green
         return
     }
     if($Dominion){

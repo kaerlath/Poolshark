@@ -224,7 +224,7 @@ internal sealed partial class TableWindow
     private long trialRollStarted,trialRollEnds;
     private DiceMotion trialRollMotion;
 
-    private void DrawBrightTrial(BoardGameView state,int viewer,bool canAct,float unit,string game,Func<int,string> player,Action<BoardMove> act)
+    private void DrawBrightTrial(BoardGameView state,int viewer,bool canAct,bool waiting,bool onlineGame,float unit,string game,Func<int,string> player,Action<BoardMove> act)
     {
         if(state.BrightTrial is not {} view)return;
         long now=Environment.TickCount64;
@@ -253,7 +253,7 @@ internal sealed partial class TableWindow
         if(view.LastAnswer is {} result)
         {
             AccentText("LAST ANSWER");
-            ImGui.TextWrapped($"{player(result.Seat)} · {(result.Correct?"Correct":"Incorrect")} · {result.Answer}");
+            ImGui.TextWrapped($"{player(result.Seat)} · {(result.TimedOut?"Time expired":result.Correct?"Correct":"Incorrect")} · {result.Answer}");
             if(result.SealAwarded)
             {
                 using(fonts.Display?.Push())ImGui.TextColored(TrialPalette[result.Category],$"SEAL EARNED · {BoardGame.TrialCategories[result.Category]}");
@@ -269,14 +269,15 @@ internal sealed partial class TableWindow
                 ImGui.TableSetupColumn("Board",ImGuiTableColumnFlags.WidthStretch,2.25f);
                 ImGui.TableSetupColumn("Trial",ImGuiTableColumnFlags.WidthStretch,1);
                 ImGui.TableNextColumn();DrawTrialMap(view,canAct&&!rolling,rolling,unit,act);
-                ImGui.TableNextColumn();DrawTrialRollTray(view,state.DiceRoll,canAct,rolling,now,unit,act);DrawTrialDetails(state,view,canAct&&!rolling,player,act);
+                ImGui.TableNextColumn();DrawTrialQuestion(state,view,canAct&&!rolling,waiting,onlineGame,now,unit,player,act);DrawTrialRollTray(view,state.DiceRoll,canAct,rolling,now,unit,act);DrawTrialDetails(state,view,player);
                 ImGui.EndTable();
             }
             else
             {
+                DrawTrialQuestion(state,view,canAct&&!rolling,waiting,onlineGame,now,unit,player,act);
                 DrawTrialRollTray(view,state.DiceRoll,canAct,rolling,now,unit,act);
                 DrawTrialMap(view,canAct&&!rolling,rolling,unit,act);
-                DrawTrialDetails(state,view,canAct&&!rolling,player,act);
+                DrawTrialDetails(state,view,player);
             }
         }
         ImGui.EndChild();
@@ -357,7 +358,7 @@ internal sealed partial class TableWindow
         if(canAct&&chosen>=0&&view.Destinations.Contains(chosen)&&ImGui.IsMouseClicked(ImGuiMouseButton.Left))act(new("trial-move",chosen));
         draw.AddRect(p,p+new Vector2(size),0xffb7c9da,8*unit);
     }
-    private void DrawTrialDetails(BoardGameView state,BrightTrialView view,bool canAct,Func<int,string> player,Action<BoardMove> act)
+    private void DrawTrialDetails(BoardGameView state,BrightTrialView view,Func<int,string> player)
     {
         AccentText("SIX SEALS");
         ImGui.TextWrapped("Answer a question correctly to collect its category seal.");
@@ -374,22 +375,32 @@ internal sealed partial class TableWindow
             }
         }
         ImGui.Separator();
-        ImGui.BeginDisabled(!canAct);
+        ImGui.TextWrapped("Collect all six category seals and reach the Grand Trial with an exact roll.");
+    }
+
+    private void DrawTrialQuestion(BoardGameView state,BrightTrialView view,bool canAct,bool waiting,bool onlineGame,long now,float unit,Func<int,string> player,Action<BoardMove> act)
+    {
         if(view.Phase=="category")
         {
             AccentText("CHOOSE A CATEGORY");
+            ImGui.BeginDisabled(!canAct);
             for(int i=0;i<6;i++)if(ImGui.Button(BoardGame.TrialCategories[i]))act(new("trial-category",i));
+            ImGui.EndDisabled();
+            ImGui.Separator();
+            return;
         }
-        else if(view.Question is {} q)
-        {
-            AccentText(view.Category<0?"GRAND TRIAL":BoardGame.TrialCategories[view.Category].ToUpperInvariant());
-            if(view.Category>=0)ImGui.TextWrapped((view.Seals[state.Turn]&(1<<view.Category))==0?$"Correct answer earns the {BoardGame.TrialCategories[view.Category]} seal.":"This category seal is already collected.");
-            ImGui.TextWrapped(q.Text);
-            for(int i=0;i<q.Answers.Length;i++)if(ImGui.Button($"{q.Answers[i]}##answer{i}",new Vector2(-1,0)))act(new("trial-answer",i));
-        }
+        if(view.Question is not {} q||state.Finished)return;
+        bool connected=!onlineGame||online.Connected;
+        bool running=connected&&!waiting&&view.AnswerMs.HasValue;
+        int? seconds=view.AnswerMs is int ms?(int)Math.Ceiling(Math.Max(0,ms-(onlineGame&&running?Math.Max(0,now-view.ReceivedAt):0))/1000d):null;
+        DrawTableClock("ANSWER TIMER",seconds,running,waiting?"Paused · waiting for players":!connected?"Disconnected":$"{player(state.Turn)} to answer",ImGui.GetContentRegionAvail().X,unit);
+        AccentText(view.Category<0?"GRAND TRIAL":BoardGame.TrialCategories[view.Category].ToUpperInvariant());
+        if(view.Category>=0)ImGui.TextWrapped((view.Seals[state.Turn]&(1<<view.Category))==0?$"Correct answer earns the {BoardGame.TrialCategories[view.Category]} seal.":"This category seal is already collected.");
+        ImGui.TextWrapped(q.Text);
+        ImGui.BeginDisabled(!canAct||seconds==0);
+        for(int i=0;i<q.Answers.Length;i++)if(ImGui.Button($"{q.Answers[i]}##answer{i}",new Vector2(-1,0)))act(new("trial-answer",i));
         ImGui.EndDisabled();
         ImGui.Separator();
-        ImGui.TextWrapped("Collect all six category seals and reach the Grand Trial with an exact roll.");
     }
 }
 

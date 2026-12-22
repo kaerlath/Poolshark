@@ -181,3 +181,5 @@ The Bright Trial has 3,249 questions across six categories, including science, g
 ## Reconnecting to online games
 
 Poolshark automatically retries an interrupted connection using the same table ticket. The connection status and Reconnect button appear above every game. If you rejoin as a spectator while your original player seat is reserved, use Reconnect Player to return to your original seat. In board games the owner can confirm Restore seat for an away player whose matching display name is connected as a spectator; this transfers that spectator to the original seat without changing the game state. It invalidates the abandoned ticket. Player tickets are retained for the current plugin session.
+
+The Bright Trial allows 20 seconds to answer once a question appears, including the Grand Trial. The countdown pauses while an online game waits for disconnected players. Expiration reveals the answer, awards no seal, and advances to the next player.

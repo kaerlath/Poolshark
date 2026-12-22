@@ -38,7 +38,7 @@ internal sealed partial class TableWindow
             DrawBoardGameTabs(unit);
             if(localBoard is null){DrawBoardDirectory(unit);return;}
             if(ImGui.SmallButton("Back to game selection")){localBoard=null;boardBotTask=null;ResetBoardDraft();return;}
-            if(boardBotTask is null&&(localBoard!.TickQuipTimer()||localBoard.TickDominionTimer())){boardBotDue=0;boardLocalRevealed=false;}
+            if(boardBotTask is null&&(localBoard!.TickQuipTimer()||localBoard.TickDominionTimer()||localBoard.TickTrialTimer())){boardBotDue=0;boardLocalRevealed=false;}
             if(localBoardBots)TickLocalBoardBot();
         }
         var state=live?.Board??localBoard!.View(-1);
@@ -166,6 +166,7 @@ internal sealed partial class TableWindow
             }
         }
         if(state.Kind==BoardGameKind.Dominion)DrawDominion(state,viewer,waiting,canAct,unit,gameKey,Player,Act,live is not null);
+        else if(state.Kind==BoardGameKind.BrightTrial)DrawBrightTrial(state,viewer,canAct,waiting,live is not null,unit,gameKey,Player,Act);
         else if(state.Kind==BoardGameKind.Guild)DrawGuildGame(state,viewer,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
         else if(state.Kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour or BoardGameKind.Wyrms)DrawNewClassic(state,viewer,canAct,unit,gameKey,Player,Act);
         else if(state.Kind==BoardGameKind.FiveDice)DrawFiveDice(state,resultViewer,canAct,unit,gameKey,waiting,Player,Act);
@@ -179,7 +180,7 @@ internal sealed partial class TableWindow
             if(state.Kind is BoardGameKind.Airship or BoardGameKind.Phantom)DrawNewClassic(state,viewer,canAct,unit,gameKey,Player,Act);
             else if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
             else if(state.Kind==BoardGameKind.Skyline)DrawSkyline(state,viewer,canAct,unit,Player,Act);
-            else if(state.Kind==BoardGameKind.BrightTrial)DrawBrightTrial(state,viewer,canAct,unit,gameKey,Player,Act);
+
             else if(state.Kind==BoardGameKind.Quips)DrawQuips(state,viewer,waiting,canAct,unit,gameKey,Player,Act,live is not null);
             else if(state.Kind==BoardGameKind.ColorMatch)DrawColorMatch(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
             else DrawMystery(state,resultViewer,waiting,canAct,unit,gameKey,Player,Act);
