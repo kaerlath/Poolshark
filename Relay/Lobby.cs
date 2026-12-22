@@ -29,6 +29,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     {
         var name=Clean(input.Name,LobbyRequest.MaxNameLength);
         var title=Clean(input.Title,LobbyRequest.MaxTitleLength);
+        if(input.Options.FlexibleBoardLobby&&!input.SupportsFlexibleBoardLobby)return Results.Conflict(new {error="Update Poolshark to open a flexible board game lobby."});
         if(input.Options.BoardGame==BoardGameKind.Dominion&&!input.SupportsDominion)return Results.Conflict(new {error="Update Poolshark to play Crystal Dominion."});
         if(input.Options.BoardGame==BoardGameKind.Quips&&!input.SupportsQuips)return Results.Conflict(new {error="Update Poolshark to play Cards Against Eorzea."});
         if(input.Options.BoardGame==BoardGameKind.Wyrms&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to play Wyrms & Waygates Adventure mode."});
@@ -52,7 +53,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
             var room=new Room([Tokens.New(),Tokens.New()],Tokens.New(),stop,title,input.Options);
             var host=room.Claim(name,false,input.Cue,owner:true)!;
             if(!rooms.TryAdd(code,room)) return Results.StatusCode(503);
-            return Results.Ok(host.Ticket(code) with {Darts=room.IsDarts,Bowling=room.IsBowling,Poker=room.IsPoker,Board=room.IsBoard});
+            return Results.Ok(host.Ticket(code) with {Darts=room.IsDarts,Bowling=room.IsBowling,Poker=room.IsPoker,Board=room.IsBoard,FlexibleBoardLobby=room.FlexibleBoardLobby});
         }
     }
     public IResult Enter(string id,LobbyRequest input)
@@ -61,6 +62,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         if(name is null)return Results.BadRequest(new {error=$"Enter a display name of 1–{LobbyRequest.MaxNameLength} characters."});
         if(!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1))return Results.BadRequest(new {error="Choose a valid cue and team."});
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        if(room.FlexibleBoardLobby&&!input.SupportsFlexibleBoardLobby)return Results.Conflict(new {error="Update Poolshark to join this board game lobby."});
         if(room.IsDominion&&!input.SupportsDominion)return Results.Conflict(new {error="Update Poolshark to join Crystal Dominion."});
         if(room.IsQuips&&!input.SupportsQuips)return Results.Conflict(new {error="Update Poolshark to join Cards Against Eorzea."});
         if(room.IsWyrmAdventure&&!input.SupportsWyrmAdventure)return Results.Conflict(new {error="Update Poolshark to join Wyrms & Waygates Adventure mode."});
@@ -76,7 +78,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         if(room.IsDarts&&!input.SupportsDarts) return Results.Conflict(new {error="Update Poolshark to join darts."});
         var guest=room.Claim(name,input.Spectate,input.Cue,team:input.Team,rotationAware:input.SupportsRotation);
         if(guest is null) return Results.Conflict(new { error="No places are available for that role." });
-        return Results.Ok(guest.Ticket(id) with {Darts=room.IsDarts,Bowling=room.IsBowling,Poker=room.IsPoker,Board=room.IsBoard});
+        return Results.Ok(guest.Ticket(id) with {Darts=room.IsDarts,Bowling=room.IsBowling,Poker=room.IsPoker,Board=room.IsBoard,FlexibleBoardLobby=room.FlexibleBoardLobby});
     }
 }
 

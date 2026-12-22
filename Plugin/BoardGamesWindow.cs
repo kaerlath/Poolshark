@@ -8,7 +8,7 @@ internal sealed partial class TableWindow
 {
     private bool boardMode;
     private BoardGameKind selectedBoardGame;
-    private int boardSeats=2, boardHeld, selectedLetter=-1, exchangeMask;
+    private int boardSeats=2, boardCapacity=6, boardHeld, selectedLetter=-1, exchangeMask;
     private bool boardLocalRevealed, boardExchange;
     private string blankLetter="A", boardError="";
     private string boardDraftKey="";
@@ -41,6 +41,7 @@ internal sealed partial class TableWindow
             if(boardBotTask is null&&(localBoard!.TickQuipTimer()||localBoard.TickDominionTimer()||localBoard.TickTrialTimer())){boardBotDue=0;boardLocalRevealed=false;}
             if(localBoardBots)TickLocalBoardBot();
         }
+        if(live?.Session?.BoardLobby is {Recruiting:true} recruitment){DrawBoardLobby(live,recruitment);return;}
         var state=live?.Board??localBoard!.View(-1);
         int actor=state.Quips?.Actor??state.Mystery?.Actor??state.Guild?.Actor??state.Turn;
         int viewer=live is null?(localBoardBots?0:actor):online.Seat;
@@ -163,6 +164,7 @@ internal sealed partial class TableWindow
                     }
                 }
                 ImGui.TextUnformatted($"Ready {session.ReadySeats.Length}/{state.SeatCount}");
+                if(session.BoardLobby is not null&&online.Owner){ImGui.BeginDisabled(!online.Connected);if(CyanButton("Open lobby again"))online.Send(new("board-reopen",session.Rack));ImGui.EndDisabled();}
             }
         }
         if(state.Kind==BoardGameKind.Dominion)DrawDominion(state,viewer,waiting,canAct,unit,gameKey,Player,Act,live is not null);
@@ -190,7 +192,7 @@ internal sealed partial class TableWindow
     private void ChooseBoardGame(BoardGameKind kind)
     {
         if(kind==selectedBoardGame)return;
-        selectedBoardGame=kind;localBoard=null;boardBotTask=null;boardSeats=Math.Clamp(boardSeats,BoardGame.MinimumBoardSeats(kind),BoardGame.MaximumBoardSeats(kind));ResetBoardDraft();
+        selectedBoardGame=kind;boardCapacity=BoardGame.MaximumBoardSeats(kind);localBoard=null;boardBotTask=null;boardSeats=Math.Clamp(boardSeats,BoardGame.MinimumBoardSeats(kind),BoardGame.MaximumBoardSeats(kind));ResetBoardDraft();
     }
 
 }

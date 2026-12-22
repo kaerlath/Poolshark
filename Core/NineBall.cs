@@ -6,14 +6,14 @@ public enum TableStyle { Graphite, TournamentBlue, Walnut, ArtDeco, Heritage, Ca
 public enum CueStyle { Maple, Ebony, Rosewood, Azure, EmeraldBrass, VioletPearl, EmberCopper, IceSilver, MidnightGold, CherryIvory, JadeLacquer, Prism }
 public enum BreakChoice { Alternate, First, Second, Random }
 public enum GuideMode { Off, Limited, Full }
-public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null,bool WinnerStays=false,DartDistance? Darts=null,BowlingFormat? Bowling=null,int? Poker=null,int PokerBots=0,BoardGameKind? BoardGame=null,int BoardSeats=2,int GuildRounds=12,QuipPack QuipPacks=QuipPack.All,int QuipTarget=7,int QuipTimer=0)
+public readonly record struct MatchOptions(GameKind Game=GameKind.EightBall, Skill Skill=Skill.Slop,TableStyle Table=TableStyle.Graphite,bool Guides=false,int ShotClockSeconds=0,bool Doubles=false,BreakChoice Break=BreakChoice.Alternate,GuideMode? AimGuide=null,bool WinnerStays=false,DartDistance? Darts=null,BowlingFormat? Bowling=null,int? Poker=null,int PokerBots=0,BoardGameKind? BoardGame=null,int BoardSeats=2,int GuildRounds=12,QuipPack QuipPacks=QuipPack.All,int QuipTarget=7,int QuipTimer=0,bool FlexibleBoardLobby=false)
 {
     public GuideMode EffectiveGuide=>AimGuide??(Guides?GuideMode.Full:GuideMode.Off);
     public MatchOptions WithGuide(GuideMode mode)=>this with { AimGuide=mode,Guides=mode==GuideMode.Full };
     public int SeatsRequired => BoardGame is not null?BoardSeats:Poker??(Bowling is { } b?BowlingMatch.Seats(b):Doubles?4:2);
     public bool TeamPlay=>Doubles||Bowling is { } b&&BowlingMatch.Teams(b);
     public string FormatLabel=>BoardGame is not null?$"{BoardSeats} players":Poker is int cap?$"Up to {cap} seats":TeamPlay?$"{SeatsRequired/2}v{SeatsRequired/2}":Bowling is null?"Singles":$"{SeatsRequired}-player singles";
-    public bool Valid => Enum.IsDefined(Game) && Enum.IsDefined(Skill) && Enum.IsDefined(Table) && Enum.IsDefined(Break) &&
+    public bool Valid => (!FlexibleBoardLobby||BoardGame is not null)&&Enum.IsDefined(Game) && Enum.IsDefined(Skill) && Enum.IsDefined(Table) && Enum.IsDefined(Break) &&
         (AimGuide is null || Enum.IsDefined(AimGuide.Value)) && ShotClockSeconds is (0 or 60) && (!WinnerStays||!Doubles) &&
         (Darts is null || (Enum.IsDefined(Darts.Value)&&!Doubles&&ShotClockSeconds==0&&Game==GameKind.EightBall&&Skill==Skill.Slop)) &&
         (Game!=GameKind.NineBall || Skill==Skill.Slop) &&

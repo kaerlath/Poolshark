@@ -176,6 +176,10 @@ internal sealed partial class TableWindow
 
         ImGui.Spacing();
         AccentText("HOST A PUBLIC ROOM");
+        ImGui.TextUnformatted("Maximum players");
+        ImGui.SetNextItemWidth(-1);
+        ImGui.SliderInt("##board-capacity",ref boardCapacity,BoardGame.MinimumBoardSeats(selectedBoardGame),BoardGame.MaximumBoardSeats(selectedBoardGame));
+        ImGui.TextWrapped("Start when enough players have joined.");
         ImGui.TextUnformatted("Display name");
         ImGui.SetNextItemWidth(-1);
         ImGui.InputText("##board-guest",ref guestName,96);
@@ -187,7 +191,7 @@ internal sealed partial class TableWindow
         {
             onlineMode=true;showConnect=false;pendingUrl=LobbyUrl;lobbyStatus="Creating room…";
             joining=lobby.Enter(pendingUrl,null,new(guestName.Trim(),boardRoomTitle.Trim(),
-                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardSeats,GuildRounds:guildRounds,QuipPacks:quipPacks,QuipTarget:quipGoal,QuipTimer:quipTimerSeconds),Cue:settings.Cue));
+                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardCapacity,FlexibleBoardLobby:true,GuildRounds:guildRounds,QuipPacks:quipPacks,QuipTarget:quipGoal,QuipTimer:quipTimerSeconds),Cue:settings.Cue));
         }
         ImGui.EndDisabled();
     }
@@ -221,14 +225,14 @@ internal sealed partial class TableWindow
             foreach(var entry in rooms)
             {
                 ImGui.PushID(entry.Code);
-                ImGui.TextWrapped($"{entry.Title} · {entry.Seats}/{entry.Options.SeatsRequired} seated · {entry.Viewers} watching");
+                ImGui.TextWrapped($"{entry.Title} · {entry.Seats}/{entry.Options.SeatsRequired} seated · {entry.Viewers} watching{(entry.AcceptingPlayers==false?" · Watch only":"")}");
                 ImGui.BeginDisabled(LobbyBusy||string.IsNullOrWhiteSpace(guestName));
                 if(seats.Find(LobbyUrl,entry.Code) is { } saved)
                 {
                     if(ImGui.SmallButton("Reconnect")){onlineMode=true;ConnectSeat(saved,true);}
                     ImGui.SameLine();
                 }
-                else if(entry.Seats<entry.Options.SeatsRequired)
+                else if(entry.AcceptingPlayers!=false&&entry.Seats<entry.Options.SeatsRequired)
                 {
                     if(ImGui.SmallButton("Join")){onlineMode=true;OpenPublicTable(entry);}
                     ImGui.SameLine();

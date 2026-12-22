@@ -9,7 +9,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large','Flexible-Board')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -76,15 +76,23 @@ try{
     }
     if($Trivia){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
-            name='Trivia check A';title='Temporary Bright Trial library verification';supportsBoard=$true;supportsSkylineTrial=$true;
-            options=@{boardGame=6;boardSeats=2}
+            name='Trivia check A';title='Temporary Bright Trial library verification';supportsBoard=$true;supportsSkylineTrial=$true;supportsFlexibleBoardLobby=$true;
+            options=@{boardGame=6;boardSeats=6;flexibleBoardLobby=$true}
         }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
         $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
-            name='Trivia check B';supportsBoard=$true;supportsSkylineTrial=$true
+            name='Trivia check B';supportsBoard=$true;supportsSkylineTrial=$true;supportsFlexibleBoardLobby=$true
         }|ConvertTo-Json -Compress) -TimeoutSec 15
         $a=Open-CheckSocket $hostTicket
         $b=Open-CheckSocket $peer
+        if(!(Get-CheckProperty $hostTicket 'flexibleBoardLobby')){throw 'The live relay does not support flexible board game lobbies.'}
+        do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame 'session';$waiting=Get-CheckProperty $session 'boardLobby'}until($waiting -and $waiting.connected -eq 2)
+        if(!$waiting.recruiting -or !$session.waitingForPlayers -or $waiting.capacity -ne 6){throw 'The board game lobby started before the host requested it.'}
+        $body=@{kind='board-start';seq=$session.rack}|ConvertTo-Json -Compress
+        $bytes=[Text.Encoding]::UTF8.GetBytes($body)
+        $a.SendAsync([ArraySegment[byte]]::new($bytes),[Net.WebSockets.WebSocketMessageType]::Text,$true,$cts.Token).GetAwaiter().GetResult()|Out-Null
         do{$frame=Read-CheckFrame $a;$session=Get-CheckProperty $frame 'session';$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial'}until($session -and !$session.waitingForPlayers -and $trial)
+        if($frame.board.seatCount -ne 2 -or $session.boardLobby.recruiting){throw 'The relay did not start with the connected two-player roster.'}
+        Start-Sleep -Milliseconds 120
         $count=Get-CheckProperty $trial 'librarySize'
         if($count -lt 3249){throw "The live relay has not loaded the expanded Bright Trial library. Close existing tables and use -ResumeAfterRelay."}
         function Send-TrialMove($socket,$seq,$kind,$value=0){
@@ -108,7 +116,7 @@ try{
         if($otherTrial.question.text -ne $trial.question.text -or !(Get-CheckProperty $otherTrial 'answerMs')){throw 'The other player did not receive the same timed question.'}
         do{$frame=Read-CheckFrame $a;$trial=Get-CheckProperty (Get-CheckProperty $frame 'board') 'brightTrial';$last=Get-CheckProperty $trial 'lastAnswer'}until($last -and (Get-CheckProperty $last 'timedOut') -eq $true)
         if($frame.board.turn -ne 1 -or $last.correct -or $last.sealAwarded){throw 'Bright Trial answer expiration did not advance the turn.'}
-        Write-Host "Verified live: The Bright Trial library contains $count questions, both players see the 20-second timer, and timeout advances the turn." -ForegroundColor Green
+        Write-Host "Verified live: flexible start with two of six seats; The Bright Trial library contains $count questions, both players see the 20-second timer, and timeout advances the turn." -ForegroundColor Green
         return
     }
     if($Dominion){

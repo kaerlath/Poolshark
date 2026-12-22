@@ -73,7 +73,7 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true,SupportsFlexibleBoardLobby=true});
         if(!response.IsSuccessStatusCode&&response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             string? detail=null;
@@ -91,7 +91,7 @@ internal sealed class LobbyClient : IDisposable
         if(response.StatusCode==System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("Table expired or public lobby is not enabled on this relay.");
         response.EnsureSuccessStatusCode();
         var ticket=await response.Content.ReadFromJsonAsync<GuestTicket>() ?? throw new InvalidOperationException("No guest ticket received.");
-        if(code is null&&input.Options.BoardGame is not null&&!ticket.Board)
+        if(code is null&&input.Options.BoardGame is not null&&(!ticket.Board||input.Options.FlexibleBoardLobby&&!ticket.FlexibleBoardLobby))
         {
             if(ticket.Owner) await End(new(root,ticket.Code,ticket.Token,ticket.Seat,true));
             throw new InvalidOperationException("Deploy the matching relay before creating board game rooms.");

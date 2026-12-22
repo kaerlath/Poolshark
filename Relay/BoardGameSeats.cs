@@ -6,9 +6,9 @@ sealed partial class Room
 
     private BoardGameView BoardSnapshot(Peer? peer)
     {
-        int viewer=peer?.Role??-1;
+        int viewer=BoardRecruiting?-1:peer?.Role??-1;
         if(completedBoardSeats is null)return boardGame!.View(viewer);
-        if(viewer<0||peer?.GuestId is null||completedBoardSeats[viewer].GuestId!=peer.GuestId)
+        if(viewer<0||viewer>=completedBoardSeats.Length||peer?.GuestId is null||completedBoardSeats[viewer].GuestId!=peer.GuestId)
             viewer=-1;
         return boardGame!.View(viewer) with
         {
@@ -19,7 +19,7 @@ sealed partial class Room
 
     private void RestoreBoardSeat(Peer host,RelayAction action)
     {
-        if(retired||tournament||boardGame is not {Finished:false}||!peers.Contains(host)||
+        if(retired||tournament||BoardRecruiting||boardGame is not {Finished:false}||!peers.Contains(host)||
             host.GuestId is null||!guests.Any(g=>g.GuestId==host.GuestId&&g.Owner)||
             action.TargetSeat is not int seat||!boardGame.Active(seat)||action.TargetGuestId is not { } id)
             return;
@@ -40,19 +40,67 @@ sealed partial class Room
         guests[index]=spectator with {Seat=seat};
         connection.Role=seat;
         readySeats.Remove(seat);
-        if(AllConnected)boardStarted=true;
+        if(AllConnected&&!FlexibleBoardLobby)boardStarted=true;
         lastSeen=DateTimeOffset.UtcNow;
         Note($"{reserved.Name} was restored to seat {seat+1} by the host.");
         Publish();
     }
+    private void ChangeBoardLobby(Peer host,RelayAction action)
+    {
+        if(!FlexibleBoardLobby||retired||tournament||action.Seq!=rack||!peers.Contains(host)||
+            host.GuestId is null||!guests.Any(g=>g.Owner&&g.GuestId==host.GuestId))return;
+        if(action.Kind=="board-reopen"&&boardGame is {Finished:true})
+        {
+            boardActualSeats=null;
+            boardStarted=false;
+            completedBoardSeats=null;
+            readySeats.Clear();
+            rack++;
+            boardGame=CreateBoardGame(BoardCapacity);
+            Note("Lobby reopened. Players may join or stand up.");
+            Publish();
+            return;
+        }
+        if(action.Kind!="board-start"||!BoardRecruiting)return;
+        var seated=guests.Where(g=>g.Seat>=0&&peers.Any(p=>p.GuestId==g.GuestId&&p.Role==g.Seat))
+            .OrderBy(g=>g.Seat).ToArray();
+        int minimum=BoardGame.MinimumBoardSeats(match.Options.BoardGame!.Value);
+        if(seated.Length<minimum)
+        {
+            host.Out.Writer.TryWrite(new("rejected",Error:$"At least {minimum} connected players are required."));
+            return;
+        }
+        // Construct the match for the actual group before changing any
+        // reservations. The engine indices must be contiguous.
+        var started=CreateBoardGame(seated.Length);
+        for(int i=0;i<guests.Count;i++)
+        {
+            var guest=guests[i];
+            if(guest.Seat<0)continue;
+            int newSeat=Array.FindIndex(seated,g=>g.GuestId==guest.GuestId);
+            guests[i]=guest with {Seat=newSeat};
+            if(peers.Find(p=>p.GuestId==guest.GuestId) is { } peer)peer.Role=newSeat;
+        }
+        boardActualSeats=seated.Length;
+        boardGame=started;
+        boardStarted=true;
+        completedBoardSeats=null;
+        readySeats.Clear();
+        evidenceDeadline=0;
+        Note($"Game started with {seated.Length} players. {Name(boardGame.ActionSeat)} to play.");
+        Publish();
+    }
+
+    private BoardGame CreateBoardGame(int count)=>new(match.Options.BoardGame!.Value,count,match.Options.GuildRounds,
+        quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer,trialDeck:trialDeck);
     private void ChangeBoardSeat(Peer peer,RelayAction action)
     {
         if(!peers.Contains(peer)||peer.GuestId is null)return;
         int guestIndex=guests.FindIndex(guest=>guest.GuestId==peer.GuestId&&guest.Seat==peer.Role);
         if(guestIndex<0)return;
-        if(retired||tournament||boardGame is not {Finished:true}||action.Seq!=rack)
+        if(retired||tournament||(!BoardRecruiting&&boardGame is not {Finished:true})||action.Seq!=rack)
         {
-            peer.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Board game seats can change between games."));
+            peer.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Board game seats can change before or between games."));
             return;
         }
 
@@ -76,7 +124,7 @@ sealed partial class Room
             readySeats.Remove(seat);
             guests[guestIndex]=guest with {Seat=seat};
             peer.Role=seat;
-            Note($"{guest.Name} took seat {seat+1} for the next game.");
+            Note($"{guest.Name} took seat {seat+1}.");
         }
         lastSeen=DateTimeOffset.UtcNow;
         Publish();

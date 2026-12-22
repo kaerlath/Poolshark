@@ -117,7 +117,7 @@ internal sealed partial class TableWindow
         var max=ImGui.GetItemRectMax()-new Vector2(6*unit,0);
         var dl=ImGui.GetWindowDrawList();
         bool reserved=seats.Find(LobbyUrl,entry.Code) is not null;
-        bool available=!entry.Tournament&&entry.Seats<entry.Options.SeatsRequired;
+        bool available=!entry.Tournament&&entry.AcceptingPlayers!=false&&entry.Seats<entry.Options.SeatsRequired;
         string status=reserved?"Your seat":available?$"{entry.Options.SeatsRequired-entry.Seats} open":"Watch only";
         float statusX=max.X-ImGui.CalcTextSize(status).X;
         dl.PushClipRect(min,new(Math.Max(min.X,statusX-8*unit),max.Y),true);
@@ -147,7 +147,7 @@ internal sealed partial class TableWindow
             if(CyanButton("Reconnect to seat")) ConnectSeat(saved,true);
             playerAction=true;
         }
-        else if(!table.Tournament&&table.Seats<o.SeatsRequired)
+        else if(!table.Tournament&&table.AcceptingPlayers!=false&&table.Seats<o.SeatsRequired)
         {
             ImGui.BeginDisabled(string.IsNullOrWhiteSpace(guestName));
             if(o.TeamPlay)

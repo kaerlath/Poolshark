@@ -74,6 +74,7 @@ internal sealed class OnlineTable : IDisposable
         current.Socket.Options.SetRequestHeader("X-Poolshark-Quips","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Dominion","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Guild-Large","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Flexible-Board","1");
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         if(displayName?.Trim() is {Length:>0 and <=64} name)
             current.Socket.Options.SetRequestHeader("X-Poolshark-Display",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name)));
@@ -149,7 +150,7 @@ internal sealed class OnlineTable : IDisposable
     {
         var c=link;
         bool watchAction=action.Kind is "challenge" or "cancel-challenge" or "poker-sit" or "doubles-sit" or "board-sit";
-        if(!Connected || c is null || (c.Seat<0)!=watchAction&&!(action.Kind=="board-restore"&&c.Owner) || !c.Sending.Wait(0)) return false;
+        if(!Connected || c is null || (c.Seat<0)!=watchAction&&!((action.Kind is "board-restore" or "board-start" or "board-reopen")&&c.Owner) || !c.Sending.Wait(0)) return false;
         _=Transmit(c,action);
         return true;
     }
