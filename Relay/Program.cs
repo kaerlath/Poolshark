@@ -276,6 +276,8 @@ sealed partial class Room
     public bool IsBowling=>bowling is not null;
     private bool BowlMoving=>bowlReplay is not null;
     public bool IsDarts=>darts is not null;
+    public bool RequiresPoolUpdate=>match.Options.RequiresPoolUpdate;
+    private bool IsPool=>!IsBoard&&!IsPoker&&!IsBowling&&!IsDarts;
     private readonly List<Peer> peers=new();
     private readonly object gate=new();
     private readonly string[] seats;
@@ -309,7 +311,9 @@ sealed partial class Room
     private bool Finished=>boardGame?.Finished??(bowling is not null?bowling.Complete:darts is null?match.Aborted||match.State.Phase==EightBallPhase.Finished:darts.Winner is not null);
     private bool AllConnected=>Enumerable.Range(0,SeatCount).All(i=>peers.Any(p=>p.Role==i));
     private bool CanChangeDoublesSeats=>Title is not null&&match.Options.Doubles&&!tournament;
-    private bool Waiting=>(match.Options.Doubles||tournament||WinnerStays||IsDarts||IsBowling)&&!AllConnected || awaitingReplacement;
+    private bool Waiting=>awaitingReplacement ||
+        match.Options.PartyPool&&!Finished&&Enumerable.Range(0,SeatCount).Any(i=>!match.State.Eliminated(i)&&!peers.Any(p=>p.Role==i)) ||
+        (match.Options.Doubles||tournament||WinnerStays||IsDarts||IsBowling||match.Options.Game==GameKind.TenBall)&&!AllConnected;
     private bool ClockRunning=>clockArmed&&!Waiting&&!match.Table.Active&&!Finished;
     private int ShooterSeat=>bowling?.Shooter??darts?.Shooter??(match.Table.Active?movingSeat:nextSeats[match.State.Shooter]);
     private void AdvancePartner(int seat) { if(match.Options.Doubles) nextSeats[seat%2]=seat^2; }
@@ -317,6 +321,7 @@ sealed partial class Room
     public Room(string[] seats,string watch,CancellationToken cancellation,string? title=null,MatchOptions options=default,bool tournament=false)
     {
         this.seats=seats;this.watch=watch;Title=title; this.tournament=tournament; match=new(options);
+        if(options.PartyPool)nextSeats=Enumerable.Range(0,SeatCount).ToArray();
         breaker=options.Breaker(rack); match.Rack(breaker);
         if(options.Darts is not null) { darts=new(); darts.Reset(breaker); }
         if(options.Bowling is { } format)
@@ -327,7 +332,7 @@ sealed partial class Room
         if(options.Poker is not null)poker=new();
         if(options.BoardGame is { } board)boardGame=CreateBoardGame(SeatCount);
         life=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        latest=TableWire.Capture(match,seq);
+        latest=TableWire.Capture(match,seq) with {Statistics=IsPool?[..match.Statistics]:null};
         if(!IsDarts&&(!IsBoard||IsMystery||IsGuild||IsQuips||IsDominion||IsBrightTrial)) _=Run(life.Token);
     }
     public int Role(string? authorization) => Tokens.Equal(authorization,"Bearer "+seats[0])?0:
@@ -690,9 +695,10 @@ sealed partial class Room
             if(!peers.Contains(p) || p.Role<0 || p.Role!=ShooterSeat || command.Seq!=seq || match.Table.Active || Waiting ||
                 match.Options.ShotClockSeconds>0&&!clockArmed)
             { p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Spectator, wrong turn, active shot or stale frame.")); return; }
+            bool missedCall=match.State.MissedCallChoice;
             bool accepted=command.Kind switch
             {
-                "shoot"=>match.Shoot(command.Angle,command.Speed,new(command.X,command.Y),command.Call,command.CalledBall,command.CalledPocket,command.Push,command.Elevation),
+                "shoot"=>match.Shoot(command.Angle,command.Speed,new(command.X,command.Y),command.Call,command.CalledBall,command.CalledPocket,command.Push,command.Elevation,physicalSeat:p.Role),
                 "take-push"=>match.DecidePush(false),
                 "return-push"=>match.DecidePush(true),
                 "place"=>match.PlaceCue(new(command.X,command.Y)),
@@ -705,12 +711,12 @@ sealed partial class Room
                 {
                     movingSeat=p.Role; AdvancePartner(p.Role);
                     bool breaking=match.State.Phase==EightBallPhase.Break;
-                    movingCallBall=breaking?null:command.CalledBall;
-                    movingCallPocket=breaking?null:command.CalledPocket;
+                    movingCallBall=breaking||command.Push?null:command.CalledBall;
+                    movingCallPocket=breaking||command.Push?null:command.CalledPocket;
                     if(breaking) Note($"{Name(p.Role)} broke.");
                 }
-                else if(command.Kind=="take-push") Note($"{Name(p.Role)} accepted the push-out.");
-                else if(command.Kind=="return-push") Note($"{Name(p.Role)} passed the push-out back.");
+                else if(command.Kind=="take-push") Note(missedCall?$"{Name(p.Role)} accepted the table after a missed call.":$"{Name(p.Role)} accepted the push-out.");
+                else if(command.Kind=="return-push") Note(missedCall?$"{Name(p.Role)} returned the table after a missed call.":$"{Name(p.Role)} passed the push-out back.");
                 aim=null; Publish();
             }
             else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Action not legal on this board."));
@@ -810,16 +816,21 @@ sealed partial class Room
                 !match.Table.Events.Any(ev=>ev.Kind==ShotEventKind.Pocket&&ev.Ball==ball&&ev.Other==pocket))
             Note($"{who} missed the called shot.");
         else if(pots.Length==0&&!match.State.PushDecision) Note($"{who} pocketed no object ball.");
+        if(match.LastRuling?.RespotTen==true)Note("The 10 was spotted.");
+        if(match.LastRuling?.Respotted is {Length:>0} spotted)Note($"Balls spotted: {string.Join(", ",spotted)}.");
+        if(match.LastRuling?.Refill==true)Note("New rack. Remaining lives carry over.");
         if(!Finished)
-            Note(match.State.PushDecision?$"{Name(ShooterSeat)} can accept or return the push-out.":
+            Note(match.State.MissedCallChoice?$"{Name(ShooterSeat)} can accept or return the table.":
+                match.State.PushDecision?$"{Name(ShooterSeat)} can accept or return the push-out.":
                 match.NeedsPlacement?$"{Name(ShooterSeat)} has ball in hand.":$"{Name(ShooterSeat)} to shoot.");
     }
-    private void Publish(bool increment=true)
+    private void Publish(bool increment=true,PoolSample[]? samples=null)
     {
         if(increment) ++seq;
         if(!scored&&Winner is int winner)
         {
-            if(winner<wins.Length) wins[winner]++; scored=true;
+            if((!match.Options.PartyPool||SeatCount==2)&&winner<wins.Length) wins[winner]++;
+            scored=true;
             if(IsDarts) { dartResultHome=Name(0); dartResultAway=Name(1); }
             if(WinnerStays) RecordResult(winner);
             Note($"{SideName(winner)} won the {(IsBowling?"game":IsDarts?"leg":"rack")}.");
@@ -829,6 +840,9 @@ sealed partial class Room
             completedBoardSeats=Enumerable.Range(0,SeatCount).Select(seat=>(guests.FirstOrDefault(g=>g.Seat==seat)?.GuestId,Name(seat))).ToArray();
         latest=TableWire.Capture(match,seq) with { Aim=aim,Options=RoomOptions,
             Moving=BowlMoving||match.Table.Active,
+            Statistics=IsPool?[..match.Statistics]:null,
+            ShotEvents=IsPool&&match.Table.Events.Count>0?match.Table.Events.TakeLast(256).ToArray():null,
+            PoolSamples=samples,
             Board=boardGame is null?null:BoardSnapshot(null),
             Poker=poker is null?null:PokerSnapshot(-1),
             Bowling=bowling is null?null:bowling.Snapshot(bowlReplay is { } replay?replay with {ElapsedMs=(int)Math.Clamp(Environment.TickCount64-bowlStart,0,replay.DurationMs)}:null) with {ReleaseCenter=bowlCenter},
@@ -863,7 +877,7 @@ sealed partial class Room
             if(!ClockRunning || match.Options.ShotClockSeconds==0) return;
             int previous=(int)Math.Ceiling(match.TimeLeft);
             int expired=ShooterSeat;
-            if(match.AdvanceClock(elapsed))
+            if(match.AdvanceClock(elapsed,expired))
             {
                 AdvancePartner(expired); aim=null; Note($"{Name(expired)} ran out of time.");
                 if(!Finished) Note($"{Name(ShooterSeat)} to shoot.");
@@ -975,10 +989,20 @@ sealed partial class Room
                     }
                     if(match.Table.Active)
                     {
+                        // Send interior poses for spin interpolation and sharp changes in direction.
+                        // The publication itself carries the final tick, including the settled pose.
+                        List<PoolSample>? samples=null;
                         while(carry>=Practice.StepSeconds && match.Table.Active)
-                        { match.Step();carry-=Practice.StepSeconds; }
+                        {
+                            int eventsBefore=match.Table.Events.Count;
+                            match.Step();
+                            carry-=Practice.StepSeconds;
+                            if(match.Table.Active&&carry>=Practice.StepSeconds&&samples is not {Count:>=6}&&
+                               (match.Table.Events.Count!=eventsBefore||match.Table.Tick%8==0))
+                                (samples??=[]).Add(new(match.Table.Tick,TableWire.CaptureBalls(match.Table)));
+                        }
                         if(!match.Table.Active) Settled();
-                        Publish();
+                        Publish(samples:samples?.ToArray());
                     }
                     else TickClock(elapsed);
                     if(!match.Table.Active) carry=0;

@@ -25,7 +25,10 @@ public static class ComputerOpponent
     private static BallFrame[] Targets(TableFrame frame)
     {
         var live=frame.Balls.Where(b=>b.Id>0&&!b.Pocketed).ToArray();
-        if(frame.Options.Game==GameKind.NineBall) return live.OrderBy(b=>b.Id).Take(1).ToArray();
+        if(frame.Options.RotationPool) return live.OrderBy(b=>b.Id).Take(1).ToArray();
+        if(frame.Options.Game==GameKind.LastCueStanding)return live;
+        if(frame.Options.Game==GameKind.Cutthroat)
+            return live.Where(b=>PoolVariants.CutthroatGroup(b.Id)!=frame.State.Shooter).ToArray();
         return live.Where(b=>frame.CanCallEight?b.Id==8:b.Id!=8&&
             (frame.State.Group==BallGroup.Open||EightBall.GroupOf(b.Id)==frame.State.Group)).ToArray();
     }
@@ -91,6 +94,7 @@ public static class ComputerOpponent
             return new(Bound(heading+Noise(rng)*.012),skill==ComputerSkill.Beginner?3.6:4.5,default,0,apex?.Id??1,0,"Breaking the rack");
         }
         if(target is null) return new(0,.6,default,0,1,0,"Trying for a legal hit");
+        var layout=Copy(frame);
         var watch=Stopwatch.StartNew();
         int budget=skill switch {ComputerSkill.Beginner=>6,ComputerSkill.Intermediate=>16,_=>30};
         double ms=skill switch {ComputerSkill.Beginner=>140,ComputerSkill.Intermediate=>290,_=>520};
@@ -178,7 +182,7 @@ public static class ComputerOpponent
                 {
                     double nominal=range/40d;
                     double speed=Math.Clamp(1.05+nominal*.64+shape*.14,1.15,2.65);
-                    bend=(speed,MeasureBend(nominal,speed,lift,stop));
+                    bend=(speed,MeasureBend(layout.MotionPhysics,nominal,speed,lift,stop));
                     bendCache.Add(key,bend);
                 }
                 if(double.IsNaN(bend.Bend)) continue;
@@ -202,7 +206,7 @@ public static class ComputerOpponent
         {
             stop.ThrowIfCancellationRequested();
             if(watch.Elapsed.TotalMilliseconds>=ms) break;
-            var trial=Copy(frame);
+            var trial=layout.CopyLayout();
             var shot=item.Shot;
             if(!trial.Shoot(shot.Angle,shot.Speed,shot.English,shot.Elevation)) continue;
             for(int i=0;i<TrialTickLimit&&trial.Active;i++)
@@ -215,12 +219,12 @@ public static class ComputerOpponent
                 trial.Step();
             }
             if(trial.Active||trial.TimedOut) continue;
-            var result=frame.Options.Game==GameKind.NineBall?NineBall.Resolve(frame.State,original,trial.Events):
-                EightBall.Resolve(frame.State,original,trial.Events,shot.Ball,shot.Pocket,frame.Options.Skill);
+            var result=PoolVariants.Resolve(frame.Options,frame.State,original,trial.Events,shot.Ball,shot.Pocket);
             var value=Score(frame,trial,result,skill)+item.Rank*.17;
             if(value<=best) continue;
             best=value;
-            chosen=skill!=ComputerSkill.Beginner&&result.Foul==Foul.None&&result.State.Winner is null&&
+            chosen=skill!=ComputerSkill.Beginner&&frame.Options.Game!=GameKind.LastCueStanding&&
+                result.Foul==Foul.None&&result.State.Winner is null&&
                 result.State.Shooter!=frame.State.Shooter&&shot.Intent=="Playing for a legal hit"
                 ?shot with {Intent="Looking for a safety"}:shot;
         }
@@ -229,9 +233,8 @@ public static class ComputerOpponent
             Speed=Math.Clamp(chosen.Speed*(1+Noise(rng)*error*4),.05,5)};
     }
 
-    private static double MeasureBend(double distance,double speed,double lift,CancellationToken stop)
+    private static double MeasureBend(Physics cloth,double distance,double speed,double lift,CancellationToken stop)
     {
-        var cloth=new Physics(Mu:.014);
         var ball=new Ball(0,default);
         (ball.Velocity,ball.Spin)=cloth.Strike(0,speed,new(.39,0),lift);
         for(int i=0;i<1800&&ball.Moving;i++)
@@ -254,10 +257,19 @@ public static class ComputerOpponent
     {
         int shooter=frame.State.Shooter;
         if(result.State.Winner is int winner) return winner==shooter?140:-140;
+        if(result.State.Eliminated(shooter))return -130;
         if(result.Foul!=Foul.None) return result.Foul==Foul.Scratch?-34:-21;
         if(frame.State.Phase==EightBallPhase.Break) return 1;
         bool kept=result.State.Shooter==shooter;
-        double score=kept?12+trial.Events.Count(e=>e.Kind==ShotEventKind.Pocket&&e.Ball>0):0;
+        int potted=trial.Events.Count(e=>e.Kind==ShotEventKind.Pocket&&e.Ball>0);
+        double score=kept?12+potted:0;
+        if(frame.Options.Game==GameKind.LastCueStanding)
+            score=potted>0?12+potted:-10;
+        if(frame.Options.Game==GameKind.Cutthroat)
+        {
+            int lost=trial.Events.Count(e=>e.Kind==ShotEventKind.Pocket&&e.Ball>0&&PoolVariants.CutthroatGroup(e.Ball)==shooter);
+            score+=(potted-lost)*2-lost*8;
+        }
         if(skill==ComputerSkill.Beginner) return score;
         var balls=trial.Balls.Select(b=>new BallFrame(b.Id,b.Position.X,b.Position.Y,b.Pocketed,0,0,0,1)).ToArray();
         bool onEight=frame.Options.Game==GameKind.EightBall&&result.State.Phase==EightBallPhase.Assigned&&

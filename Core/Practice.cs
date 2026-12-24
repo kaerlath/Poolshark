@@ -2,29 +2,38 @@ using System.Numerics;
 namespace Poolshark.Core;
 
 // Local practice geometry. The cushion noses, not the outer wood, define 100 x 50 in.
-public sealed class Practice
+public sealed partial class Practice
 {
     public const double Width=2.54, Height=1.27, StepSeconds=1.0/480, Radius=.028575;
     public static readonly IReadOnlyList<V> Pockets = Array.AsReadOnly(new V[]
         {new(0,0),new(Width/2,0),new(Width,0),new(0,Height),new(Width/2,Height),new(Width,Height)});
-    private readonly Physics physics = new(Mu:.014);
+    public (V Cue,V Object)? FirstBallContact { get; private set; }
+    public V? FirstCushionContact { get; private set; }
     private readonly List<Ball> balls = new(16);
     public IReadOnlyList<Ball> Balls { get; }
     private readonly List<int> sunk=new();
     public IReadOnlyList<int> Sunk { get; }
     private readonly List<ShotEvent> events = new();
     public IReadOnlyList<ShotEvent> Events { get; }
-    public Practice() { Balls = balls.AsReadOnly(); Events=events.AsReadOnly(); Sunk=sunk.AsReadOnly(); Rack(); }
+    public Practice() : this(rack:true) { }
+    private Practice(bool rack)
+    {
+        Balls=balls.AsReadOnly();
+        Events=events.AsReadOnly();
+        Sunk=sunk.AsReadOnly();
+        if(rack) Rack();
+    }
     public Ball Cue => balls[0];
     public bool Active { get; private set; }
     public bool TimedOut { get; private set; }
     public int Tick { get; private set; }
-    public void Rack(GameKind game=GameKind.EightBall)
+    public void Rack(GameKind game=GameKind.EightBall, int? seed=null)
     {
-        balls.Clear(); events.Clear(); sunk.Clear();
+        ResetLayout();
+        balls.Clear();
         balls.Add(new(0,new(Width/4,Height/2)));
-        int[] order=game==GameKind.NineBall?[1,2,3,4,9,5,6,7,8]:[1,10,2,11,8,3,4,12,5,13,14,6,15,7,9];
-        int[] rows=game==GameKind.NineBall?[1,2,3,2,1]:[1,2,3,4,5];
+        int[] order=RackOrder(game,seed);
+        int[] rows=game switch { GameKind.NineBall=>[1,2,3,2,1], GameKind.TenBall=>[1,2,3,4], _=>[1,2,3,4,5] };
         int id=0;
         double gap=2*Radius+.00025;
         double run=gap*Math.Sqrt(3)/2;
@@ -41,17 +50,23 @@ public sealed class Practice
             || !double.IsFinite(elevation) || elevation is <0 or >Physics.MaxElevation || power is < .05 or > 5 || offset.Z != 0 || !double.IsFinite(offset.Length) || offset.Length>.45000001)
             return false;
         events.Clear();
-        (Cue.Velocity,Cue.Spin)=physics.Strike(angle,power,offset,elevation);
+        ShotId++;
+        FirstBallContact=null; FirstCushionContact=null;
+        (Cue.Velocity,Cue.Spin)=MotionPhysics.Strike(angle,power,offset,elevation);
         Cue.Rolling=false; Active=true; TimedOut=false; Tick=0;
         return true;
     }
 
+    private bool CanPlace(Ball moving,V position)
+    {
+        return position.X>=Radius && position.X<=Width-Radius && position.Y>=Radius && position.Y<=Height-Radius &&
+            OnPlayingSurface(position) && !Mouth(position) &&
+            !balls.Any(b=>b!=moving && !b.Pocketed && (position-b.Position).Length<2*Radius+.0001);
+    }
+
     public bool PlaceCue(V position)
     {
-        if(Active || position.Z != 0 || !double.IsFinite(position.X) || !double.IsFinite(position.Y)
-            || position.X<Radius || position.X>Width-Radius || position.Y<Radius || position.Y>Height-Radius
-            || Mouth(position) || balls.Skip(1).Any(b=>!b.Pocketed && (position-b.Position).Length<2*Radius+.0001))
-            return false;
+        if(Active || !CanPlace(Cue,position)) return false;
         Cue.Position=position; Cue.Orientation=Quaternion.Identity; Cue.Velocity=Cue.Spin=default; Cue.Pocketed=Cue.Rolling=false;
         return true;
     }
@@ -84,53 +99,34 @@ public sealed class Practice
         return p+new V(index is 1 or 4 ? 0 : p.X==0 ? -.013 : .013,p.Y==0 ? -.025 : .025);
     }
 
-    private static bool Mouth(V p)
+    private bool Mouth(V p)
     {
         for(int i=0;i<Pockets.Count;i++)
         {
-            var d=p-PocketWell(i); var r=PocketRadius(i);
+            var d=p-PocketWell(i); var r=WellRadius(i);
             if(d.Dot(d)<r*r) return true;
         }
         return false;
     }
 
-    private static bool SideLane(double x) => Math.Abs(x-Width/2)<=SideMouth/2-Radius*.78;
-    private static int Capture(V p,V v)
-    {
-        // The ball has to cross the side-pocket throat, heading out of the cloth.
-        // Passing beside the mouth or across it parallel to the rail does not count.
-        if(SideLane(p.X))
-        {
-            if(p.Y<=.008 && v.Y<0) return 1;
-            if(p.Y>=Height-.008 && v.Y>0) return 4;
-        }
-        for(int i=0;i<6;i++)
-        {
-            if(i is 1 or 4) continue;
-            var corner=Pockets[i];
-            double x=corner.X==0?p.X:Width-p.X, y=corner.Y==0?p.Y:Height-p.Y;
-            double vx=corner.X==0?v.X:-v.X, vy=corner.Y==0?v.Y:-v.Y;
-            if(x+y<.051 && Math.Abs(x-y)<.054 && vx+vy<0) return i;
-        }
-        return -1;
-    }
     public void Step()
     {
         if (!Active) return;
         ++Tick;
-        Span<V> from=stackalloc V[16];
-        Span<bool> resolved=stackalloc bool[16];
-        resolved.Clear();
-        for(int i=0;i<balls.Count;i++)
+        Span<V> travel = stackalloc V[16];
+        for (int i=0;i<balls.Count;i++)
         {
             var ball=balls[i];
-            from[i]=ball.Position;
-            if(!ball.Moving) continue;
-            var before=ball.Spin;
-            physics.Cloth(ball,StepSeconds);
-            var w=(before+ball.Spin)*.5;
-            var speed=w.Length;
-            if(speed>1e-8)
+            travel[i]=default;
+            if (!ball.Moving) continue;
+            var origin=ball.Position;
+            var spin=ball.Spin;
+            MotionPhysics.Cloth(ball,StepSeconds);
+            travel[i]=ball.Position-origin;
+            ball.Position=origin;
+            var w=(spin+ball.Spin)*.5;
+            double speed=w.Length;
+            if (speed>1e-8)
             {
                 var axis=new Vector3((float)(w.X/speed),(float)(w.Y/speed),(float)(w.Z/speed));
                 var turn=Quaternion.CreateFromAxisAngle(axis,(float)(speed*StepSeconds));
@@ -138,80 +134,13 @@ public sealed class Practice
             }
         }
 
-        // A fixed step displaces even a full-power ball by < 20% of its diameter.
-        // Four stable-order overlap passes handle packed-rack contacts.
-        for(int pass=0;pass<4;pass++)
-        {
-            bool contact=false;
-            for(int i=0;i<balls.Count-1;i++)
-            {
-                var a=balls[i]; if(a.Pocketed) continue;
-                for(int j=i+1;j<balls.Count;j++)
-                {
-                    var b=balls[j]; if(b.Pocketed) continue;
-                    var d=b.Position-a.Position;
-                    if(d.Dot(d)>=4*Radius*Radius) continue;
-                    var l=d.Length;
-                    var n=l>1e-9? d*(1/l) : new V(1,0);
-                    // For untouched pairs use the first contact, not the normal
-                    // of the already-overlapping balls at the end of the tick.
-                    if(pass==0 && !resolved[i] && !resolved[j] &&
-                       FirstContact(from[j]-from[i],d,out var fraction,out var normal))
-                    {
-                        var ap=from[i]+(a.Position-from[i])*fraction;
-                        var bp=from[j]+(b.Position-from[j])*fraction;
-                        if(physics.Impact(a,b,normal))
-                        {
-                            events.Add(new(Tick,ShotEventKind.Contact,a.Id,b.Id));
-                            var remaining=StepSeconds*(1-fraction);
-                            a.Position=ap+a.Velocity*remaining-normal*.0000005;
-                            b.Position=bp+b.Velocity*remaining+normal*.0000005;
-                        }
-                    }
-                    else if(physics.Impact(a,b,n)) events.Add(new(Tick,ShotEventKind.Contact,a.Id,b.Id));
-                    resolved[i]=resolved[j]=true;
-                    d=b.Position-a.Position;
-                    l=d.Length;
-                    if(l<2*Radius)
-                    {
-                        n=l>1e-9? d*(1/l) : n;
-                        var shift=n*((2*Radius-l+.000001)*.5);
-                        a.Position-=shift; b.Position+=shift;
-                    }
-                    contact=true;
-                }
-            }
-            foreach(var b in balls)
-            {
-                if(b.Pocketed) continue;
-                var p=b.Position;
-                int pocket=Capture(p,b.Velocity);
-                if(pocket>=0)
-                {
-                    events.Add(new(Tick,ShotEventKind.Pocket,b.Id,pocket));
-                    if(b.Id!=0) sunk.Add(b.Id);
-                    b.Pocketed=true; b.Rolling=false; b.Velocity=b.Spin=default;
-                    continue;
-                }
-                // Clearance through a mouth applies only on an outbound approach.
-                bool top=SideLane(p.X)&&b.Velocity.Y<0, bottom=SideLane(p.X)&&b.Velocity.Y>0;
-                bool cornerX=(p.Y<.061||p.Y>Height-.061) && (p.X<Radius&&b.Velocity.X<0||p.X>Width-Radius&&b.Velocity.X>0);
-                bool cornerY=(p.X<.061||p.X>Width-.061) && (p.Y<Radius&&b.Velocity.Y<0||p.Y>Height-Radius&&b.Velocity.Y>0);
-                double lowX=cornerX?-.006:Radius, highX=Width-lowX;
-                double lowY=top||cornerY?-.006:Radius, highY=bottom||cornerY?Height+.006:Height-Radius;
-                if(p.X<lowX) Rail(b,Math.PI,b.Velocity.X<0);
-                if(p.X>highX) Rail(b,0,b.Velocity.X>0);
-                if(p.Y<lowY) Rail(b,Math.PI/2,b.Velocity.Y<0);
-                if(p.Y>highY) Rail(b,-Math.PI/2,b.Velocity.Y>0);
-                b.Position=new(Math.Clamp(p.X,lowX,highX),Math.Clamp(p.Y,lowY,highY));
-            }
-            if(!contact) break;
-        }
-
+        SweepStep(travel);
         bool moving=false;
         foreach(var b in balls)
         {
-            b.Position=b.Position.Round32; b.Velocity=b.Velocity.Round32; b.Spin=b.Spin.Round32;
+            // Keep contact positions in double precision. Rounding a ball
+            // frozen to a rail into its face causes a spurious jaw hit.
+            b.Velocity=b.Velocity.Round32; b.Spin=b.Spin.Round32;
             moving |= b.Moving;
         }
         if (moving && Tick>=480*90)
@@ -222,41 +151,139 @@ public sealed class Practice
         Active=moving && !TimedOut;
     }
 
-    internal static bool FirstContact(V from,V to,out double fraction,out V normal)
+    // Resolve the earliest event against all balls and table surfaces, then
+    // sweep the unused fraction of the same tick with the new velocities.
+    private void SweepStep(Span<V> travel)
+    {
+        double seconds=StepSeconds;
+        // Bound zero-time contacts in tightly packed clusters. When the
+        // budget is exhausted, resume at the last safe point next tick.
+        for(int iteration=0;iteration<128;iteration++)
+        {
+            double first=1;
+            int mover=-1,other=-1,pocket=-1;
+            V normal=default;
+            for(int i=0;i<balls.Count;i++)
+            {
+                var a=balls[i];
+                if(travel[i]==default) continue;
+                if(FirstBoundary(a.Position,a.Position+travel[i],out var railTime,out var railNormal,out var hole) &&
+                    railTime<=first)
+                {
+                    first=railTime; mover=i; other=-1; pocket=hole; normal=railNormal;
+                }
+                for(int j=0;j<balls.Count;j++)
+                {
+                    var b=balls[j];
+                    if(b.Pocketed || i==j || j<i && travel[j]!=default) continue;
+                    V delta=b.Position-a.Position;
+                    V relative=travel[j]-travel[i];
+                    if(Math.Abs(delta.X)>2*Radius+Math.Abs(relative.X) ||
+                       Math.Abs(delta.Y)>2*Radius+Math.Abs(relative.Y)) continue;
+                    if(FirstContact(delta,delta+relative,out var time,out var axis) &&
+                       time<=first && (a.Velocity-b.Velocity).Dot(axis)>1e-10)
+                    {
+                        // Keep the cue first in contact events even when a
+                        // moving object ball reaches a stationary cue.
+                        first=time; mover=Math.Min(i,j); other=Math.Max(i,j);
+                        pocket=-1; normal=i<j ? axis : axis*-1;
+                    }
+                }
+            }
+            for(int i=0;i<balls.Count;i++)
+            {
+                balls[i].Position+=travel[i]*first;
+                travel[i]*=1-first;
+            }
+            if(mover<0) return;
+            seconds*=1-first;
+            var ball=balls[mover];
+            if(other>=0)
+            {
+                var target=balls[other];
+                if(ball.Id==0) FirstBallContact??=(ball.Position,target.Position);
+                MotionPhysics.Impact(ball,target,normal);
+                events.Add(new(Tick,ShotEventKind.Contact,ball.Id,target.Id));
+                travel[other]=target.Velocity*seconds;
+            }
+            else if(pocket>=0)
+            {
+                events.Add(new(Tick,ShotEventKind.Pocket,ball.Id,pocket));
+                if(ball.Id!=0) sunk.Add(ball.Id);
+                ball.Pocketed=true; ball.Rolling=false; ball.Velocity=ball.Spin=default;
+            }
+            else
+            {
+                if(ball.Id==0) FirstCushionContact??=ball.Position;
+                events.Add(new(Tick,ShotEventKind.Cushion,ball.Id));
+                double angle=-Math.Atan2(normal.Y,normal.X);
+                if(ball.Velocity.Dot(normal)>0)
+                    (ball.Velocity,ball.Spin)=MotionPhysics.Rail(ball.Velocity,ball.Spin,angle);
+                ball.Rolling=false;
+            }
+            travel[mover]=ball.Velocity*seconds;
+            if(seconds<=0) return;
+        }
+    }
+
+    internal static bool FirstContact(V from,V to,out double fraction,out V normal) =>
+        SweepCircle(from,to,2*Radius,out fraction,out normal);
+
+    private static bool SweepCircle(V from,V to,double radius,out double fraction,out V normal)
     {
         fraction=0; normal=default;
         var travel=to-from;
         var a=travel.Dot(travel);
         var b=from.Dot(travel);
-        var c=from.Dot(from)-4*Radius*Radius;
-        if(a<=1e-20 || b>=0 || c<0) return false;
+        var c=from.Dot(from)-radius*radius;
+        if(a<=1e-24 || b>=0) return false;
+        // Two touching balls may begin the next collision sweep a few
+        // floating-point units inside one another.
+        if(c<=0)
+        {
+            normal=from.Unit;
+            return true;
+        }
         var disc=b*b-a*c;
         if(disc<0) return false;
-        // Stable form of the earlier quadratic root.
         fraction=c/(-b+Math.Sqrt(disc));
         if(fraction is <0 or >1) return false;
         normal=(from+travel*fraction).Unit;
         return true;
     }
 
-    private void Rail(Ball b,double angle,bool approaching)
-    {
-        if(!approaching) return;
-        events.Add(new(Tick,ShotEventKind.Cushion,b.Id));
-        (b.Velocity,b.Spin)=physics.Rail(b.Velocity,b.Spin,angle);
-        b.Rolling=false;
-    }
-
     // A render-only mirror used by the connected client, never by the authority.
     public void ShowFrame(TableFrame frame)
     {
-        if(balls.Count!=frame.Balls.Length) Rack(frame.Options.Game);
-        sunk.Clear(); if(frame.Sunk is not null) sunk.AddRange(frame.Sunk);
-        foreach(var item in frame.Balls)
+        if(frame.Balls is not {Length: >0 and <=16} || frame.Balls[0]?.Id!=0 ||
+            !Enum.IsDefined(frame.Options.Cloth) || !Enum.IsDefined(frame.Options.Pockets)) return;
+        int seen=0;
+        bool sameRack=balls.Count==frame.Balls.Length;
+        for(int i=0;i<frame.Balls.Length;i++)
         {
-            var b=balls.Find(candidate=>candidate.Id==item.Id);
-            if(b is null || !double.IsFinite(item.X) || !double.IsFinite(item.Y)) continue;
+            var b=frame.Balls[i];
+            if(b is null || b.Id is <0 or >15 || (seen & (1<<b.Id))!=0 ||
+               !double.IsFinite(b.X) || !double.IsFinite(b.Y)) return;
+            seen|=1<<b.Id;
+            if(sameRack && balls[i].Id!=b.Id) sameRack=false;
+        }
+        ConfigureConditions(frame.Options.Cloth,frame.Options.Pockets);
+        // Simultaneous hits must use exactly the ordering chosen by the host.
+        if(!sameRack)
+        {
+            ResetLayout();
+            balls.Clear();
+            foreach(var item in frame.Balls) balls.Add(new(item.Id,default));
+        }
+        ShotId=frame.PoolShotId;
+        sunk.Clear(); if(frame.Sunk is not null) sunk.AddRange(frame.Sunk);
+        for(int i=0;i<balls.Count;i++)
+        {
+            var b=balls[i];
+            var item=frame.Balls[i];
             b.Position=new(item.X,item.Y);
+            b.Velocity=b.Spin=default;
+            b.Rolling=false;
             b.Orientation=new(item.Qx,item.Qy,item.Qz,item.Qw);
             b.Pocketed=item.Pocketed;
         }

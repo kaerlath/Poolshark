@@ -9,6 +9,7 @@ static class RoomChecks
         var ct=timeout.Token;
         var room=new Room(["one","two"],"watch",ct);
         var another=new Room(["3","4"],"different",ct);
+        var otherStart=(await another.Join(-1)!.Out.Reader.ReadAsync(ct)).Frame!;
         Require(room.Role("Bearer one")==0 && room.Role("Bearer two")==1 &&
             room.Role("Bearer watch")==-1 && room.Role("Bearer different")==-2,"private credentials");
         var p1=room.Join(0)!;
@@ -47,7 +48,7 @@ static class RoomChecks
             r.Balls.SequenceEqual(results[0].Balls)),"identical server frames");
         var unrelated=(await another.Join(-1)!.Out.Reader.ReadAsync(ct)).Frame!;
         Require(unrelated.Seq==0 && unrelated.Tick==0 && unrelated.State.Phase==EightBallPhase.Break &&
-            unrelated.Balls.SequenceEqual(initial.Frame.Balls),"second table untouched");
+            unrelated.Balls.SequenceEqual(otherStart.Balls),"second table untouched");
         var publicRoom=new Room(["hidden-one","hidden-two"],"hidden-watch",ct,"Public practice",new(GameKind.EightBall,Skill.Slop,TableStyle.Walnut,true,60));
         var host=publicRoom.Claim("Same Name @ World",false,CueStyle.Rosewood)!;
         var otherGuest=publicRoom.Claim("Same Name @ World",false,CueStyle.Rosewood)!;

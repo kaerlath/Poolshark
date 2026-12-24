@@ -15,6 +15,7 @@ internal sealed class OnlineTable : IDisposable
         public readonly CancellationTokenSource Stop=new();
         public readonly SemaphoreSlim Sending=new(1,1);
         public volatile TableFrame? Frame;
+        public readonly PoolPlayback Playback=new();
         public volatile string Status="Connecting…";
         public volatile int Seat=-2;
         public volatile bool Owner;
@@ -32,6 +33,7 @@ internal sealed class OnlineTable : IDisposable
         }
     }
     public TableFrame? Frame => link?.Frame;
+    public PoolPlayback? Playback => link?.Playback;
     public string Status { get; private set; }="Disconnected";
     public string ConnectionStatus => link?.Status ?? Status;
     public int Seat => link?.Seat ?? -2;
@@ -119,8 +121,12 @@ internal sealed class OnlineTable : IDisposable
                 if(message?.Redirect is { } moved) Interlocked.Exchange(ref c.Redirect,moved);
                 if(message?.CurrentOwner is bool owner)c.Owner=owner;
                 if(message?.CurrentSeat is int changed) c.Seat=changed;
-                if(message?.Frame is { Balls.Length:10 or 16 } frame&&!(message.Kind=="rejected"&&(frame.Poker is not null||frame.Board is not null)))
+                if(message?.Frame is { Balls.Length:10 or 11 or 16 } frame&&!(message.Kind=="rejected"&&(frame.Poker is not null||frame.Board is not null)))
+                {
+                    if(frame is { Board:null, Poker:null, Bowling:null, Darts:null })
+                        c.Playback.Receive(frame,Environment.TickCount64);
                     c.Frame=frame.Poker is { } poker?frame with {Poker=poker with {ReceivedAt=Environment.TickCount64}}:frame.Board?.Quips is { } quips?frame with {Board=frame.Board with {Quips=quips with {ReceivedAt=Environment.TickCount64}}}:frame.Board?.Dominion is { } dominion?frame with {Board=frame.Board with {Dominion=dominion with {ReceivedAt=Environment.TickCount64}}}:frame.Board?.BrightTrial is { } trial?frame with {Board=frame.Board with {BrightTrial=trial with {ReceivedAt=Environment.TickCount64}}}:frame;
+                }
                 if(message?.Error is string error) { c.Status=error; if(message.Kind=="rejected") c.Rejected++; }
                 else if(message?.Kind=="frame" && c.Seat!=-2)
                     c.Status=c.Seat<0?"Spectating":$"Connected as Player {c.Seat+1}";

@@ -139,6 +139,8 @@ internal sealed partial class TableWindow
         ImGui.TextWrapped($"{o.GameLabel} · {(table.Tournament?"Tournament":o.WinnerStays?"Winner stays":o.FormatLabel)} · {o.SkillLabel}");
         ImGui.TextWrapped(o.BoardGame is not null?"Turn-based · Spectators welcome":o.Darts is DartDistance d?$"{d} · {DartFlick.Metres(d):0.00} m":
             $"{StyleName(o.Table)} · Guides: {o.EffectiveGuide} · {(o.ShotClockSeconds>0?"60s clock":"Untimed")}");
+        if(o.BoardGame is null&&o.Darts is null&&o.Bowling is null&&o.Poker is null)
+            ImGui.TextWrapped($"{o.Cloth} cloth · {o.Pockets} pockets");
         ImGui.TextWrapped($"{table.Seats}/{o.SeatsRequired} seated · {table.Viewers} watching");
         ImGui.BeginDisabled(LobbyBusy);
         bool playerAction=false;

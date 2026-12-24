@@ -3,6 +3,16 @@ using System.Text.Json;
 using Poolshark.Core;
 
 if(args is ["relay",var address,var admin]) { await RelayChecks.Run(address,admin); return; }
+if(args is ["pool-playthrough"]) { PoolUpgradeChecks.PlayThrough(); return; }
+if(args is ["pool-upgrade"])
+{
+    PhysicsUpgradeChecks.Run();
+    GuideUpgradeChecks.Run();
+    PoolUpgradeChecks.Run();
+    PoolPlaybackChecks.Run();
+    await PartyRoomChecks.Run();
+    return;
+}
 if(args is ["room"]) { await RoomChecks.Run(); return; }
 if(args is ["tournament"]) { TournamentChecks.Run(); return; }
 if(args is ["computer"]) { ComputerChecks.Run(); return; }
@@ -17,6 +27,7 @@ if(args is ["board-games"]) { await BoardGameChecks.Run(); return; }
 if(args is ["poker"]) { await PokerChecks.Run(); return; }
 if(args is ["online-bowling"]) { await OnlineBowlingChecks.Run(); return; }
 if(args is ["online-darts"]) { await OnlineDartChecks.Run(); return; }
+PoolPlaybackChecks.Run();
 
 static void Require(bool condition,string msg)
 {
@@ -67,7 +78,10 @@ foreach(var row in fixtures.RootElement.EnumerateArray())
     int index=0;
     foreach(var expected in row.GetProperty("expected").EnumerateArray())
     {
-        var error=Math.Abs(actual[index]-expected.GetDouble());
+        // Spent sidespin now stops at zero instead of alternating sign every step.
+        double referenceValue=expected.GetDouble();
+        if(kind=="cloth"&&index==8&&Math.Abs(referenceValue)<.01)referenceValue=0;
+        var error=Math.Abs(actual[index]-referenceValue);
         maxError=Math.Max(maxError,error);
         Require(error<2e-6,$"{kind} #{passed} component {index}: {actual[index]:G17} != {expected.GetDouble():G17}");
         index++;
@@ -103,13 +117,13 @@ Console.WriteLine("PASS 600 collision energy and momentum checks, soft transfer,
 var table=new Practice();
 Require(Practice.Width==2*Practice.Height && Math.Abs(2*Practice.Radius/Practice.Width-.0225)<1e-15,"proportions");
 Require(table.Balls.Count==16 && table.Balls.Select(b=>b.Id).Distinct().Count()==16,"rack identity");
-Require(table.Guide(0).Target?.Id==1,"aim guide must hit the rack apex");
+Require(table.Guide(0).Target?.Id==table.Balls[1].Id,"aim guide must hit the rack apex");
 Require(!table.PlaceCue(table.Balls[1].Position) && !table.PlaceCue(new(double.NaN,0)),"cue location validation");
 Require(!table.Shoot(double.NaN,1,default) && !table.Shoot(0,1,new(.451,0)),"shot validation");
 
 static string Break(Practice t,double angle,double speed,V spin)
 {
-    t.Rack();
+    t.Rack(seed:179);
     Require(t.Shoot(angle,speed,spin),"break accepted");
     Require(!t.Shoot(0,2,default) && !t.PlaceCue(new(.3,.3)),"no mutation while active");
     while(t.Active) t.Step();
@@ -118,8 +132,7 @@ static string Break(Practice t,double angle,double speed,V spin)
     {
         Require(double.IsFinite(b.Position.X) && double.IsFinite(b.Position.Y) && !b.Moving,"finite settled board");
         if(!b.Pocketed)
-            Require(b.Position.X>=Practice.Radius-1e-6 && b.Position.X<=Practice.Width-Practice.Radius+1e-6 &&
-                    b.Position.Y>=Practice.Radius-1e-6 && b.Position.Y<=Practice.Height-Practice.Radius+1e-6,"board bounds");
+            Require(t.OnPlayingSurface(b.Position),"board bounds including pocket shelves");
     }
     return string.Join("|",t.Balls.Select(b=>FormattableString.Invariant($"{b.Id},{b.Pocketed},{b.Position.X:R},{b.Position.Y:R}")));
 }

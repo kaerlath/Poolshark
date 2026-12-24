@@ -42,7 +42,7 @@ internal sealed partial class TableWindow
         var dl=ImGui.GetWindowDrawList();
         var end=start+new Vector2(width,height);
         float pad=8*unit, line=ImGui.GetTextLineHeight();
-        bool nineBall=IsMatch&&Options.Game==GameKind.NineBall;
+        bool nineBall=IsMatch&&Options.RotationPool;
         float top=pad+line+10*unit, bottom=pad+(nineBall?line+4*unit:0);
         float row=Math.Max(0,Math.Min(66*unit,(height-top-bottom)/8));
         float radius=Math.Max(0,Math.Min(28*unit,Math.Min((width-2*pad)*.22f,row*.43f)));
@@ -60,7 +60,7 @@ internal sealed partial class TableWindow
                     var center=start+new Vector2(width*(i%2==0?.27f:.73f),top+(i/2+.5f)*row);
                     DrawGuideBall(dl,center,radius,id);
                 }
-            if(nineBall) dl.AddText(start+new Vector2(pad,height-pad-line),CircuitMuted,"9-ball uses 1–9");
+            if(nineBall) dl.AddText(start+new Vector2(pad,height-pad-line),CircuitMuted,Options.Game==GameKind.TenBall?"10-ball uses 1–10":"9-ball uses 1–9");
         }
         finally { dl.PopClipRect(); }
     }
@@ -102,7 +102,7 @@ internal sealed partial class TableWindow
             DrawGuideBall(dl,center,r,id);
         }
         ImGui.Dummy(new(width,((15+columns-1)/columns)*step));
-        if(IsMatch&&Options.Game==GameKind.NineBall) ImGui.TextDisabled("9-ball uses 1–9");
+        if(IsMatch&&Options.RotationPool) ImGui.TextDisabled(Options.Game==GameKind.TenBall?"10-ball uses 1–10":"9-ball uses 1–9");
     }
 
     private static void DrawGuideBall(ImDrawListPtr dl,Vector2 center,float radius,int id)

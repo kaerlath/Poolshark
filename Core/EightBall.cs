@@ -7,13 +7,14 @@ public enum EightBallPhase { Break, OpenTable, Assigned, Finished }
 public enum Foul { None, Scratch, NoContact, WrongFirstBall, NoRailOrPocket, IllegalBreak }
 
 public readonly record struct EightBallState(EightBallPhase Phase,int Shooter,BallGroup SeatZero,
-    bool BallInHand=false,int? Winner=null,bool PushAvailable=false,bool PushDecision=false,int FoulsZero=0,int FoulsOne=0)
+    bool BallInHand=false,int? Winner=null,bool PushAvailable=false,bool PushDecision=false,int FoulsZero=0,int FoulsOne=0,int[]? Lives=null,bool MissedCallChoice=false,int ForfeitedMask=0)
 {
+    public bool Eliminated(int seat)=>Lives is not null && seat>=0 && seat<Lives.Length && Lives[seat]==0;
     public static EightBallState New => new(EightBallPhase.Break,0,BallGroup.Open);
     public BallGroup Group => Shooter==0 || SeatZero==BallGroup.Open ? SeatZero :
         SeatZero==BallGroup.Solids ? BallGroup.Stripes : BallGroup.Solids;
 }
-public readonly record struct Ruling(EightBallState State,Foul Foul,bool RespotEight=false,bool RespotNine=false);
+public readonly record struct Ruling(EightBallState State,Foul Foul,bool RespotEight=false,bool RespotNine=false,bool RespotTen=false,int[]? Respotted=null,bool Refill=false);
 
 // Explicit house rules, not a claim of WPA tournament compatibility.
 public static class EightBall

@@ -77,7 +77,8 @@ internal sealed partial class TableWindow
                 ImGui.TextDisabled(eventOptions.Bowling is not null?"Head-to-head · ten frames · random first bowler · ties replayed":eventOptions.Darts is null?"Singles · one rack per match · random break · starts when full":
                     "Singles · one leg per match · random starter · starts when full");
                 }
-                ImGui.BeginDisabled(eventEntry is not null||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(eventTitle));
+                if(eventOptions.PartyPool)ImGui.TextDisabled("For pool tournaments, choose 8-ball, 9-ball or 10-ball.");
+                ImGui.BeginDisabled(eventOptions.PartyPool||eventEntry is not null||string.IsNullOrWhiteSpace(guestName)||string.IsNullOrWhiteSpace(eventTitle));
                 if(ImGui.Button("Open registration")) EnterEvent(null);
                 ImGui.EndDisabled();
             }
@@ -166,7 +167,8 @@ internal sealed partial class TableWindow
     private void EnterEvent(string? code)
     {
         eventRequestRoot=LobbyUrl;
-        eventEntry=lobby.EnterTournament(LobbyUrl,code,new(guestName.Trim(),eventTitle.Trim(),eventSize,eventFormat,eventOptions));
+        eventEntry=lobby.EnterTournament(LobbyUrl,code,new(guestName.Trim(),eventTitle.Trim(),eventSize,eventFormat,
+            code is null?eventOptions:default,SupportsPool26:true));
     }
     private void DrawBracket(TournamentView b)
     {

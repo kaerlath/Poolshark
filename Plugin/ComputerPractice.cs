@@ -9,14 +9,19 @@ internal sealed partial class TableWindow
     private ComputerSkill computerSkill=ComputerSkill.Beginner;
     private bool ComputerMatch=>computerMode&&matchMode&&!onlineMode;
     private bool ComputerTurn=>ComputerMatch&&localStarted&&!match.Aborted&&
-        match.State.Phase!=EightBallPhase.Finished&&match.State.Shooter==1;
+        match.State.Phase!=EightBallPhase.Finished&&match.State.Shooter>0;
     private Task<ComputerShot>? computerJob;
     private CancellationTokenSource? computerCancel;
     private ComputerShot? computerAim;
     private long computerFireAt;
     private int computerOpportunity;
 
-    private string LocalPlayer(int index)=>ComputerMatch?(index==1?$"Computer ({computerSkill})":"You"):$"Player {index+1}";
+    private string LocalPlayer(int index)
+    {
+        if(!ComputerMatch)return $"Player {index+1}";
+        if(index==0)return "You";
+        return match.Options.SeatsRequired>2?$"CPU {index}":$"Computer ({computerSkill})";
+    }
     private void CancelComputerTurn()
     {
         computerCancel?.Cancel();
@@ -36,6 +41,8 @@ internal sealed partial class TableWindow
                 ImGui.EndCombo();
             }
             ImGui.Checkbox("Skip thinking delay",ref computerSkipDelay);
+            if(match.Options.SeatsRequired>2)
+                ImGui.TextUnformatted($"You and {match.Options.SeatsRequired-1} computer opponents");
         }
         else if(!onlineMode&&!matchMode)
         {
@@ -44,7 +51,8 @@ internal sealed partial class TableWindow
             {
                 computerMode=matchMode=true; localStarted=false; localRack=0; localFeed.Clear();
                 match.Configure(new(AimGuide:settings.PracticeAimGuide??
-                    (settings.PracticeGuides?GuideMode.Full:GuideMode.Off)));
+                    (settings.PracticeGuides?GuideMode.Full:GuideMode.Off),Table:settings.PracticeTable,
+                    Cloth:practice.Cloth,Pockets:practice.PocketsSetting));
                 ResetAim();
             }
             ImGui.EndDisabled();
@@ -57,20 +65,23 @@ internal sealed partial class TableWindow
             if(computerJob is not null||computerAim is not null) CancelComputerTurn();
             return;
         }
+        int shooter=match.State.Shooter;
+        string player=LocalPlayer(shooter);
         if(match.State.PushDecision)
         {
             var pass=ComputerOpponent.ReturnPush(TableWire.Capture(match,0));
-            if(match.DecidePush(pass)) LocalNote(pass?"Computer returned the push-out.":"Computer accepted the push-out.");
+            string offer=match.State.MissedCallChoice?"position after the missed call":"push-out";
+            if(match.DecidePush(pass)) LocalNote(pass?$"{player} returned the {offer}.":$"{player} accepted the {offer}.");
             return;
         }
         if(match.NeedsPlacement)
         {
             var placement=ComputerOpponent.Placement(TableWire.Capture(match,0),computerSkill);
-            if(placement is V point&&match.PlaceCue(point)) LocalNote("Computer placed the cue ball.");
+            if(placement is V point&&match.PlaceCue(point)) LocalNote($"{player} placed the cue ball.");
             else
             {
-                LocalNote("Computer could not place the cue ball.");
-                if(match.Forfeit(1)) EndLocalTurn();
+                LocalNote($"{player} could not place the cue ball.");
+                if(match.Forfeit(shooter)) EndLocalTurn();
             }
             return;
         }
@@ -82,14 +93,14 @@ internal sealed partial class TableWindow
             bool isCall=NeedsCall;
             if(match.Shoot(shot.Angle,shot.Speed,shot.English,false,shot.Ball,shot.Pocket,elevation:shot.Elevation))
             {
-                if(isCall) LocalNote($"Computer called ball {shot.Ball} in the {PocketNames[shot.Pocket].ToLowerInvariant()} pocket.");
-                LocalNote($"Computer: {shot.Intent.ToLowerInvariant()}.");
+                if(isCall) LocalNote($"{player} called ball {shot.Ball} in the {PocketNames[shot.Pocket].ToLowerInvariant()} pocket.");
+                LocalNote($"{player} · {shot.Intent}.");
                 ResetAim();
             }
             else
             {
-                LocalNote("Computer could not take its planned shot.");
-                if(match.Forfeit(1)) EndLocalTurn();
+                LocalNote($"{player} could not take its planned shot.");
+                if(match.Forfeit(shooter)) EndLocalTurn();
             }
             return;
         }
@@ -104,8 +115,8 @@ internal sealed partial class TableWindow
             catch(OperationCanceledException) {}
             catch(Exception)
             {
-                LocalNote("Computer could not plan a shot.");
-                if(match.Forfeit(1)) EndLocalTurn();
+                LocalNote($"{player} could not plan a shot.");
+                if(match.Forfeit(shooter)) EndLocalTurn();
             }
             return;
         }

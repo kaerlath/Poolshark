@@ -15,11 +15,6 @@ try {
     $health=Invoke-RestMethod 'https://poolshark-relay.kaerlath.workers.dev/health' -TimeoutSec 15
     if($health.protocol -ne 'poolshark.v4' -or !$health.configured){throw 'Worker health did not verify.'}
     $health | Format-List
-    Write-Host 'Worker is responding. Checking eight-player Guild & Gild, the expanded Bright Trial library, Crystal Dominion, Cards Against Eorzea, the poker timer and shared dice on the actual container.'
-    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1') -GuildLarge
-    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1') -Trivia
-    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1') -Dominion
-    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1') -Quips
-    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1') -PokerTimer
-    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1')
+    Write-Host 'Worker is responding. Checking 0.26 pool, eight-player Guild & Gild, the expanded Bright Trial library, Crystal Dominion, Cards Against Eorzea, the poker timer and shared dice on the actual container.'
+    & (Join-Path $PSScriptRoot 'Verify-Poolshark-DiceShare.ps1') -All
 } finally { Pop-Location }

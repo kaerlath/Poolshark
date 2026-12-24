@@ -20,7 +20,8 @@ internal sealed partial class TableWindow
         bool running=connected&&clock.Running;
         var status=!connected?"Disconnected":running?"":RulesState.Phase==EightBallPhase.Finished?"Rack ended":
             game.Active?"Paused while balls roll":"Waiting for turn";
-        string side=$"Timeouts  {clock.PlayerOneTimeouts}/3 · {clock.PlayerTwoTimeouts}/3";
+        string side=Options.Game==GameKind.Cutthroat?"Timeout passes the turn":Options.Game==GameKind.LastCueStanding?
+            "Timeout costs one life":$"Timeouts  {clock.PlayerOneTimeouts}/3 · {clock.PlayerTwoTimeouts}/3";
         if(running&&clock.LastTimedOutSeat is int seat)side+=$"  |  P{seat+1} timed out";
         DrawTableClock("SHOT TIMER",connected?clock.SecondsLeft:null,running,status.Length>0?status:side,width,unit);
     }

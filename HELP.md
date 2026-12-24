@@ -25,19 +25,25 @@
 ## Choose a game
 
 - **Practice** is free play. Choose the guide setting before your first shot or use **Rack** to unlock the setting again.
-- **Play computer** in Practice opens a local 8-ball or 9-ball rack against a Beginner, Intermediate, or Advanced opponent. Set guides separately and optionally skip the visible aiming pause.
+- **Play computer** in Practice opens any of the five pool games with Beginner, Intermediate, or Advanced opponents. Set guides separately and optionally skip the visible aiming pause.
 - **Darts** opens free practice or local two-player 501. To play online, choose **Darts 501** as the discipline when creating a public room or tournament. Aim, hold left mouse, flick upward, and release. A click without a flick cancels. Try **Mouse tuning** if throws consistently read too soft or fast.
-- **Local Match** is two seats on one client. Choose a game, skill level, table style, guides, and clock before clicking **Start rack**.
+- **Local Match** lets players share one client. Choose a game, skill level, table style, guides, and clock before clicking **Start rack**.
 - **Public lobby** lists tables, game and skill, occupied seats, and whether guides and a clock are enabled. Pick an editable guest name and table title to create a room. **Join as player** takes an available seat. **Spectate** is read-only. Reconnect with the same ticket while your room still exists. Don’t share a seat ticket except with its intended player. A relay restart can expire rooms.
 - **Eight-ball Slop** allows eligible legal pots without a call. **Call the 8 pocket** requires selecting the pocket for the eight. **Call Ball + Pocket** requires the ball and pocket on ordinary shots. Missing a call passes the turn without awarding ball in hand. The break in this mode is free; a dry break does not give ball in hand, but a scratch does.
 - **Scratch on the 8** loses the rack in all eight-ball modes if you were already on the 8 when the shot began, even if the 8 stays on the table.
 - **Nine-ball Standard** requires first contact with the lowest ball. A legal nine wins, including a combination. An eligible push-out lets the other player take the shot or pass it back.
+- **10-ball** requires first contact with the lowest ball. After the break, call the ball and pocket unless you push out. An early 10 returns to the table. Win by calling and sinking the last 10. If a different pot falls without making your call, your opponent can take the shot or pass it back.
+- **Cutthroat** has three fixed groups in seat order, 1–5, 6–10 and 11–15. Protect yours. Pot an opponent’s ball to continue. A scratch restores one sunk ball per opponent where possible, so an eliminated player can come back. Last group on the table wins.
+- **Last Cue Standing** is for 2–8 players. Start with three lives and take one shot per turn. Lose one for a miss or timeout, two for a scratch. Sink a ball cleanly to keep all remaining lives. When the table clears, the balls refill. Last player with a life wins.
+- **Table conditions** apply to every player. Use Slow, Standard or Fast cloth and Casual, Standard or Tournament pockets. Tighter pockets leave less room for error.
+- **Retry shot** restores the starting position and aim in free practice. Use **Edit layout** to place the selected ball by clicking the cloth. Pick **Finish layout** to shoot. **Saved drills** keeps five local setups including cloth and pocket settings.
+- **Replay** shows the last recorded shot. A replay never rewinds an online game or pauses its clock. Use **Statistics** for scoring percentage, pots, scratches, banks and streaks for this rack. A bank counts when the potted ball hit a cushion before dropping on a scoring shot.
 - **Break order** lets regular matches alternate, pick a fixed breaker, or randomize each rack. For doubles the choice is by team. Tournament matches always randomize the breaker.
 - **Private tables** takes the table code and access token from your host. **Connection settings** only sets the relay address. A blank address uses the default relay.
 - **Winner stays** is optional for public singles. Spectators use **Challenge Winner** to queue for the losing seat, or **Leave Table** to return to the lobby and drop out of the queue. **Session scores** tracks each player's wins and losses across seat changes.
 - **Tournaments** offers four-, eight-, or sixteen-player singles events with single or double elimination. Registration closes automatically when full. Matches can run on separate tables at the same time. Reopen the bracket to follow results, spectate, or take your next assigned seat. Each bracket match is one rack.
-- **60-second shot clock** starts when both seats connect in a timed online room. It pauses while balls roll and includes placement time. Timeout passes the turn without granting new ball in hand. Three missed clocks in a row on your own turns lose the rack. An accepted shot resets your own streak.
-- **Shot guides** apply to both seats if enabled when starting the match. They show the first part of a shot, not a guarantee of later rebounds or a pot.
+- **60-second shot clock** starts when the required seats connect in a timed online room. It pauses while balls roll and includes placement time. Timeout passes the turn without granting new ball in hand. In 8-, 9- and 10-ball, three missed clocks in a row on your own turns lose the rack. An accepted shot resets your own streak.
+- **Shot guides** apply to all seats if enabled when starting the match. They show the first part of a shot, not a guarantee of later rebounds or a pot.
 
 ## Choose your appearances
 

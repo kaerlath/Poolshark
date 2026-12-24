@@ -54,6 +54,15 @@ internal sealed partial class TableWindow
     private void DrawSoundSettings()
     {
         AccentText("SOUND");
+        bool pool=settings.PoolImpactSounds;
+        if(ImGui.Checkbox("Pool cue, balls, cushions and pockets",ref pool))
+        {
+            settings.PoolImpactSounds=pool;
+            saveSettings();
+        }
+        ImGui.SameLine();
+        if(ImGui.SmallButton("Preview##pool"))PlayGameSound("pool-preview.wav");
+
         bool pokerAlarm=settings.PokerTurnAlarm;
         if(ImGui.Checkbox("Holdem turn alarm",ref pokerAlarm))
         {
@@ -99,6 +108,24 @@ internal sealed partial class TableWindow
         }
         ImGui.SameLine();
         if(ImGui.SmallButton("Preview##poker-deal"))PlayGameSound(PokerDealClip);
+    }
+
+    private long nextPoolImpact;
+    private void PlayPoolImpact(long now,bool strike,ShotEventKind? impact)
+    {
+        if(!settings.PoolImpactSounds||!strike&&impact is null)return;
+        // WinMM has a single asynchronous channel. Avoid a burst of retriggers
+        // on the break, but always let the player hear a ball drop.
+        if(!strike&&now<nextPoolImpact&&impact!=ShotEventKind.Pocket)return;
+        string clip=impact switch
+        {
+            ShotEventKind.Pocket=>"pool-pocket.wav",
+            ShotEventKind.Cushion=>"pool-cushion.wav",
+            ShotEventKind.Contact=>"pool-contact.wav",
+            _=>"pool-cue.wav"
+        };
+        PlayGameSound(clip);
+        nextPoolImpact=now+(impact==ShotEventKind.Pocket?150:50);
     }
 
     private void PlayGameSound(string filename)

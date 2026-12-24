@@ -36,7 +36,7 @@ internal sealed partial class TableWindow
         if(match.Aborted) LocalNote("Rack stopped by the simulation.");
         else if(match.State.Winner is int winner) LocalNote($"{LocalPlayer(winner)} won the rack.");
         else if(match.NeedsPlacement) LocalNote($"{LocalPlayer(match.State.Shooter)} has ball in hand.");
-        else if(match.State.PushDecision) LocalNote($"{LocalPlayer(match.State.Shooter)} can accept or return the push-out.");
+        else if(match.State.PushDecision) LocalNote($"{LocalPlayer(match.State.Shooter)} can take the shot or pass it back.");
         else LocalNote($"{LocalPlayer(match.State.Shooter)} to shoot.");
     }
     private void DrawMatchFeed()

@@ -1,6 +1,16 @@
 [CmdletBinding()]
-param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia,[switch]$GuildLarge)
+param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia,[switch]$GuildLarge,[switch]$Pool26,[switch]$All)
 $ErrorActionPreference='Stop'
+if($All){
+    & $PSCommandPath -Relay $Relay -Pool26
+    & $PSCommandPath -Relay $Relay -GuildLarge
+    & $PSCommandPath -Relay $Relay -Trivia
+    & $PSCommandPath -Relay $Relay -Dominion
+    & $PSCommandPath -Relay $Relay -Quips
+    & $PSCommandPath -Relay $Relay -PokerTimer
+    & $PSCommandPath -Relay $Relay
+    return
+}
 $hostTicket=$null
 $sockets=[Collections.Generic.List[Net.WebSockets.ClientWebSocket]]::new()
 $cts=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(75))
@@ -9,7 +19,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large','Flexible-Board')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large','Flexible-Board','Pool26')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -43,6 +53,50 @@ function Get-CheckProperty($object,[string]$name){
     return $null
 }
 try{
+    if($Pool26){
+        $oldRelay='The game server is still missing Poolshark 0.26 support. Let active games finish and check private tables and tournaments as well as the public lobby. Once the relay is idle, run .\Distribute-Poolshark.ps1 -ResumeAfterRelay. Do not skip verification.'
+        try{
+            $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+                name='Pool check 1';title='Temporary pool verification';supportsPool26=$true
+                options=@{game=4;poolPlayers=3;cloth=2;pockets=2}
+            }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+        }catch{
+            # Older relays reject game 4 before returning a ticket. Only on a
+            # definitive 400, ask for a compatible ticket to check capability.
+            # Keep it in hostTicket so the outer finally closes it on any exit.
+            $rejection=$_
+            $response=Get-CheckProperty $_.Exception 'Response'
+            if([int](Get-CheckProperty $response 'StatusCode') -ne 400){throw}
+            try{
+                $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+                    name='Pool check 1';title='Temporary relay version check';supportsPool26=$true
+                    options=@{game=0}
+                }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 20
+            }catch{
+                throw "The three-player pool check returned HTTP 400, and the 8-ball version check failed. $($_.Exception.Message)"
+            }
+            if((Get-CheckProperty $hostTicket 'owner') -eq $true -and !(Get-CheckProperty $hostTicket 'pool26')){throw $oldRelay}
+            # A valid 8-ball ticket never counts as a successful 0.26 test.
+            throw $rejection
+        }
+        if(!(Get-CheckProperty $hostTicket 'pool26')){throw $oldRelay}
+        $a=Open-CheckSocket $hostTicket
+        foreach($number in 2..3){
+            $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
+                name="Pool check $number";supportsPool26=$true
+            }|ConvertTo-Json -Compress) -TimeoutSec 15
+            $null=Open-CheckSocket $peer
+        }
+        do{$frame=Read-CheckFrame $a}until(!$frame.session.waitingForPlayers)
+        if($frame.options.cloth -ne 2 -or $frame.options.pockets -ne 2 -or $frame.state.lives.Count -ne 3){throw 'Unexpected pool settings or roster.'}
+        $body=@{kind='shoot';seq=$frame.seq;angle=0;speed=0.15}|ConvertTo-Json -Compress
+        $bytes=[Text.Encoding]::UTF8.GetBytes($body)
+        $a.SendAsync([ArraySegment[byte]]::new($bytes),[Net.WebSockets.WebSocketMessageType]::Text,$true,$cts.Token).GetAwaiter().GetResult()|Out-Null
+        do{$frame=Read-CheckFrame $a}until($frame.poolShotId -gt 0 -and !$frame.moving)
+        if($frame.state.lives[0] -ne 2 -or $frame.state.shooter -ne 1 -or $frame.statistics[0].shots -ne 1){throw 'The relay did not resolve the opening shot correctly.'}
+        Write-Host 'Verified Last Cue Standing, table settings, turn change and pool statistics.' -ForegroundColor Green
+        return
+    }
     if($GuildLarge){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
             name='Guild check 1';title='Temporary Guild & Gild verification for eight players';supportsBoard=$true;supportsGuild=$true;supportsGuildLarge=$true;

@@ -38,7 +38,7 @@ internal sealed partial class TableWindow
             if(ImGui.Selectable("Hold'em",options.Poker is not null)) options=new MatchOptions(Poker:10);
             if(ImGui.Selectable("Bowling",options.Bowling is not null)) options=new MatchOptions(Bowling:BowlingFormat.Singles2,Break:BreakChoice.Random);
             if(ImGui.Selectable("Darts 501",useDarts)) options=options with
-            {Poker=null,PokerBots=0,Bowling=null,Darts=DartDistance.Regulation,Game=GameKind.EightBall,Skill=Skill.Slop,Doubles=false,ShotClockSeconds=0};
+            {Poker=null,PokerBots=0,Bowling=null,Darts=DartDistance.Regulation,Cloth=default,Pockets=default,Game=GameKind.EightBall,Skill=Skill.Slop,Doubles=false,ShotClockSeconds=0};
             ImGui.EndCombo();
         }
         if(options.Darts is DartDistance distance)
@@ -68,7 +68,7 @@ internal sealed partial class TableWindow
                 ImGui.EndCombo();
             }
         }
-        else PickOptions(ref options);
+        else PickOptions(ref options,tournament);
     }
     private static void PickDartDistance(ref DartDistance selected)
     {

@@ -108,35 +108,11 @@ internal sealed partial class TableWindow
         AccentText("TABLE RULES");
         if(game==0)
         {
-            // On narrow layouts, avoid the inline Game/Skill row used by the match view.
-            if(width>=335*unit)PickOptions(ref createOptions);
-            else
-            {
-                var o=createOptions;
-                ImGui.SetNextItemWidth(100*unit);
-                if(ImGui.BeginCombo("Game",o.GameLabel))
-                {
-                    foreach(var choice in Enum.GetValues<GameKind>())
-                        if(ImGui.Selectable(choice==GameKind.EightBall?"8-ball":"9-ball",choice==o.Game))
-                            o=o with {Game=choice,Skill=Skill.Slop};
-                    ImGui.EndCombo();
-                }
-                if(o.Game==GameKind.EightBall)
-                {
-                    ImGui.SetNextItemWidth(Math.Min(155*unit,width-45*unit));
-                    if(ImGui.BeginCombo("Skill",o.SkillLabel))
-                    {
-                        foreach(var skill in Enum.GetValues<Skill>())
-                            if(ImGui.Selectable((o with {Skill=skill}).SkillLabel,skill==o.Skill))o=o with {Skill=skill};
-                        ImGui.EndCombo();
-                    }
-                }
-                DrawRuleSwitches(ref o);createOptions=o;
-            }
+            PickOptions(ref createOptions);
             bool teams=createOptions.Doubles;
-            if(ImGui.Checkbox("Scotch doubles (2 vs 2)",ref teams))
+            if(!createOptions.PartyPool&&ImGui.Checkbox("Scotch doubles (2 vs 2)",ref teams))
                 createOptions=createOptions with {Doubles=teams,WinnerStays=!teams&&createOptions.WinnerStays};
-            if(!teams)
+            if(!teams&&!createOptions.PartyPool)
             {
                 bool rotation=createOptions.WinnerStays;
                 if(ImGui.Checkbox("Winner stays",ref rotation))createOptions=createOptions with {WinnerStays=rotation};
@@ -194,7 +170,7 @@ internal sealed partial class TableWindow
         var o=createOptions;
         var details=game switch
         {
-            0=>$"{o.GameLabel} · {o.FormatLabel}\n{o.SkillLabel} · {o.EffectiveGuide} guides",
+            0=>$"{o.GameLabel} · {o.FormatLabel}\n{o.SkillLabel} · {o.EffectiveGuide} guides\n{o.Cloth} cloth · {o.Pockets} pockets",
             1=>$"Darts 501 · Double out\n{o.Darts} distance",
             2=>$"Bowling · Ten-pin\n{o.FormatLabel}",
             _=>$"Hold'em · Play chips\n{o.SeatsRequired} seats · {o.PokerBots} bots"

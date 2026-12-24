@@ -53,6 +53,8 @@ public sealed record Physics(double R = .028575, double Mass = .17, double Mu = 
             dw = (slip.UpCross.Unit * (2.5*MuS*G/R)) with { Z = -SpinDown*Math.Sign(w.Z) };
         }
         dv *= dt; dw *= dt;
+        // Sliding friction can bring side spin to rest, but cannot reverse it.
+        if (Math.Abs(dw.Z) >= Math.Abs(w.Z)) dw = dw with { Z = -w.Z };
         var vz = (v+dv).Dot(v)<=0;
         var wz = (w+dw).Dot(w)<=0;
         var halt = (rolling ? vz || wz : vz && wz) && Math.Abs(w.Z)<=Math.Abs(dw.Z);
@@ -94,14 +96,14 @@ public sealed record Physics(double R = .028575, double Mass = .17, double Mu = 
         var c = v.X*ca;
         var a = 3.5/Mass;
         var ecB = (1+e)*(c*Mass);
-        var fac = Math.Sign(v.Y)==Math.Sign(w.Z) ? Math.Cos(Math.Atan2(v.Y,v.X)) : 1;
-        var phi = Math.Atan2(v.Y,v.X);
         var mu = .471-Math.Atan2(Math.Abs(v.Y),v.X)*.241;
-        V Impulse(double px,double py,double pz) => new(px,py,pz);
-        var grip = Impulse(-s.X/a*sa-ecB*ca,s.Y/a,s.X/a*ca-ecB*sa);
-        var slip = Impulse(-mu*ecB*Math.Cos(phi)*ca-ecB*ca,mu*ecB*Math.Sin(phi),mu*ecB*Math.Cos(phi)*ca-ecB*sa);
-        var p = slip+(grip-slip)*fac;
-        // Blend is linear in impulse; applying it before decomposition is equivalent.
+        // Limit the impulse needed to stop sliding at the cushion by the
+        // available friction. The transition depends on contact slip, so a
+        // residual spin crossing zero no longer switches rebound models.
+        var tangent = s * (1/a);
+        double limit = mu*ecB;
+        if (tangent.Length > limit) tangent = tangent.Unit * limit;
+        var p = new V(-tangent.X*sa-ecB*ca,tangent.Y,tangent.X*ca-ecB*sa);
         var dw = new V((-R/Inertia)*p.Y*sa,(R/Inertia)*(p.X*sa-p.Z*ca),(R/Inertia)*p.Y*ca);
         return ((v+p.XY*(1/Mass)).Rotate(-angle),(w+dw).Rotate(-angle));
     }
