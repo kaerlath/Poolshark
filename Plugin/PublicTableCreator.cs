@@ -21,7 +21,7 @@ internal sealed partial class TableWindow
         const string popup="Create a public table";
         if(!ImGui.IsPopupOpen(popup))return;
         float width=MathF.Max(210*unit,MathF.Min(710*unit,ImGui.GetMainViewport().WorkSize.X-42*unit));
-        ImGui.PushStyleColor(ImGuiCol.PopupBg,0xff1e1710);
+        ImGui.PushStyleColor(ImGuiCol.PopupBg,CircuitInk);
         ImGui.PushStyleColor(ImGuiCol.Border,0xff635046);
         ImGui.PushStyleColor(ImGuiCol.FrameBg,0xff34291f);
         if(!ImGui.BeginPopup(popup)){ImGui.PopStyleColor(3);return;}
@@ -38,7 +38,7 @@ internal sealed partial class TableWindow
             for(int i=0;i<PublicGames.Length;i++)
             {
                 if(i%columns!=0)ImGui.SameLine();
-                if(PublicGameTile(i,i==current,new(tile,49*unit),unit)&&i!=current)
+                if(GameCard(i,i==current,tile,unit)&&i!=current)
                 {
                     publicDrafts[current]=createOptions;
                     createOptions=publicDrafts[i]??NewPublicDraft(i);
@@ -71,23 +71,6 @@ internal sealed partial class TableWindow
             if(ImGui.Button("Cancel##create"))ImGui.CloseCurrentPopup();
         }
         finally {ImGui.EndPopup();ImGui.PopStyleColor(3);}
-    }
-
-    private static bool PublicGameTile(int game,bool selected,Vector2 size,float unit)
-    {
-        ImGui.PushID(game);
-        var start=ImGui.GetCursorScreenPos();
-        bool pressed=ImGui.InvisibleButton("##discipline",size);
-        if(ImGui.IsItemFocused()&&ImGui.IsKeyPressed(ImGuiKey.Enter))pressed=true;
-        bool hovered=ImGui.IsItemHovered(),focus=ImGui.IsItemFocused();
-        var dl=ImGui.GetWindowDrawList();
-        dl.AddRectFilled(start,start+size,selected?0xff473626:hovered?0xff3d3024:0xff2d231b,6*unit);
-        dl.AddRect(start,start+size,selected||focus?CircuitCyan:0xff655044,6*unit);
-        var at=start+new Vector2(23,24)*unit;
-        DrawPublicGameMark(dl,game,at,11*unit);
-        dl.AddText(start+new Vector2(42*unit,(size.Y-ImGui.GetTextLineHeight())*.5f),selected?CircuitCyan:0xfff4e8db,PublicGames[game]);
-        ImGui.PopID();
-        return pressed;
     }
 
     private void DrawCreatorFields(int game,float unit)

@@ -6,8 +6,8 @@ namespace Poolshark;
 
 internal sealed partial class TableWindow
 {
-    private const uint CircuitInk=0xff101724, CircuitPanel=0xff1a273a, CircuitEdge=0xff483b2b,
-        CircuitCyan=0xffffea94, CircuitMuted=0xffb6ab97;
+    private const uint CircuitInk=0xff160e08, CircuitPanel=0xff2a1e12, CircuitEdge=0xff554a30,
+        CircuitCyan=0xffe6f26e, CircuitMuted=0xffb6ab97;
     private bool collections,appearanceMode;
     private enum AppearanceCategory { Dice, Cues, Tables }
     private AppearanceCategory appearanceCategory;
@@ -19,6 +19,7 @@ internal sealed partial class TableWindow
 
     private void OpenAppearances()
     {
+        arcade=false;
         if(!appearanceMode)
         {
             inspectedCue=settings.Cue;

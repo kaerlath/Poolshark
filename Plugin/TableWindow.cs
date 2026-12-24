@@ -169,10 +169,10 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         ImGui.PushStyleColor(ImGuiCol.WindowBg,CircuitInk);
         ImGui.PushStyleColor(ImGuiCol.TitleBgActive,CircuitPanel);
         ImGui.PushStyleColor(ImGuiCol.Button,CircuitPanel);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xff705840);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered,0xff55432a);
         ImGui.PushStyleColor(ImGuiCol.FrameBg,CircuitPanel);
-        ImGui.PushStyleColor(ImGuiCol.Header,0xff58452d);
-        ImGui.PushStyleColor(ImGuiCol.HeaderHovered,0xff705840);
+        ImGui.PushStyleColor(ImGuiCol.Header,0xff413020);
+        ImGui.PushStyleColor(ImGuiCol.HeaderHovered,0xff55432a);
         ImGui.PushStyleColor(ImGuiCol.Separator,CircuitEdge);
         bool shown=ImGui.Begin(VersionedWindowTitle,ref open,ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
         try
@@ -180,6 +180,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
             if(!shown) return;
             DrawNavigation(unit);
             DrawConnectionRecovery();
+            if(arcade){DrawEndTable();DrawArcade(unit);return;}
             if(appearanceMode){DrawEndTable();DrawAppearances(unit);return;}
             if(boardMode) { DrawBoardGames(unit); return; }
             if(pokerMode) { DrawPoker(unit); return; }
@@ -523,6 +524,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
 
     private void ConnectSeat(SavedSeat handle,bool resume)
     {
+        arcade=false;
         bool sameTicket=SameRelay(handle.Url,url)&&handle.Table==room&&handle.Token==token;
         var previous=resume&&sameTicket?online.Frame:null;
         url=handle.Url; room=handle.Table; token=handle.Token;
@@ -652,7 +654,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         TableStyle.ArtDeco=>(0xff63732cu,0xff404f18u,0xff333325u,0xff446732u,0xff60844fu),
         TableStyle.Heritage=>(0xff416f42u,0xff2c472bu,0xff303e62u,0xff426940u,0xff66884fu),
         TableStyle.Carbon=>(0xff77644eu,0xff4d3c32u,0xff322b29u,0xff695545u,0xff8d7862u),
-        _=>(0xff426c37u,0xff263f20u,0xff383f3du,0xff3a6745u,0xff5a8a59u)
+        _=>(0xff7b7c08u,0xff464703u,0xff302317u,0xff616207u,0xff989922u)
     };
     private static void PickOptions(ref MatchOptions options,bool tournament=false)
     {
