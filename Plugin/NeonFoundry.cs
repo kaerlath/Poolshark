@@ -65,12 +65,13 @@ internal sealed partial class TableWindow
             ImGui.TextWrapped(Pitch[feature]);
             ImGui.PopTextWrapPos();
             ImGui.Spacing();
+            bool revealBoard=false;
             int idx=modes[feature];
             string Label(int i)=>feature==4?BoardLauncherGames[i].Title:Choices[feature][i];
             int count=feature==4?BoardLauncherGames.Length:Choices[feature].Length;
             ImGui.SetNextItemWidth(Math.Min(230*u,w*.5f-146*u));
             if(ImGui.BeginCombo("##mode",Label(idx))){
-                for(int i=0;i<count;i++)if(ImGui.Selectable(Label(i),idx==i))modes[feature]=i;
+                for(int i=0;i<count;i++)if(ImGui.Selectable(Label(i),idx==i)){modes[feature]=i;revealBoard=feature==4;}
                 ImGui.EndCombo();
             }
             ImGui.SameLine();
@@ -82,6 +83,7 @@ internal sealed partial class TableWindow
                 if(feature==0){ImGui.SameLine();if(ImGui.Button("Practice",new(93*u,30*u)))arcadeRoute="Practice";}
             }
             ImGui.EndDisabled();
+            if(feature==4&&ImGui.Button("Cover & rules",new(162*u,30*u)))revealBoard=true;
             ImGui.EndGroup();
             ImGui.SetCursorScreenPos(new(p.X,end.Y+12*u));
             DisplayHeading("Choose a game");
@@ -105,8 +107,56 @@ internal sealed partial class TableWindow
             }
             ImGui.EndDisabled();
             if(listings.Length==0)ImGui.TextWrapped(refreshing!=null?"Checking for rooms…":lobbyAvailable?"No public rooms yet. Create a table to invite players.":"Relay unavailable. Local games are available.");
+            if(feature==4)DrawArcadeBoardPreview(u,revealBoard);
         }finally{ImGui.EndChild();}
     }
+    private void DrawArcadeBoardPreview(float u,bool reveal)
+    {
+        ImGui.Spacing();
+        ImGui.Separator();
+        DisplayHeading("Board game preview");
+        if(reveal)ImGui.SetScrollHereY(0);
+        ImGui.PushID("boardPreview");
+        int count=BoardLauncherGames.Length;
+        if(ImGui.Button("Previous"))modes[4]=(modes[4]+count-1)%count;
+        ImGui.SameLine();
+        if(ImGui.Button("Next"))modes[4]=(modes[4]+1)%count;
+        ImGui.SameLine();
+        ImGui.TextColored(Neon[4],$"{modes[4]+1} / {count}");
+        ImGui.SameLine();
+        if(ImGui.Button("Back to games"))ImGui.SetScrollY(0);
+        ImGui.Spacing();
+
+        var selected=BoardLauncherGames[modes[4]];
+        void Details()
+        {
+            using(fonts.Readable?.Push())DrawBoardOverview(selected);
+            ImGui.Spacing();
+            ImGui.BeginDisabled(game.Active&&!onlineMode||LobbyBusy);
+            if(CyanButton("Play now",new(154*u,38*u)))LaunchFeature(false);
+            ImGui.EndDisabled();
+        }
+
+        float width=ImGui.GetContentRegionAvail().X;
+        if(width>=560*u&&ImGui.BeginTable("##coverRules",2,ImGuiTableFlags.SizingStretchProp))
+        {
+            ImGui.TableSetupColumn("Cover",ImGuiTableColumnFlags.WidthFixed,Math.Min(500*u,width*.44f));
+            ImGui.TableSetupColumn("Rules",ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableNextColumn();
+            DrawBoardCover(selected,u);
+            ImGui.TableNextColumn();
+            ImGui.TableSetBgColor(ImGuiTableBgTarget.CellBg,CircuitPanel);
+            Details();
+            ImGui.EndTable();
+        }
+        else
+        {
+            DrawBoardCover(selected,u);
+            Details();
+        }
+        ImGui.PopID();
+    }
+
     private void LaunchFeature(bool host)
     {
         int i=modes[feature];
