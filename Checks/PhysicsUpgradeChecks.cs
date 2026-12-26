@@ -139,8 +139,42 @@ static class PhysicsUpgradeChecks
         }
     }
 
+    private static void CheckBreakAndSideWells()
+    {
+        foreach(var kind in Enum.GetValues<GameKind>())
+        foreach(double angle in new[]{0,.004,-.009,.015})
+        {
+            var table=new Practice();
+            table.Rack(kind,1);
+            var starts=table.Balls.Select(b=>b.Position).ToArray();
+            var preview=table.CopyLayout();
+            Check(table.Shoot(angle,5,default)&&preview.Shoot(angle,5,default)&&
+                preview.Cue.Velocity==table.Cue.Velocity,"Break preview matches accepted stroke");
+            while(table.Active)table.Step();
+            int spread=table.Balls.Where((b,i)=>i>0&&(b.Pocketed||(b.Position-starts[i]).Length>.25)).Count();
+            Check(!table.TimedOut && spread>=6,$"{kind} break spread {spread}");
+            if(!table.Cue.Pocketed)
+                Check(table.Shoot(0,5,default)&&table.Cue.Velocity.Length<=5,"No extra speed after opening stroke");
+        }
+        foreach(var size in Enum.GetValues<PocketSize>())
+        foreach(int pocket in new[]{1,4})
+        foreach(double speed in new[]{.35,1.5,5.0})
+        {
+            double sign=pocket==1?1:-1;
+            var center=Practice.Pockets[pocket];
+            var t=EmptyTable(center+new V(0,sign*.15));
+            t.ConfigureConditions(ClothSpeed.Standard,size);
+            Check(t.FirstBoundary(center+new V(-.028,sign*.01),center+new V(.028,sign*.01),
+                out _,out _,out int hit)&&hit==pocket,"Crossing the exposed well must drop");
+            Check(t.Shoot(-sign*Math.PI/2,speed,default),"Side approach accepted");
+            while(t.Active)t.Step();
+            Check(t.Cue.Pocketed&&t.Events.Count==1&&t.Events[0].Other==pocket,"Clean side entry without rattling");
+        }
+    }
+
     public static void Run()
     {
+        CheckBreakAndSideWells();
         CheckEvents();
         CheckCushions();
         CheckConditions();

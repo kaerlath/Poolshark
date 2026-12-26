@@ -9,7 +9,7 @@ internal sealed partial class TableWindow
     private sealed record BoardLauncherGame(BoardGameKind Kind,string Title,string Cover,string Description,
         string Players,string[] Rules);
 
-    private static readonly BoardLauncherGame[] BoardLauncherGames=
+    private static readonly BoardLauncherGame[] BoardTitles=
     [
         new(BoardGameKind.FiveDice,"Five Dice","five-dice.png",
             "Build scoring combinations with five dice. Decide what to keep now and which categories to save for later.",
@@ -137,6 +137,12 @@ internal sealed partial class TableWindow
             return;
         }
 
+        if(BoardGame.IsCardGame(game.Kind)){
+            var pos=ImGui.GetCursorScreenPos();
+            NeonImage(3,pos,new(size,size*.5f));ImGui.Dummy(new(size,size*.5f));
+            CardStrip(game.Kind switch{BoardGameKind.Blackjack=>[12,24],BoardGameKind.GoFish=>[10,23,36,49],_=>[11,25]},unit);
+            return;
+        }
         if(game.Kind==BoardGameKind.Quips){DrawQuipCover(size,unit);return;}
         DisplayHeading(game.Title);
         ImGui.TextDisabled("Loading cover…");
@@ -170,6 +176,7 @@ internal sealed partial class TableWindow
                 if(ImGui.Selectable(skill.ToString(),skill==boardBotSkill))boardBotSkill=skill;
             ImGui.EndCombo();
         }
+        if(selectedBoardGame==BoardGameKind.Blackjack&&ImGui.Button("Solo against dealer")){StartBoardGame(true,1);return;}
         if(CyanButton("Play against computer")){StartBoardGame(true);return;}
         if(ImGui.Button(selectedBoardGame==BoardGameKind.FiveDice?"Solo practice":"Local pass-and-play"))
         {StartBoardGame(false);return;}

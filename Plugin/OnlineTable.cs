@@ -76,6 +76,7 @@ internal sealed class OnlineTable : IDisposable
         current.Socket.Options.SetRequestHeader("X-Poolshark-Quips","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Dominion","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Guild-Large","1");
+        current.Socket.Options.SetRequestHeader("X-Poolshark-Cards29","1");
         current.Socket.Options.SetRequestHeader("X-Poolshark-Flexible-Board","1");
         if(resume) current.Socket.Options.SetRequestHeader("X-Poolshark-Resume","1");
         if(displayName?.Trim() is {Length:>0 and <=64} name)

@@ -32,7 +32,7 @@ internal sealed partial class TableWindow
 
     private void DrawBoardGames(float unit,TableFrame? live=null)
     {
-        DisplayHeading("BOARD GAMES  /  AFTER HOURS");
+        DisplayHeading(BoardGame.IsCardGame(live?.Board?.Kind??selectedBoardGame)?"CARD GAMES  /  AFTER HOURS":"BOARD GAMES  /  AFTER HOURS");
         if(live is null)
         {
             DrawBoardGameTabs(unit);
@@ -55,7 +55,7 @@ internal sealed partial class TableWindow
         if(state.Rolls==0)boardHeld=0;
         int resultViewer=state.CompletedViewer??viewer;
         string Player(int seat)=>state.CompletedPlayers is { } names?names[seat]:live is null?(localBoardBots?(seat==0?"You":$"CPU {seat}"):$"Player {seat+1}"):SeatName(live,seat,true);
-        const string heading="CROSSWORD TILES";
+        string heading=state.CardTable==null?"CROSSWORD TILES":CardTitles.First(g=>g.Kind==state.Kind).Title;
         if(!BoardGame.IsNewClassic(state.Kind)&&state.Kind is not (BoardGameKind.FiveDice or BoardGameKind.ColorMatch or BoardGameKind.Mystery or BoardGameKind.Guild or BoardGameKind.Skyline or BoardGameKind.BrightTrial or BoardGameKind.Quips or BoardGameKind.Dominion))AccentText(heading);
         bool waiting=live?.Session?.WaitingForPlayers==true;
         long now=Environment.TickCount64;
@@ -179,7 +179,8 @@ internal sealed partial class TableWindow
                 if(ImGui.Button($"Reveal {Player(viewer)}'s private view"))boardLocalRevealed=true;
                 canAct=false;
             }
-            if(state.Kind is BoardGameKind.Airship or BoardGameKind.Phantom)DrawNewClassic(state,viewer,canAct,unit,gameKey,Player,Act);
+            if(state.CardTable!=null)DrawCards(state,viewer,canAct,unit,Player,Act);
+            else if(state.Kind is BoardGameKind.Airship or BoardGameKind.Phantom)DrawNewClassic(state,viewer,canAct,unit,gameKey,Player,Act);
             else if(state.Kind==BoardGameKind.CrosswordTiles)DrawCrosswordTiles(state,canAct,unit,Act);
             else if(state.Kind==BoardGameKind.Skyline)DrawSkyline(state,viewer,canAct,unit,Player,Act);
 

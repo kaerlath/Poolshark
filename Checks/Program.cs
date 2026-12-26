@@ -3,6 +3,7 @@ using System.Text.Json;
 using Poolshark.Core;
 
 if(args is ["relay",var address,var admin]) { await RelayChecks.Run(address,admin); return; }
+if(args is ["cards"]){CardChecks.Run();return;}
 if(args is ["pool-playthrough"]) { PoolUpgradeChecks.PlayThrough(); return; }
 if(args is ["pool-upgrade"])
 {
@@ -227,9 +228,25 @@ static ShotEvent Pot(int ball) => new(3,ShotEventKind.Pocket,ball);
 var rack=Enumerable.Range(1,15).ToHashSet();
 var open=new EightBallState(EightBallPhase.OpenTable,0,BallGroup.Open);
 var assigned=new EightBallState(EightBallPhase.Assigned,0,BallGroup.Solids);
+foreach(var level in Enum.GetValues<Skill>())
+foreach(bool doubles in new[]{false,true})
+foreach(int firstId in rack)
+{
+    var opts=new MatchOptions(Game:GameKind.EightBall,Skill:level,Doubles:doubles);
+    foreach(var shot in new ShotEvent[][] {
+        [Hit(firstId),Rail(2),Rail(3),Rail(4),Rail(5)],
+        [Hit(firstId),Pot(12)] })
+    {
+        var ruling=PoolVariants.Resolve(opts,EightBallState.New,rack,shot);
+        Require(ruling.Foul==Foul.None && !ruling.State.BallInHand && ruling.State.Phase==EightBallPhase.OpenTable,
+            $"8-ball break may hit {firstId} first ({level}, doubles={doubles})");
+    }
+}
+Console.WriteLine("PASS any first ball on legal 8-ball breaks across all skill levels and doubles");
+Require(EightBall.Resolve(EightBallState.New,rack,[Hit(13)],skill:Skill.Slop).Foul==Foul.None,"Slop allows a dry break with contact");
 var legalBreak=EightBall.Resolve(EightBallState.New,rack,[Hit(1),Rail(1),Rail(2),Rail(3),Rail(4)]);
 Require(legalBreak is { Foul:Foul.None,State:{ Phase:EightBallPhase.OpenTable,Shooter:1 } },"four distinct rails legal on break");
-Require(EightBall.Resolve(EightBallState.New,rack,[Hit(1),Rail(1),Rail(1),Rail(1),Rail(1)]).Foul==Foul.IllegalBreak,"duplicate rails do not count");
+Require(EightBall.Resolve(EightBallState.New,rack,[Hit(1),Rail(1),Rail(1),Rail(1),Rail(1)],skill:Skill.CallEightPocket).Foul==Foul.IllegalBreak,"duplicate rails do not count");
 Require(EightBall.Resolve(EightBallState.New,rack,[Hit(1),Pot(8)]).RespotEight,"eight respots on break");
 Require(EightBall.Resolve(open,rack,[Hit(11),Pot(11)]).State.SeatZero==BallGroup.Stripes,"group assignment");
 Require(EightBall.Resolve(open with {Shooter=1},rack,[Hit(2),Pot(2)]).State is { SeatZero:BallGroup.Stripes,Shooter:1 },"other seat gets opposite group");

@@ -61,7 +61,7 @@ internal sealed partial class TableWindow
                 if(eventOptions.Poker is not null)
                 {
                     ImGui.SliderInt("Entrants",ref eventSize,2,50);
-                    ImGui.TextDisabled("Freezeout · 2,000 chips each · final table at ten");
+                    ImGui.TextDisabled($"Freezeout · 2,000 chips each · final table at {eventOptions.Variant.Limit()}");
                 }
                 else
                 {

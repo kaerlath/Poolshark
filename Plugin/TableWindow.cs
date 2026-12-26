@@ -602,7 +602,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         if(f.Session?.WaitingForPlayers==true) return prefix+"Waiting for seats";
         var turn=SeatName(f,ShooterSeat(f));
         var status=f.Moving?" shooting":f.State.PushDecision?" / Take shot or pass back":
-            f.NeedsPlacement?(f.State.Phase==EightBallPhase.Break?" / Place behind the head string":$" / Ball in hand ({f.Foul})"):
+            f.NeedsPlacement?(f.State.Phase==EightBallPhase.Break?" / Place behind the head string":$" / Ball in hand ({FeedText.FoulLabel(f.Foul??Foul.None)})"):
             f.State.Phase==EightBallPhase.Break?" / Break":f.Options.PartyPool?" / To shoot":f.Options.RotationPool?
                 $" / Fouls P1 {f.State.FoulsZero}, P2 {f.State.FoulsOne}":$" / {f.State.Group}";
         return prefix+turn+status;
@@ -616,7 +616,7 @@ internal sealed partial class TableWindow(PoolsharkConfig settings,Action saveSe
         if(game.Active) return $"{LocalPlayer(s.Shooter)}  /  Shot in motion";
         if(ComputerTurn) return computerAim is null?$"{LocalPlayer(s.Shooter)} is thinking…":$"{LocalPlayer(s.Shooter)} is aiming…";
         var player=$"{LocalPlayer(s.Shooter)}  /  {(s.Phase==EightBallPhase.Break?"Break":Options.Game==GameKind.EightBall?s.Group.ToString():Options.GameLabel)}";
-        if(match.NeedsPlacement) return $"{player}  /  {(s.Phase==EightBallPhase.Break?"Place behind the head string":$"Ball in hand ({match.LastRuling?.Foul})")}";
+        if(match.NeedsPlacement) return $"{player}  /  {(s.Phase==EightBallPhase.Break?"Place behind the head string":$"Ball in hand ({FeedText.FoulLabel(match.LastRuling?.Foul??Foul.None)})")}";
         return $"{player}  /  {(s.PushDecision?"Take the shot or pass it back":"Click to lock; Fine Aim to trim")}";
     }
 

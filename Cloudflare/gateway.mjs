@@ -26,6 +26,8 @@ async function equal(a, b) {
 
 export async function route(request, env) {
   const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/ready" && env.POOLSHARK_PUBLIC_LOBBY === "true")
+    return env.POOLSHARK_HOST.getByName("private-relay-v1").fetch(new Request(request.url,{method:"POST"}));
   if (request.method === "GET" && pathname === "/health")
     return reply({ protocol: "poolshark.v4", scope: "edge", configured: (env.POOLSHARK_ADMIN_KEY?.length ?? 0) >= 32 });
 

@@ -2,6 +2,21 @@
 param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia,[switch]$GuildLarge,[switch]$Pool26,[switch]$All)
 $ErrorActionPreference='Stop'
 if($All){
+    if(([uri]$Relay).Host -eq 'poolshark-relay.kaerlath.workers.dev'){
+        for($attempt=1;$attempt -le 4;$attempt++){
+            try{
+                $status=Invoke-RestMethod -Method Post -Uri "$Relay/ready" -TimeoutSec 40
+                if($status.protocol -ne 'poolshark.v4' -or !$status.build){throw 'No server build returned.'}
+                Write-Host "Running game server build $($status.build)"
+                if($status.build -eq '0.29.0.0'){break}
+                throw "Expected 0.29.0.0 but found $($status.build)."
+            }catch{
+                Write-Warning "Server startup check $attempt of 4 failed. $($_.Exception.Message) $($_.ErrorDetails)"
+                if($attempt -eq 4){throw}
+                Start-Sleep -Seconds (5*$attempt)
+            }
+        }
+    }
     & $PSCommandPath -Relay $Relay -Pool26
     & $PSCommandPath -Relay $Relay -GuildLarge
     & $PSCommandPath -Relay $Relay -Trivia
@@ -19,7 +34,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large','Flexible-Board','Pool26')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large','Flexible-Board','Pool26','Cards29')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -80,6 +95,7 @@ try{
             throw $rejection
         }
         if(!(Get-CheckProperty $hostTicket 'pool26')){throw $oldRelay}
+        if(!(Get-CheckProperty $hostTicket 'cards29')){throw 'The running server is older than 0.29. Finish tables and tournaments and retry with -ResumeAfterRelay.'}
         $a=Open-CheckSocket $hostTicket
         foreach($number in 2..3){
             $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
@@ -219,15 +235,19 @@ try{
     }
     if($PokerTimer){
         $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
-            name='Poker timer check A';title='Temporary poker timer verification';supportsPoker=$true;
-            options=@{poker=2}
+            name='Poker timer check A';title='Temporary poker timer verification';supportsPoker=$true;supportsCards29=$true;
+            options=@{poker=2;variant=3}
         }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
         $peer=Invoke-RestMethod -Method Post -Uri "$Relay/lobby/$($hostTicket.code)/join" -ContentType 'application/json' -Body (@{
-            name='Poker timer check B';supportsPoker=$true
+            name='Poker timer check B';supportsPoker=$true;supportsCards29=$true
         }|ConvertTo-Json -Compress) -TimeoutSec 15
         $a=Open-CheckSocket $hostTicket
         $b=Open-CheckSocket $peer
         do{$frame=Read-CheckFrame $a;$poker=Get-CheckProperty $frame "poker"}until($poker -and $poker.hand -gt 0 -and $poker.actor -ge 0)
+        if($poker.variant -ne 3 -or $poker.hole.Count -ne 3){throw 'Expected Seven Card Stud opening deal.'}
+        foreach($seat in $poker.seats){
+            if($seat -and ($seat.revealed.Count -ne 3 -or $seat.revealed[0] -ne -1 -or $seat.revealed[1] -ne -1 -or $seat.revealed[2] -lt 0)){throw 'Stud visibility check failed.'}
+        }
         $first=Get-CheckProperty $poker "actionMs"
         do{$frame=Read-CheckFrame $b;$poker=Get-CheckProperty $frame "poker"}until($poker -and $poker.hand -gt 0 -and $poker.actor -ge 0)
         $second=Get-CheckProperty $poker "actionMs"

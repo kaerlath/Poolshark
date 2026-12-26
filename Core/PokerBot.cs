@@ -4,6 +4,22 @@ public static class PokerBot
 {
     public static (PokerMove Move,int Target) Choose(PokerView view,ComputerSkill skill,Random rng)
     {
+        if(view.Variant!=PokerGame.Holdem&&view.Hole is {} hand){
+            var groups=hand.GroupBy(c=>c%13).OrderByDescending(g=>g.Count()).ToArray();
+            if(view.Street==PokerStreet.Exchange){
+                int mask=0;
+                if(PokerRank.Best(hand)>>20<4){
+                    foreach(int i in Enumerable.Range(0,5).Where(i=>groups.Single(g=>g.Key==hand[i]%13).Count()==1)
+                        .OrderBy(i=>skill==ComputerSkill.Beginner?rng.Next():hand[i]%13).Take(3))mask|=1<<i;
+                }
+                return (PokerMove.Exchange,mask);
+            }
+            int worth=hand.Length>=5?PokerRank.Best(hand.Concat(view.Board).ToArray())>>20:groups[0].Count()-1;
+            if(view.MinRaiseTo<=view.MaxRaiseTo&&view.MaxRaiseTo>0&&rng.NextDouble()<(worth>=2?.45:worth==1?.16:.04))
+                return (PokerMove.RaiseTo,view.MinRaiseTo);
+            if(view.ToCall==0)return (PokerMove.Check,0);
+            return (view.ToCall>view.Pot/(skill==ComputerSkill.Advanced?4:2)&&worth==0?PokerMove.Fold:PokerMove.Call,0);
+        }
         if(view.Hole is not {Length:2} hole||view.Actor<0)return (PokerMove.Fold,0);
         int a=hole[0]%13,b=hole[1]%13;
         double strength=.12+.36*Math.Max(a,b)/12+.18*Math.Min(a,b)/12+(a==b?.24:0)+(hole[0]/13==hole[1]/13?.07:0);

@@ -50,7 +50,7 @@ public static class EightBall
             // Call-every-ball uses a free break. A scratch still grants ball in hand,
             // but lack of a call, a miss or a dry spread does not.
             if(skill==Skill.CallBallAndPocket && foul!=Foul.Scratch) foul=Foul.None;
-            if(skill!=Skill.CallBallAndPocket && foul==Foul.None && !objectPocket &&
+            if(skill==Skill.CallEightPocket && foul==Foul.None && !objectPocket &&
                 after.Where(e=>e.Kind==ShotEventKind.Cushion && e.Ball!=0).Select(e=>e.Ball).Distinct().Count()<4)
                 foul=Foul.IllegalBreak;
             var next=foul==Foul.None && objectPocket?s.Shooter:opponent;

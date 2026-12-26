@@ -5,6 +5,7 @@ public sealed partial class BoardGame
     public BoardMove ChooseBotMove(ComputerSkill skill,Random random)
     {
         if(finished)throw new InvalidOperationException("The game is over.");
+        if(IsCardGame(kind))return CardBot(skill,random);
         return kind switch
         {
             BoardGameKind.Dominion=>ChooseDominionMove(skill,random),

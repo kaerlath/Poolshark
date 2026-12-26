@@ -49,6 +49,7 @@ internal sealed partial class Tournaments(ConcurrentDictionary<string,Room> room
         var name=Clean(input.Name,64);
         var title=Clean(input.Title,48);
         if(input.Options.PartyPool)return Results.BadRequest(new {error="Pool tournaments require a head-to-head game."});
+        if(input.Options.RequiresCards&&!input.SupportsCards29)return Results.Conflict(new {error="Update Poolshark to play these card games."});
         if(input.Options.RequiresPoolUpdate&&!input.SupportsPool26)return Results.Conflict(new {error="Update Poolshark to host this pool tournament."});
         if(name is null||title is null||(input.Options.Poker is not null?input.Size is <2 or >50||!input.SupportsPoker:input.Size is not (4 or 8 or 16))||!Enum.IsDefined(input.Format)||!input.Options.Valid||input.Options.Doubles||input.Options.PokerBots!=0||input.Options.BoardGame is not null||input.Options.WinnerStays||input.Options.Bowling is { } bowl&&(bowl!=BowlingFormat.Singles2||!input.SupportsBowling))
             return Results.BadRequest();
@@ -61,7 +62,7 @@ internal sealed partial class Tournaments(ConcurrentDictionary<string,Room> room
             e.Organizer=player.Token;
             e.Players.Add(player);
             events.Add(e.Code,e);
-            return Results.Ok(new TournamentTicket(e.Code,player.Token,true,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null,e.Request.Options.Poker is not null,Pool26:true));
+            return Results.Ok(new TournamentTicket(e.Code,player.Token,true,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null,e.Request.Options.Poker is not null,Pool26:true,Cards29:true));
         }
     }
     public IResult Enter(string code,TournamentRequest input)
@@ -72,7 +73,8 @@ internal sealed partial class Tournaments(ConcurrentDictionary<string,Room> room
         {
             Advance();
             if(!events.TryGetValue(code,out var e)||e.Cancelled) return Results.NotFound();
-            if(e.Request.Options.RequiresPoolUpdate&&!input.SupportsPool26)return Results.Conflict(new {error="Update Poolshark to join this pool tournament."});
+            if(e.Request.Options.RequiresCards&&!input.SupportsCards29)return Results.Conflict(new {error="Update Poolshark to play these card games."});
+        if(e.Request.Options.RequiresPoolUpdate&&!input.SupportsPool26)return Results.Conflict(new {error="Update Poolshark to join this pool tournament."});
             if(e.Request.Options.Poker is not null&&!input.SupportsPoker) return Results.Conflict();
             if(e.Request.Options.Bowling is not null&&!input.SupportsBowling) return Results.Conflict();
             if(e.Request.Options.Darts is not null&&!input.SupportsDarts) return Results.Conflict();
@@ -89,7 +91,7 @@ internal sealed partial class Tournaments(ConcurrentDictionary<string,Room> room
                 if(e.Request.Options.Poker is null)e.Bracket=new(e.Request.Size,e.Request.Format);
                 Advance();
             }
-            return Results.Ok(new TournamentTicket(e.Code,entrant.Token,false,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null,e.Request.Options.Poker is not null,Pool26:true));
+            return Results.Ok(new TournamentTicket(e.Code,entrant.Token,false,e.Request.Options.Darts is not null,e.Request.Options.Bowling is not null,e.Request.Options.Poker is not null,Pool26:true,Cards29:true));
         }
     }
     public IResult Get(string code,string? auth)

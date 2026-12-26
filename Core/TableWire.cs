@@ -19,12 +19,12 @@ public sealed record RelayAction(string Kind,long Seq,double Angle=0,double Spee
 public sealed record PokerAction(PokerMove Move,int Target=0);
 
 public sealed record LobbyTable(string Code,string Title,int Seats,int Viewers,MatchOptions Options=default,int[]? TeamSeats=null,bool Tournament=false,bool? AcceptingPlayers=null,int? BoardCapacity=null);
-public sealed record LobbyRequest(string Name,string? Title=null,bool Spectate=false,MatchOptions Options=default,CueStyle Cue=CueStyle.Maple,int? Team=null,bool SupportsRotation=false,bool SupportsDarts=false,bool SupportsBowling=false,bool SupportsPoker=false,bool SupportsBoard=false,bool SupportsColorMatch=false,bool SupportsMysteryTravel=false,bool SupportsGuild=false,bool SupportsSkylineTrial=false,bool SupportsClassicGames=false,bool SupportsWyrmAdventure=false,bool SupportsQuips=false,bool SupportsDominion=false,bool SupportsGuildLarge=false,bool SupportsFlexibleBoardLobby=false,bool SupportsPool26=false)
+public sealed record LobbyRequest(string Name,string? Title=null,bool Spectate=false,MatchOptions Options=default,CueStyle Cue=CueStyle.Maple,int? Team=null,bool SupportsRotation=false,bool SupportsDarts=false,bool SupportsBowling=false,bool SupportsPoker=false,bool SupportsBoard=false,bool SupportsColorMatch=false,bool SupportsMysteryTravel=false,bool SupportsGuild=false,bool SupportsSkylineTrial=false,bool SupportsClassicGames=false,bool SupportsWyrmAdventure=false,bool SupportsQuips=false,bool SupportsDominion=false,bool SupportsGuildLarge=false,bool SupportsFlexibleBoardLobby=false,bool SupportsPool26=false,bool SupportsCards29=false)
 {
     public const int MaxNameLength=96;
     public const int MaxTitleLength=80;
 }
-public sealed record GuestTicket(string Code,string GuestId,string Token,int Seat,bool Owner=false,bool Darts=false,bool Bowling=false,bool Poker=false,bool Board=false,bool FlexibleBoardLobby=false,bool Pool26=false);
+public sealed record GuestTicket(string Code,string GuestId,string Token,int Seat,bool Owner=false,bool Darts=false,bool Bowling=false,bool Poker=false,bool Board=false,bool FlexibleBoardLobby=false,bool Pool26=false,bool Cards29=false);
 public sealed record GuestPresence(string GuestId,string Name,int Seat,bool Connected,CueStyle Cue=CueStyle.Maple);
 public sealed record ShotClockFrame(int SecondsLeft,int PlayerOneTimeouts,int PlayerTwoTimeouts,int? LastTimedOutSeat,bool Running);
 public sealed record AimFrame(int Seat,double Angle,double Speed,double Elevation,CueStyle Cue);

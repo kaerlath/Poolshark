@@ -5,7 +5,7 @@ using Poolshark.Core;
 namespace Poolshark;
 internal sealed partial class TableWindow
 {
-    private static readonly string[] PublicGames=["Pool","Darts","Bowling","Hold'em"];
+    private static readonly string[] PublicGames=["Pool","Darts","Bowling","Poker"];
     private readonly MatchOptions?[] publicDrafts=new MatchOptions?[4];
     private static int Discipline(MatchOptions o)=>o.Poker is not null?3:o.Bowling is not null?2:o.Darts is not null?1:0;
     private static MatchOptions NewPublicDraft(int game)=>game switch
@@ -127,9 +127,11 @@ internal sealed partial class TableWindow
         }
         else
         {
-            int cap=createOptions.Poker!.Value,bots=createOptions.PokerBots;
+            var variant=PickPoker(createOptions.Variant);
+            int cap=Math.Min(createOptions.Poker!.Value,variant.Limit()),bots=Math.Min(createOptions.PokerBots,cap-1);
+            createOptions=createOptions with {Variant=variant};
             ImGui.SetNextItemWidth(105*unit);
-            if(ImGui.SliderInt("Max seats",ref cap,2,10))bots=Math.Min(bots,cap-1);
+            if(ImGui.SliderInt("Max seats",ref cap,2,variant.Limit()))bots=Math.Min(bots,cap-1);
             ImGui.SetNextItemWidth(105*unit);
             ImGui.SliderInt("Online bots",ref bots,0,cap-1);
             createOptions=createOptions with {Poker=cap,PokerBots=bots};
@@ -156,7 +158,7 @@ internal sealed partial class TableWindow
             0=>$"{o.GameLabel} · {o.FormatLabel}\n{o.SkillLabel} · {o.EffectiveGuide} guides\n{o.Cloth} cloth · {o.Pockets} pockets",
             1=>$"Darts 501 · Double out\n{o.Darts} distance",
             2=>$"Bowling · Ten-pin\n{o.FormatLabel}",
-            _=>$"Hold'em · Play chips\n{o.SeatsRequired} seats · {o.PokerBots} bots"
+            _=>$"{o.Variant.Title()} · Play chips\n{o.SeatsRequired} seats · {o.PokerBots} bots"
         };
         ImGui.TextWrapped(details);
     }

@@ -107,3 +107,14 @@ test("heartbeat reaches the running relay only with a valid-shaped ticket", asyn
   assert.equal(forwarded.length,1);
   assert.equal(forwarded[0].headers.get("Authorization"),"Bearer "+validTicket);
 });
+
+test("readiness sends an empty POST without credentials to the public host", async()=>{
+  const {env,forwarded}=setup();
+  const req=incoming("/ready",{method:"POST",headers:{Authorization:"test"},body:"ignored"});
+  assert.equal((await route(req,env)).status,404);
+  await route(req,{...env,POOLSHARK_PUBLIC_LOBBY:"true"});
+  assert.equal(forwarded.length,1);
+  assert.equal(forwarded[0].method,"POST");
+  assert.equal(forwarded[0].headers.has("Authorization"),false);
+  assert.equal(forwarded[0].body,null);
+});

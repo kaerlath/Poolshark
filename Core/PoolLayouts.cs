@@ -7,6 +7,7 @@ public sealed partial class Practice
 
     private void ResetLayout()
     {
+        freshRack=false;
         RackId++;
         events.Clear();
         sunk.Clear();
@@ -72,6 +73,7 @@ public sealed partial class Practice
 
     private void CopyBalls(Practice source)
     {
+        freshRack=source.freshRack;
         balls.Clear();
         foreach(var ball in source.Balls)
             balls.Add(new Ball(ball.Id,ball.Position){Pocketed=ball.Pocketed,Orientation=ball.Orientation});
@@ -87,6 +89,7 @@ public sealed partial class Practice
             if(!CanPlace(ball,p))return false;
             ball.Position=p;
         }
+        freshRack=false;
         ball.Pocketed=location is null;
         ball.Spin=ball.Velocity=default;
         ball.Rolling=false;

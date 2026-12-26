@@ -8,20 +8,21 @@ internal sealed partial class TableWindow
     private bool arcade=true, arcadeLoaded;
     private int feature;
     private string? arcadeRoute;
-    private readonly int[] modes=[2,1,0,2,0];
-    private static readonly string[] Games=["Pool","Darts","Bowling","Hold'em","Board Games"];
-    private static readonly uint[] Neon=[0xffdae536,0xff5974ff,0xffff8ba4,0xff57b9ff,0xff66d88c];
+    private readonly int[] modes=[2,1,0,0,0,0];
+    private static readonly string[] Games=["Pool","Darts","Bowling","Poker","Board Games","Card Games"];
+    private static readonly uint[] Neon=[0xffdae536,0xff5974ff,0xffff8ba4,0xff57b9ff,0xff66d88c,0xffadb6ff];
     private static readonly string[] Pitch=[
         "Line up a precision shot or put three lives on the line in Last Cue Standing.",
         "Aim for the treble ring. Choose your throwing distance and practice your release.",
         "Choose a release point, dial in the hook and chase a perfect game.",
         "Take a seat at the poker table. Play the board or bluff your way to the pot.",
-        "Gather your party for a quick round of dice, a trivia challenge or a night of strategy."];
+        "Gather your party for a quick round of dice, a trivia challenge or a night of strategy.","Take on the dealer, collect books of matching cards or challenge your friends to War."];
     private static readonly string[][] Choices=[
         ["8-ball","9-ball","10-ball","Cutthroat","Last Cue Standing"],
-        ["Short","Regulation","Long"],["Singles","2 vs 2","4 vs 4"],["Heads up","6 seats","10 seats"]];
+        ["Short","Regulation","Long"],["Singles","2 vs 2","4 vs 4"],Enum.GetValues<PokerGame>().Select(v=>v.Title()).ToArray()];
     private void NeonImage(int i,Vector2 p,Vector2 size)
     {
+        if(i==5)i=3;
         var image=textures.GetFromFile(Path.Combine(assetDirectory,"ClassicArt",$"Neon{i}.png")).GetWrapOrDefault();
         if(image!=null)ImGui.GetWindowDrawList().AddImage(image.Handle,p,p+size);
     }
@@ -59,7 +60,7 @@ internal sealed partial class TableWindow
             float inset=22*u;
             ImGui.SetCursorScreenPos(p+new Vector2(inset,Math.Max(15*u,(h-175*u)*.5f)));
             ImGui.BeginGroup();
-            ImGui.TextColored(Neon[feature],"AFTER HOURS   /   "+(feature==4?"GAME NIGHTS":"GAME SELECT"));
+            ImGui.TextColored(Neon[feature],"AFTER HOURS   /   "+(feature>=4?"GAME NIGHTS":"GAME SELECT"));
             using(fonts.Banner?.Push())ImGui.TextUnformatted(feature==0?"Pool hall":Games[feature]);
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX()+w*.51f-inset);
             ImGui.TextWrapped(Pitch[feature]);
@@ -67,11 +68,11 @@ internal sealed partial class TableWindow
             ImGui.Spacing();
             bool revealBoard=false;
             int idx=modes[feature];
-            string Label(int i)=>feature==4?BoardLauncherGames[i].Title:Choices[feature][i];
-            int count=feature==4?BoardLauncherGames.Length:Choices[feature].Length;
+            string Label(int i)=>feature>=4?FeaturedGames[i].Title:Choices[feature][i];
+            int count=feature>=4?FeaturedGames.Length:Choices[feature].Length;
             ImGui.SetNextItemWidth(Math.Min(230*u,w*.5f-146*u));
             if(ImGui.BeginCombo("##mode",Label(idx))){
-                for(int i=0;i<count;i++)if(ImGui.Selectable(Label(i),idx==i)){modes[feature]=i;revealBoard=feature==4;}
+                for(int i=0;i<count;i++)if(ImGui.Selectable(Label(i),idx==i)){modes[feature]=i;revealBoard=feature>=4;}
                 ImGui.EndCombo();
             }
             ImGui.SameLine();
@@ -83,14 +84,14 @@ internal sealed partial class TableWindow
                 if(feature==0){ImGui.SameLine();if(ImGui.Button("Practice",new(93*u,30*u)))arcadeRoute="Practice";}
             }
             ImGui.EndDisabled();
-            if(feature==4&&ImGui.Button("Cover & rules",new(162*u,30*u)))revealBoard=true;
+            if(feature>=4&&ImGui.Button("Cover & rules",new(162*u,30*u)))revealBoard=true;
             ImGui.EndGroup();
             ImGui.SetCursorScreenPos(new(p.X,end.Y+12*u));
             DisplayHeading("Choose a game");
             float gap=ImGui.GetStyle().ItemSpacing.X;
-            int cols=w<685*u?3:5;
+            int cols=w<830*u?3:6;
             float card=MathF.Floor((w-gap*(cols-1))/cols);
-            for(int i=0;i<5;i++){
+            for(int i=0;i<6;i++){
                 if(i%cols!=0)ImGui.SameLine();
                 if(GameCard(i,i==feature,card,u))feature=i;
             }
@@ -107,27 +108,27 @@ internal sealed partial class TableWindow
             }
             ImGui.EndDisabled();
             if(listings.Length==0)ImGui.TextWrapped(refreshing!=null?"Checking for rooms…":lobbyAvailable?"No public rooms yet. Create a table to invite players.":"Relay unavailable. Local games are available.");
-            if(feature==4)DrawArcadeBoardPreview(u,revealBoard);
+            if(feature>=4)DrawArcadeBoardPreview(u,revealBoard);
         }finally{ImGui.EndChild();}
     }
     private void DrawArcadeBoardPreview(float u,bool reveal)
     {
         ImGui.Spacing();
         ImGui.Separator();
-        DisplayHeading("Board game preview");
+        DisplayHeading(feature==5?"Card game preview":"Board game preview");
         if(reveal)ImGui.SetScrollHereY(0);
         ImGui.PushID("boardPreview");
-        int count=BoardLauncherGames.Length;
-        if(ImGui.Button("Previous"))modes[4]=(modes[4]+count-1)%count;
+        int count=FeaturedGames.Length;
+        if(ImGui.Button("Previous"))modes[feature]=(modes[feature]+count-1)%count;
         ImGui.SameLine();
-        if(ImGui.Button("Next"))modes[4]=(modes[4]+1)%count;
+        if(ImGui.Button("Next"))modes[feature]=(modes[feature]+1)%count;
         ImGui.SameLine();
-        ImGui.TextColored(Neon[4],$"{modes[4]+1} / {count}");
+        ImGui.TextColored(Neon[feature],$"{modes[feature]+1} / {count}");
         ImGui.SameLine();
         if(ImGui.Button("Back to games"))ImGui.SetScrollY(0);
         ImGui.Spacing();
 
-        var selected=BoardLauncherGames[modes[4]];
+        var selected=FeaturedGames[modes[feature]];
         void Details()
         {
             using(fonts.Readable?.Push())DrawBoardOverview(selected);
@@ -167,7 +168,7 @@ internal sealed partial class TableWindow
                 0=>draft with {Game=(GameKind)i,Doubles=false,WinnerStays=false,PoolPlayers=3,Skill=Skill.Slop},
                 1=>draft with {Darts=(DartDistance)i},
                 2=>draft with {Bowling=i==0?BowlingFormat.Singles2:i==1?BowlingFormat.Teams2:BowlingFormat.Teams4},
-                _=>draft with {Poker=i==0?2:i==1?6:10,PokerBots=0}};
+                _=>draft with {Poker=((PokerGame)i).Limit(),Variant=(PokerGame)i,PokerBots=0}};
             reopenCreate=true;arcadeRoute="Public Lobby";return;
         }
         arcadeRoute=feature==0?"Local Match":Games[feature];
@@ -179,8 +180,9 @@ internal sealed partial class TableWindow
                 }
                 break;
             case 1:dartDistance=(DartDistance)i;break;
-            case 3:pokerCount=i==0?2:i==1?6:10;break;
-            case 4:ChooseBoardGame(BoardLauncherGames[i].Kind);break;
+            case 3:pokerChoice=(PokerGame)i;pokerCount=Math.Min(pokerCount,pokerChoice.Limit());break;
+            case 5:
+            case 4:ChooseBoardGame(FeaturedGames[i].Kind);break;
         }
     }
 }

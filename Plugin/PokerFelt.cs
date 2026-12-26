@@ -130,8 +130,22 @@ internal sealed partial class TableWindow
         float cardW=Math.Min(w*.067f,h*.145f),gap=cardW*.13f;
         float span=5*cardW+4*gap;
         var row=mid-new Vector2(span*.5f,cardW*.64f);
-        for(int i=0;i<5;i++)PokerDrawCard(dl,row+new Vector2(i*(cardW+gap),0),cardW,i<v.Board.Length?v.Board[i]:-2);
-        PokerLabel(dl,$"HAND {v.Hand}  /  {(v.Hand==0?"WAITING FOR DEAL":v.Street.ToString().ToUpperInvariant())}",mid-new Vector2(0,h*.17f),font*.90f,0xffcfe6db);
+        if(v.Variant!=PokerGame.Holdem){
+            var cards=v.Hole??Array.Empty<int>();
+            bool shared=v.Board.Length==1;
+            int count=cards.Length+v.Board.Length;
+            float cw=Math.Min(cardW,w*.385f/Math.Max(1,count));
+            for(int j=0;j<count;j++){
+                var at=mid+new Vector2((j-(count-1)*.5f)*cw*1.08f-cw*.5f,-cw*.67f);
+                if(j==cards.Length&&shared)PokerLabel(dl,"SHARED",at+new Vector2(cw*.5f,-font*.48f),font*.62f,Gold);
+                PokerDrawCard(dl,at,cw,j<cards.Length?cards[j]:v.Board[0]);
+                if(v.Street==PokerStreet.Exchange&&viewer==v.Actor&&(discardMask&(1<<j))!=0)
+                    dl.AddRect(at,at+new Vector2(cw,cw*1.39f),CircuitCyan,3*unit,0,3*unit);
+            }
+            if(count==0)PokerLabel(dl,v.Variant.Title(),mid,font*1.5f,Gold);
+        }
+        else for(int i=0;i<5;i++)PokerDrawCard(dl,row+new Vector2(i*(cardW+gap),0),cardW,i<v.Board.Length?v.Board[i]:-2);
+        PokerLabel(dl,$"HAND {v.Hand}  /  {(v.Hand==0?"WAITING FOR DEAL":v.Variant==PokerGame.Draw&&v.Street==PokerStreet.Preflop?"OPENING BET":v.Street.ToString().ToUpperInvariant())}",mid-new Vector2(0,h*.17f),font*.90f,0xffcfe6db);
         PokerLabel(dl,v.Result.Length>0?v.Result:$"POT  {v.Pot:N0}",mid+new Vector2(0,h*.167f),font*(v.Result.Length>0?.87f:1.18f),0xffa7dfff);
 
         var order=Enumerable.Range(0,seats).Where(i=>v.Seats[i]?.InHand==true)
@@ -173,13 +187,15 @@ internal sealed partial class TableWindow
             if(Math.Abs(direction.Y)>.58f)
                 cp.Y-=MathF.Sign(direction.Y)*(ph*.5f+sh*.51f+4*unit);
             else cp.X-=MathF.Sign(direction.X)*(pw*.5f+small*1.13f+5*unit);
-            if(pc is {Length:2}||backs)
+            int shown=pc?.Length??(v.Variant==PokerGame.Draw?5:2);
+            if(shown>2){small=Math.Min(small,pw/shown);sh=small*1.39f;}
+            if(pc is {Length:>0}||backs)
             {
                 bool urgent=turn&&connected&&playSeconds is <=10&&s.InHand&&!s.Folded;
                 float pulse=urgent?.5f-.5f*MathF.Cos((now%1000)*MathF.Tau/1000f):0;
-                for(int j=0;j<2;j++)
+                for(int j=0;j<shown;j++)
                 {
-                    var cardPos=cp+new Vector2((j-1.04f)*small*1.06f,-sh*.5f);
+                    var cardPos=cp+new Vector2((j-shown*.5f)*small*1.02f,-sh*.5f);
                     PokerDrawCard(dl,cardPos,small,pc?[j]??-1);
                     if(urgent)
                     {
@@ -198,7 +214,7 @@ internal sealed partial class TableWindow
                 dl.AddCircleFilled(badge,font*.53f,0xffe3e5db);
                 PokerLabel(dl,"D",badge,font*.65f,0xff292722);
             }
-            if(seat==smallBlind||seat==bigBlind)
+            if(v.Variant is PokerGame.Holdem or PokerGame.Draw && (seat==smallBlind||seat==bigBlind))
             {
                 bool big=seat==bigBlind;
                 var badge=plateA+new Vector2(0,ph*.76f);

@@ -32,10 +32,10 @@ internal sealed partial class TableWindow
     {
         bool useDarts=options.Darts is not null;
         ImGui.SetNextItemWidth(136);
-        if(ImGui.BeginCombo("Discipline",options.Poker is not null?"Hold'em":options.Bowling is not null?"Bowling":useDarts?"Darts 501":"Pool"))
+        if(ImGui.BeginCombo("Discipline",options.Poker is not null?"Poker":options.Bowling is not null?"Bowling":useDarts?"Darts 501":"Pool"))
         {
             if(ImGui.Selectable("Pool",!useDarts&&options.Bowling is null&&options.Poker is null)) options=options with {Darts=null,Bowling=null,Poker=null,PokerBots=0};
-            if(ImGui.Selectable("Hold'em",options.Poker is not null)) options=new MatchOptions(Poker:10);
+            if(ImGui.Selectable("Poker",options.Poker is not null)) options=new MatchOptions(Poker:10);
             if(ImGui.Selectable("Bowling",options.Bowling is not null)) options=new MatchOptions(Bowling:BowlingFormat.Singles2,Break:BreakChoice.Random);
             if(ImGui.Selectable("Darts 501",useDarts)) options=options with
             {Poker=null,PokerBots=0,Bowling=null,Darts=DartDistance.Regulation,Cloth=default,Pockets=default,Game=GameKind.EightBall,Skill=Skill.Slop,Doubles=false,ShotClockSeconds=0};
@@ -48,9 +48,12 @@ internal sealed partial class TableWindow
         }
         else if(options.Poker is int cap)
         {
+            var variant=PickPoker(options.Variant);
+            cap=tournament?variant.Limit():Math.Min(cap,variant.Limit());
+            options=options with {Variant=variant,Poker=cap,PokerBots=Math.Min(options.PokerBots,cap-1)};
             if(!tournament)
             {
-                if(ImGui.SliderInt("Max seats",ref cap,2,10))
+                if(ImGui.SliderInt("Max seats",ref cap,2,variant.Limit()))
                     options=options with {Poker=cap,PokerBots=Math.Min(options.PokerBots,cap-1)};
                 int bots=options.PokerBots;
                 if(ImGui.SliderInt("Online bots",ref bots,0,cap-1)) options=options with {PokerBots=bots};

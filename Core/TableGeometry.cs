@@ -3,7 +3,9 @@ namespace Poolshark.Core;
 public sealed partial class Practice
 {
     private const double GeometryTolerance = .0000005;
-    private const double SideDrop = -.005;
+    // The center loses support inside the visible well, leaving a narrow
+    // playable lip. Keep the capture arc behind the straight cushion line.
+    private double SideCapture => Math.Min(SideOpening/2-.014,.025+Radius-.001);
     private const double CornerDrop = .051;
     private static readonly TableRails StandardRails = new(1);
     private static readonly TableRails CasualRails = new(1.12);
@@ -119,17 +121,27 @@ public sealed partial class Practice
             double sy = center.Y==0 ? 1 : -1;
             double y = (from.Y-center.Y)*sy;
             double dy = travel.Y*sy;
-            bool side = i is 1 or 4;
+            if(i is 1 or 4)
+            {
+                V well=PocketWell(i);
+                if(SweepCircle(from-well,to-well,SideCapture,out double entry,out _) && entry<fraction)
+                {
+                    fraction=entry;
+                    outwardNormal=default;
+                    pocket=i;
+                }
+                continue;
+            }
             double sx = center.X==0 ? 1 : -1;
             double x = (from.X-center.X)*sx;
             double dx = travel.X*sx;
-            double depth = side ? y-SideDrop : x+y-CornerDrop;
-            double crossing = side ? -dy : -dx-dy;
+            double depth = x+y-CornerDrop;
+            double crossing = -dx-dy;
             if (crossing<=0 || depth < -GeometryTolerance || depth>crossing) continue;
             double time = Math.Max(0,depth/crossing);
             if (time>=fraction) continue;
             double across = x+dx*time;
-            if (side ? Math.Abs(across)>SideOpening/2 : Math.Abs(across-y-dy*time)>CornerOpening)
+            if (Math.Abs(across-y-dy*time)>CornerOpening)
                 continue;
             fraction = time;
             outwardNormal = default;
@@ -148,7 +160,8 @@ public sealed partial class Practice
         double y = Math.Min(center.Y,Height-center.Y);
         double corner = CornerOpening/Math.Sqrt(2);
         bool inCorner = x<=corner && y<=corner && x+y>=CornerDrop-GeometryTolerance;
-        bool inSide = Math.Abs(center.X-Width/2)<=SideOpening/2 && y>=SideDrop-GeometryTolerance;
+        bool inSide = Math.Abs(center.X-Width/2)<=SideOpening/2 && y>=-.025 &&
+            (center-PocketWell(center.Y<Height/2?1:4)).Length>=SideCapture-GeometryTolerance;
         if (!inCorner && !inSide && Math.Min(x,y)<Radius-GeometryTolerance) return false;
         foreach (var face in rails.Faces)
         {

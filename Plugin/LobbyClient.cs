@@ -32,16 +32,16 @@ internal sealed class LobbyClient : IDisposable
     public async Task<TournamentTicket> EnterTournament(string root,string? code,TournamentRequest input)
     {
         if(code is null&&input.Options.PartyPool)throw new InvalidOperationException("Pool tournaments require 8-ball, 9-ball or 10-ball.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsPool26=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsPool26=true,SupportsCards29=true});
         if(code is null&&input.Options.RequiresPoolUpdate&&input.Options.Valid&&response.StatusCode==System.Net.HttpStatusCode.BadRequest)
             throw new InvalidOperationException("The relay rejected these tournament options. Check the names and make sure the pool relay is up to date.");
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("The tournament is full or that display name is already registered.");
         response.EnsureSuccessStatusCode();
         var ticket=await response.Content.ReadFromJsonAsync<TournamentTicket>()??throw new InvalidOperationException("No tournament ticket received.");
-        if(code is null&&input.Options.RequiresPoolUpdate&&!ticket.Pool26)
+        if(code is null&&(input.Options.RequiresPoolUpdate&&!ticket.Pool26||input.Options.RequiresCards&&!ticket.Cards29))
         {
             await CancelTournament(root,ticket);
-            throw new InvalidOperationException("Deploy the matching pool relay before opening registration with these settings.");
+            throw new InvalidOperationException("Deploy the matching game relay before opening registration with these settings.");
         }
         if(code is null&&input.Options.Poker is not null&&!ticket.Poker)
         {
@@ -81,7 +81,7 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true,SupportsFlexibleBoardLobby=true,SupportsPool26=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true,SupportsFlexibleBoardLobby=true,SupportsPool26=true,SupportsCards29=true});
         if(!response.IsSuccessStatusCode&&response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             string? detail=null;
@@ -101,10 +101,10 @@ internal sealed class LobbyClient : IDisposable
         if(response.StatusCode==System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("Table expired or public lobby is not enabled on this relay.");
         response.EnsureSuccessStatusCode();
         var ticket=await response.Content.ReadFromJsonAsync<GuestTicket>() ?? throw new InvalidOperationException("No guest ticket received.");
-        if(code is null&&input.Options.RequiresPoolUpdate&&!ticket.Pool26)
+        if(code is null&&(input.Options.RequiresPoolUpdate&&!ticket.Pool26||input.Options.RequiresCards&&!ticket.Cards29))
         {
             if(ticket.Owner)await End(new(root,ticket.Code,ticket.Token,ticket.Seat,true));
-            throw new InvalidOperationException("Deploy the matching pool relay before creating a table with these settings.");
+            throw new InvalidOperationException("Deploy the matching game relay before creating a table with these settings.");
         }
         if(code is null&&input.Options.BoardGame is not null&&(!ticket.Board||input.Options.FlexibleBoardLobby&&!ticket.FlexibleBoardLobby))
         {

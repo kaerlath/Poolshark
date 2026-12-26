@@ -16,7 +16,7 @@ export class PoolsharkHost extends DurableObject {
     if (mutating) this.pendingMutations++;
     try {
       const path = new URL(request.url).pathname;
-      if (request.method === "POST" && ["/lobby", "/tables", "/tournaments"].includes(path)
+      if (request.method === "POST" && ["/ready", "/lobby", "/tables", "/tournaments"].includes(path)
           && this.ctx.container.running && this.pendingMutations === 1) {
         // Serialize the idle check with incoming work so a concurrent create
         // cannot admit a new game just before we replace its container.
@@ -24,7 +24,6 @@ export class PoolsharkHost extends DurableObject {
           if (this.pendingMutations !== 1) return;
           try {
             if (await refreshIdleImage(this.ctx.container, this.env.POOLSHARK_ADMIN_KEY, this.env.POOLSHARK_RELAY_BUILD)) {
-              if (this.monitoring) await this.monitoring;
               this.ready = false;
               console.log({ event: "poolshark.idle_image_refreshed" });
             }
@@ -34,6 +33,9 @@ export class PoolsharkHost extends DurableObject {
         });
       }
       return await this.forward(request);
+    } catch {
+      this.ready = false;
+      return Response.json({error:"Relay host initialization failed"},{status:503});
     } finally {
       if (mutating) this.pendingMutations--;
     }
@@ -67,7 +69,8 @@ export class PoolsharkHost extends DurableObject {
     const url = new URL(request.url);
     url.protocol = "http:";
     url.host = "container";
-    const forwarded = new Request(url, request);
+    const probe = url.pathname === "/ready";
+    const forwarded = probe ? new Request("http://container/health") : new Request(url, request);
     forwarded.headers.delete("host");
     try {
       return await container.getTcpPort(PORT).fetch(forwarded);
@@ -119,7 +122,13 @@ export class PoolsharkHost extends DurableObject {
   }
 }
 
-export default { fetch: route };
+export default { async fetch(request,env) {
+  try { return await route(request,env); }
+  catch (error) {
+    console.error({event:"poolshark.gateway_error",type:error?.name});
+    return Response.json({error:"Relay gateway unavailable",retryable:error?.retryable===true},{status:503});
+  }
+} };
 
 
 

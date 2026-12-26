@@ -9,7 +9,7 @@ internal sealed partial class Tournaments
             e.PokerSeats.TryGetValue(e.Players[entrant].Id,out seat);
         return Results.Ok(new TournamentView(Summary(e),e.Players.Select(p=>p.Name).ToArray(),
             e.PokerTables.Select(t=>new BracketMatch(t.Key+1,e.PokerTables.Count==1?"Final table":$"Table {t.Key+1}",
-                $"{t.Value.Room.PokerStacks().Count(s=>s.Chips>0)} remaining","No-limit Hold'em",t.Value.Code,e.PokerWinner,e.PokerWinner is not null)).ToArray(),
+                $"{t.Value.Room.PokerStacks().Count(s=>s.Chips>0)} remaining",e.Request.Options.Variant.Title(),t.Value.Code,e.PokerWinner,e.PokerWinner is not null)).ToArray(),
             e.PokerWinner,seat,e.Cancelled));
     }
 
@@ -18,13 +18,13 @@ internal sealed partial class Tournaments
         if(e.PokerWinner is not null||e.Players.Count<e.Request.Size)return;
         if(e.PokerStarted is null)
         {
-            int needed=(e.Players.Count+9)/10;
+            int limit=e.Request.Options.Variant.Limit();int needed=(e.Players.Count+limit-1)/limit;
             if(rooms.Count+needed>32)return;
             for(int t=0;t<needed;t++)
             {
                 string code=Tokens.New(8);
                 var room=new Room([Tokens.New(),Tokens.New()],Tokens.New(),stop,$"{e.Title} / Table {t+1}",
-                    e.Request.Options with {Poker=10},tournament:true);
+                    e.Request.Options with {Poker=limit},tournament:true);
                 if(!rooms.TryAdd(code,room))throw new InvalidOperationException("Tournament room ID collision.");
                 e.PokerTables.Add(t,(code,room));
             }
@@ -41,7 +41,7 @@ internal sealed partial class Tournaments
         var names=e.Players.ToDictionary(p=>p.Id,p=>p.Name);
         var entrants=e.PokerTables.SelectMany(t=>t.Value.Room.PokerStacks().Select(s=>
             new PokerTournamentSeating.Entrant(s.Id,t.Key,s.Seat,s.Chips))).ToArray();
-        var plan=PokerTournamentSeating.Balance(entrants);
+        var plan=PokerTournamentSeating.Balance(entrants,e.Request.Options.Variant.Limit());
         foreach(var busted in entrants.Where(s=>s.Chips==0))
         {
             e.PokerTables[busted.Table].Room.UnseatPokerEntrant(busted.Id);

@@ -5,6 +5,8 @@ namespace Poolshark;
 internal sealed partial class TableWindow
 {
     private bool pokerMode;
+    private PokerGame pokerChoice;
+    private int discardMask;
     private Holdem poker=new();
     private int pokerCount=4,pokerRaise=40;
     private ComputerSkill pokerSkill=ComputerSkill.Intermediate;
@@ -16,7 +18,7 @@ internal sealed partial class TableWindow
     private int pokerActiveSeats=4;
     private void ResetPoker()
     {
-        pokerActiveSeats=pokerCount;poker=new();poker.Sit(0,"You",2000);
+        pokerActiveSeats=pokerCount;poker=new(pokerChoice);discardMask=0;poker.Sit(0,"You",2000);
         for(int i=1;i<pokerCount;i++)
         {
             pokerBotSkills[i]=randomPokerBots?(ComputerSkill)Random.Shared.Next(3):pokerSkill;
@@ -26,12 +28,17 @@ internal sealed partial class TableWindow
     }
     private void DrawPoker(float unit,TableFrame? live=null)
     {
-        DisplayHeading("HOLD’EM  /  AFTER HOURS");
+        DisplayHeading("POKER   /   "+(live?.Poker?.Variant??pokerChoice).Title());
+        if(live==null){
+            pokerChoice=PickPoker(pokerChoice);
+            pokerCount=Math.Min(pokerCount,pokerChoice.Limit());
+            if(pokerChoice!=poker.Variant)ResetPoker();
+        }
         if(live is null)
         {
             if(pokerCount<2)pokerCount=2;
             ImGui.SetNextItemWidth(95*unit);
-            ImGui.SliderInt("Seats",ref pokerCount,2,10);
+            ImGui.SliderInt("Seats",ref pokerCount,2,pokerChoice.Limit());
             ImGui.SameLine();
             ImGui.SetNextItemWidth(133*unit);
             if(ImGui.BeginCombo("Bot skill",randomPokerBots?"Random":pokerSkill.ToString()))
@@ -62,7 +69,8 @@ internal sealed partial class TableWindow
         else
         {
             int blind=live.Poker?.BigBlind??20;
-            ImGui.TextDisabled(!online.Connected?"Disconnected":live.Tournament?
+            ImGui.TextDisabled(!online.Connected?"Disconnected":live.Options.Variant is PokerGame.FiveStud or PokerGame.SevenStud?
+                $"Ante {Math.Max(1,blind/10)} · Bring-in {blind/2}":live.Tournament?
                 $"Freezeout · blinds {blind/2:N0} / {blind:N0}":"Play chips · fixed blinds 10 / 20");
             if(live.Tournament&&live.Poker?.Street==PokerStreet.Complete)
                 ImGui.TextDisabled("Next deal waits for the other tables to finish their hands.");
@@ -84,7 +92,7 @@ internal sealed partial class TableWindow
         string betRoom=live is null?"local":room;
         PlayPokerCardSounds(betRoom,v,live is null||online.Connected);
         if(pokerBetRoom!=betRoom||pokerBetHand!=v.Hand)
-        { pokerBetRoom=betRoom;pokerBetHand=v.Hand;pokerRaise=0; }
+        { pokerBetRoom=betRoom;pokerBetHand=v.Hand;pokerRaise=0;discardMask=0; }
         long renderNow=Environment.TickCount64;
         int? playSeconds=live is null?null:PokerPlaySeconds(v,online.Connected,renderNow);
         if(live is not null)DrawPokerPlayClock(v,playSeconds,unit);
@@ -96,6 +104,16 @@ internal sealed partial class TableWindow
         {
             if(live is null)poker.Act(viewer,move,target);
             else online.Send(new("poker-act",live.Seq,Poker:new(move,target)));
+        }
+        if(v.Street==PokerStreet.Exchange){
+            for(int j=0;j<5;j++){
+                if(NavTab($"Card {j+1}",(discardMask&(1<<j))!=0,unit))discardMask^=1<<j;
+                ImGui.SameLine();
+            }
+            int n=System.Numerics.BitOperations.PopCount((uint)discardMask);
+            ImGui.BeginDisabled(n>3);
+            if(CyanButton(n==0?"Stand pat":n>3?"Choose up to 3":$"Replace {n}"))Act(PokerMove.Exchange,discardMask);
+            ImGui.EndDisabled();return;
         }
         if(ImGui.Button("Fold"))Act(PokerMove.Fold);
         ImGui.SameLine();

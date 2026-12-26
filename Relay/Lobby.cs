@@ -3,7 +3,7 @@ using Poolshark.Core;
 
 sealed record Guest(string GuestId,string Name,string Token,int Seat,CueStyle Cue,bool Owner=false)
 {
-    public GuestTicket Ticket(string code) => new(code,GuestId,Token,Seat,Owner,Pool26:true);
+    public GuestTicket Ticket(string code) => new(code,GuestId,Token,Seat,Owner,Pool26:true,Cards29:true);
 }
 
 sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken stop)
@@ -29,6 +29,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     {
         var name=Clean(input.Name,LobbyRequest.MaxNameLength);
         var title=Clean(input.Title,LobbyRequest.MaxTitleLength);
+        if(input.Options.RequiresCards&&!input.SupportsCards29)return Results.Conflict(new {error="Update Poolshark to play these card games."});
         if(input.Options.RequiresPoolUpdate&&!input.SupportsPool26)return Results.Conflict(new {error="Update Poolshark to use this pool mode or table setting."});
         if(input.Options.FlexibleBoardLobby&&!input.SupportsFlexibleBoardLobby)return Results.Conflict(new {error="Update Poolshark to open a flexible board game lobby."});
         if(input.Options.BoardGame==BoardGameKind.Dominion&&!input.SupportsDominion)return Results.Conflict(new {error="Update Poolshark to play Crystal Dominion."});
@@ -63,6 +64,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         if(name is null)return Results.BadRequest(new {error=$"Enter a display name of 1–{LobbyRequest.MaxNameLength} characters."});
         if(!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1))return Results.BadRequest(new {error="Choose a valid cue and team."});
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        if(room.RequiresCards&&!input.SupportsCards29)return Results.Conflict(new {error="Update Poolshark to play these card games."});
         if(room.RequiresPoolUpdate&&!input.SupportsPool26)return Results.Conflict(new {error="Update Poolshark to play or watch this pool table."});
         if(room.FlexibleBoardLobby&&!input.SupportsFlexibleBoardLobby)return Results.Conflict(new {error="Update Poolshark to join this board game lobby."});
         if(room.IsDominion&&!input.SupportsDominion)return Results.Conflict(new {error="Update Poolshark to join Crystal Dominion."});

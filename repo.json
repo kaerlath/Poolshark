@@ -3,17 +3,17 @@
     "Author": "Lynnaes Krasikaz",
     "Name": "Poolshark",
     "InternalName": "Poolshark",
-    "AssemblyVersion": "0.26.2.0",
-    "Description": "Play 8-ball, 9-ball, 10-ball, Cutthroat, Last Cue Standing, darts, bowling, poker and board games.",
+    "AssemblyVersion": "0.29.0.0",
+    "Description": "Play 8-ball, 9-ball, 10-ball, Cutthroat, Last Cue Standing, darts, bowling, poker, card games and board games.",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
-    "Punchline": "8-ball, 9-ball, darts, and bowling games in an individual or team setting, including tournament play!",
+    "Punchline": "Pool, darts, bowling, poker, card and board games with multiplayer and tournaments.",
     "RepoUrl": "https://github.com/kaerlath/Poolshark",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://github.com/kaerlath/Poolshark/releases/download/v0.26.2/Poolshark-0.26.2.zip",
-    "DownloadLinkUpdate": "https://github.com/kaerlath/Poolshark/releases/download/v0.26.2/Poolshark-0.26.2.zip",
-    "LastUpdate": "1798081712",
+    "DownloadLinkInstall": "https://github.com/kaerlath/Poolshark/releases/download/v0.29.0/Poolshark-0.29.0.zip",
+    "DownloadLinkUpdate": "https://github.com/kaerlath/Poolshark/releases/download/v0.29.0/Poolshark-0.29.0.zip",
+    "LastUpdate": "1798274613",
     "IconUrl": "https://raw.githubusercontent.com/kaerlath/Poolshark/main/icon.png"
   }
 ]

@@ -131,7 +131,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
     }
     bool resume=ctx.Request.Headers["X-Poolshark-Resume"]=="1";
     var peer=room.Join(role,guest?.GuestId,resume,Room.DisplayName(ctx.Request.Headers["X-Poolshark-Display"]),
-        ctx.Request.Headers["X-Poolshark-Rotation"]=="1",ctx.Request.Headers["X-Poolshark-Darts"]=="1",ctx.Request.Headers["X-Poolshark-Bowling"]=="1",ctx.Request.Headers["X-Poolshark-Poker"]=="1",ctx.Request.Headers["X-Poolshark-Board"]=="1",ctx.Request.Headers["X-Poolshark-Color-Match"]=="1",ctx.Request.Headers["X-Poolshark-Mystery-Travel"]=="1",ctx.Request.Headers["X-Poolshark-Guild"]=="1",ctx.Request.Headers["X-Poolshark-Skyline-Trial"]=="1",ctx.Request.Headers["X-Poolshark-Classics"]=="1",ctx.Request.Headers["X-Poolshark-Wyrm-Adventure"]=="1",ctx.Request.Headers["X-Poolshark-Quips"]=="1",ctx.Request.Headers["X-Poolshark-Dominion"]=="1",ctx.Request.Headers["X-Poolshark-Guild-Large"]=="1",ctx.Request.Headers["X-Poolshark-Flexible-Board"]=="1");
+        ctx.Request.Headers["X-Poolshark-Rotation"]=="1",ctx.Request.Headers["X-Poolshark-Darts"]=="1",ctx.Request.Headers["X-Poolshark-Bowling"]=="1",ctx.Request.Headers["X-Poolshark-Poker"]=="1",ctx.Request.Headers["X-Poolshark-Board"]=="1",ctx.Request.Headers["X-Poolshark-Color-Match"]=="1",ctx.Request.Headers["X-Poolshark-Mystery-Travel"]=="1",ctx.Request.Headers["X-Poolshark-Guild"]=="1",ctx.Request.Headers["X-Poolshark-Skyline-Trial"]=="1",ctx.Request.Headers["X-Poolshark-Classics"]=="1",ctx.Request.Headers["X-Poolshark-Wyrm-Adventure"]=="1",ctx.Request.Headers["X-Poolshark-Quips"]=="1",ctx.Request.Headers["X-Poolshark-Dominion"]=="1",ctx.Request.Headers["X-Poolshark-Guild-Large"]=="1",ctx.Request.Headers["X-Poolshark-Flexible-Board"]=="1",ctx.Request.Headers["X-Poolshark-Cards29"]=="1");
     if(peer is null)
     {
         telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} role={Role} reason=seat_busy_or_room_full",boot,room.LogId,role);
@@ -276,6 +276,7 @@ sealed partial class Room
     public bool IsBowling=>bowling is not null;
     private bool BowlMoving=>bowlReplay is not null;
     public bool IsDarts=>darts is not null;
+    public bool RequiresCards=>match.Options.RequiresCards;
     public bool RequiresPoolUpdate=>match.Options.RequiresPoolUpdate;
     private bool IsPool=>!IsBoard&&!IsPoker&&!IsBowling&&!IsDarts;
     private readonly List<Peer> peers=new();
@@ -329,7 +330,7 @@ sealed partial class Room
             breaker=options.Break==BreakChoice.Random?System.Security.Cryptography.RandomNumberGenerator.GetInt32(SeatCount):breaker;
             bowling=new(format,breaker);
         }
-        if(options.Poker is not null)poker=new();
+        if(options.Poker is not null)poker=new(options.Variant);
         if(options.BoardGame is { } board)boardGame=CreateBoardGame(SeatCount);
         life=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         latest=TableWire.Capture(match,seq) with {Statistics=IsPool?[..match.Statistics]:null};
@@ -479,11 +480,11 @@ sealed partial class Room
         catch(ArgumentException) { return null; }
         catch(FormatException) { return null; }
     }
-    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null,bool rotationAware=false,bool dartsAware=false,bool bowlingAware=false,bool pokerAware=false,bool boardAware=false,bool colorMatchAware=false,bool mysteryAware=false,bool guildAware=false,bool skylineTrialAware=false,bool classicAware=false,bool wyrmAdventureAware=false,bool quipsAware=false,bool dominionAware=false,bool guildLargeAware=false,bool flexibleBoardAware=false)
+    public Peer? Join(int role,string? guestId=null,bool resume=false,string? displayName=null,bool rotationAware=false,bool dartsAware=false,bool bowlingAware=false,bool pokerAware=false,bool boardAware=false,bool colorMatchAware=false,bool mysteryAware=false,bool guildAware=false,bool skylineTrialAware=false,bool classicAware=false,bool wyrmAdventureAware=false,bool quipsAware=false,bool dominionAware=false,bool guildLargeAware=false,bool flexibleBoardAware=false,bool cardsAware=false)
     {
         lock(gate)
         {
-            if(retired || FlexibleBoardLobby&&!flexibleBoardAware || IsDominion&&!dominionAware || IsQuips&&!quipsAware || IsWyrmAdventure&&!wyrmAdventureAware || IsClassicGames&&!classicAware || IsSkylineTrial&&!skylineTrialAware || IsGuildLarge&&!guildLargeAware || IsGuild&&!guildAware || IsMystery&&!mysteryAware || IsColorMatch&&!colorMatchAware || IsBoard&&!boardAware || IsPoker&&!pokerAware || IsBowling&&!bowlingAware || IsDarts&&!dartsAware || WinnerStays&&role>=0&&(guestId is null||!rotationAware) ||
+            if(retired || RequiresCards&&!cardsAware || FlexibleBoardLobby&&!flexibleBoardAware || IsDominion&&!dominionAware || IsQuips&&!quipsAware || IsWyrmAdventure&&!wyrmAdventureAware || IsClassicGames&&!classicAware || IsSkylineTrial&&!skylineTrialAware || IsGuildLarge&&!guildLargeAware || IsGuild&&!guildAware || IsMystery&&!mysteryAware || IsColorMatch&&!colorMatchAware || IsBoard&&!boardAware || IsPoker&&!pokerAware || IsBowling&&!bowlingAware || IsDarts&&!dartsAware || WinnerStays&&role>=0&&(guestId is null||!rotationAware) ||
                 guestId is not null && !guests.Any(g=>g.GuestId==guestId && g.Seat==role)) return null;
             if(role>=0 && peers.FirstOrDefault(p=>p.Role==role) is { } previous)
             {
@@ -916,7 +917,7 @@ sealed partial class Room
             }
             else
             {
-                poker.Act(seat,poker.View(seat).ToCall==0?PokerMove.Check:PokerMove.Fold);
+                poker.Act(seat,poker.Street==PokerStreet.Exchange?PokerMove.Exchange:poker.View(seat).ToCall==0?PokerMove.Check:PokerMove.Fold);
                 Note($"{Name(seat)} timed out.");
             }
             changed=true;ArmPoker();

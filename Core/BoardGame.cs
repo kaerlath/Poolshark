@@ -2,12 +2,12 @@ using System.Security.Cryptography;
 
 namespace Poolshark.Core;
 
-public enum BoardGameKind { FiveDice, CrosswordTiles, ColorMatch, Mystery, Guild, Skyline, BrightTrial, Airship, Crowns, CrystalKings, AetherFour, Phantom, Wyrms, Quips, Dominion }
+public enum BoardGameKind { FiveDice, CrosswordTiles, ColorMatch, Mystery, Guild, Skyline, BrightTrial, Airship, Crowns, CrystalKings, AetherFour, Phantom, Wyrms, Quips, Dominion, Blackjack, GoFish, War }
 public sealed record LetterPlacement(int Cell,int RackIndex,char Letter=' ');
 public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null,GuildTrade? Trade=null,int Promotion=0,BoardDiceStyle? DiceStyle=null,int[]? Choices=null);
 public sealed record BoardGameView(BoardGameKind Kind,int Turn,int SeatCount,bool Finished,int[] Winners,bool[] Conceded,
     int[] Totals,string Message,int[]? Dice=null,int Rolls=0,int?[][]? Cards=null,string? Grid=null,
-    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null,int[]? BlankCells=null,long ActionRevision=0,string[]? CompletedPlayers=null,int? CompletedViewer=null,GuildView? Guild=null,SkylineView? Skyline=null,BrightTrialView? BrightTrial=null,ClassicGridView? Classic=null,FleetView? Fleet=null,PhantomView? Phantom=null,WyrmView? Wyrms=null,BoardDiceRoll? DiceRoll=null,QuipView? Quips=null,DominionView? Dominion=null);
+    string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null,int[]? BlankCells=null,long ActionRevision=0,string[]? CompletedPlayers=null,int? CompletedViewer=null,GuildView? Guild=null,SkylineView? Skyline=null,BrightTrialView? BrightTrial=null,ClassicGridView? Classic=null,FleetView? Fleet=null,PhantomView? Phantom=null,WyrmView? Wyrms=null,BoardDiceRoll? DiceRoll=null,QuipView? Quips=null,DominionView? Dominion=null,CardView? CardTable=null);
 
 public sealed partial class BoardGame
 {
@@ -42,13 +42,14 @@ public sealed partial class BoardGame
 
     public BoardGame(BoardGameKind kind,int seats,int guildRounds=12,Random? guildRandom=null,QuipPack quipPacks=QuipPack.All,int quipTarget=7,int quipTimer=0,TrialQuestionDeck? trialDeck=null)
     {
-        if(!Enum.IsDefined(kind)||seats<1||seats>MaximumBoardSeats(kind)||kind==BoardGameKind.Quips&&(seats<3||!ValidQuipOptions(quipPacks,quipTarget,quipTimer))||(kind is BoardGameKind.CrosswordTiles or BoardGameKind.Dominion)&&(seats is <2 or >4)||kind==BoardGameKind.ColorMatch&&seats<2||kind==BoardGameKind.Mystery&&seats<3||kind==BoardGameKind.Guild&&(seats is <2 or >8||guildRounds is not (0 or 8 or 12 or 16))||(kind is BoardGameKind.Skyline or BoardGameKind.BrightTrial||IsNewClassic(kind))&&(seats<MinimumBoardSeats(kind)||seats>MaximumBoardSeats(kind)))
+        if(IsCardGame(kind)&&kind!=BoardGameKind.Blackjack&&seats<2||!Enum.IsDefined(kind)||seats<1||seats>MaximumBoardSeats(kind)||kind==BoardGameKind.Quips&&(seats<3||!ValidQuipOptions(quipPacks,quipTarget,quipTimer))||(kind is BoardGameKind.CrosswordTiles or BoardGameKind.Dominion)&&(seats is <2 or >4)||kind==BoardGameKind.ColorMatch&&seats<2||kind==BoardGameKind.Mystery&&seats<3||kind==BoardGameKind.Guild&&(seats is <2 or >8||guildRounds is not (0 or 8 or 12 or 16))||(kind is BoardGameKind.Skyline or BoardGameKind.BrightTrial||IsNewClassic(kind))&&(seats<MinimumBoardSeats(kind)||seats>MaximumBoardSeats(kind)))
             throw new ArgumentOutOfRangeException(nameof(seats));
         this.kind=kind;this.seats=seats;
         conceded=new bool[seats];scores=new int[seats];
         cards=Enumerable.Range(0,seats).Select(_=>new int?[DiceCategories.Count]).ToArray();
         racks=Enumerable.Range(0,seats).Select(_=>new List<char>()).ToArray();
         Array.Fill(grid,'.');
+        if(IsCardGame(kind)){InitCards();return;}
         if(kind==BoardGameKind.Dominion){InitializeDominion();return;}
         if(kind==BoardGameKind.Quips){InitializeQuips(quipPacks,quipTarget,quipTimer);return;}
         if(kind==BoardGameKind.ColorMatch){InitializeColorMatch();return;}
@@ -88,7 +89,7 @@ public sealed partial class BoardGame
             kind==BoardGameKind.FiveDice?cards.Select(c=>c.ToArray()).ToArray():null,
             kind==BoardGameKind.CrosswordTiles?new string(grid):null,
             kind==BoardGameKind.CrosswordTiles&&Active(viewer)&&!finished?new string(racks[viewer].ToArray()):null,bag.Count,kind==BoardGameKind.ColorMatch?GetColorView(viewer):null,kind==BoardGameKind.Mystery?GetMysteryView(viewer):null,rolls>0?diceHeld:0,finished&&lastScoredDice is not null?[..lastScoredDice]:null,
-            kind==BoardGameKind.CrosswordTiles?Enumerable.Range(0,grid.Length).Where(i=>blanks[i]).ToArray():null,actionRevision,Guild:kind==BoardGameKind.Guild?GuildSnapshot(viewer):null,Skyline:kind==BoardGameKind.Skyline?SkylineSnapshot(viewer):null,BrightTrial:kind==BoardGameKind.BrightTrial?BrightTrialSnapshot():null,Classic:kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour?ClassicSnapshot():null,Fleet:kind==BoardGameKind.Airship?FleetSnapshot(viewer):null,Phantom:kind==BoardGameKind.Phantom?PhantomSnapshot(viewer):null,Wyrms:kind==BoardGameKind.Wyrms?WyrmSnapshot():null,DiceRoll:lastDiceRoll,Quips:kind==BoardGameKind.Quips?QuipSnapshot(viewer):null,Dominion:kind==BoardGameKind.Dominion?DominionSnapshot():null);
+            kind==BoardGameKind.CrosswordTiles?Enumerable.Range(0,grid.Length).Where(i=>blanks[i]).ToArray():null,actionRevision,Guild:kind==BoardGameKind.Guild?GuildSnapshot(viewer):null,Skyline:kind==BoardGameKind.Skyline?SkylineSnapshot(viewer):null,BrightTrial:kind==BoardGameKind.BrightTrial?BrightTrialSnapshot():null,Classic:kind is BoardGameKind.Crowns or BoardGameKind.CrystalKings or BoardGameKind.AetherFour?ClassicSnapshot():null,Fleet:kind==BoardGameKind.Airship?FleetSnapshot(viewer):null,Phantom:kind==BoardGameKind.Phantom?PhantomSnapshot(viewer):null,Wyrms:kind==BoardGameKind.Wyrms?WyrmSnapshot():null,DiceRoll:lastDiceRoll,Quips:kind==BoardGameKind.Quips?QuipSnapshot(viewer):null,Dominion:kind==BoardGameKind.Dominion?DominionSnapshot():null,CardTable:IsCardGame(kind)?CardsFor(viewer):null);
     }
 
     public bool Apply(int seat,BoardMove move,out string error)
@@ -100,6 +101,7 @@ public sealed partial class BoardGame
 
     private bool ApplyMove(int seat,BoardMove move,out string error)
     {
+        if(IsCardGame(kind)){error="That card action is unavailable.";return CardAction(seat,move);}
         if(kind==BoardGameKind.Dominion)return ApplyDominion(seat,move,out error);
         if(kind==BoardGameKind.Quips)return ApplyQuip(seat,move,out error);
         if(IsNewClassic(kind))return ApplyClassic(seat,move,out error);

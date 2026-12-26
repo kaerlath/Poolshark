@@ -27,9 +27,11 @@ public sealed partial class Practice
     public bool Active { get; private set; }
     public bool TimedOut { get; private set; }
     public int Tick { get; private set; }
+    private bool freshRack;
     public void Rack(GameKind game=GameKind.EightBall, int? seed=null)
     {
         ResetLayout();
+        freshRack=true;
         balls.Clear();
         balls.Add(new(0,new(Width/4,Height/2)));
         int[] order=RackOrder(game,seed);
@@ -52,7 +54,11 @@ public sealed partial class Practice
         events.Clear();
         ShotId++;
         FirstBallContact=null; FirstCushionContact=null;
-        (Cue.Velocity,Cue.Spin)=MotionPhysics.Strike(angle,power,offset,elevation);
+        // Keep the wire power range and soft shots unchanged. The upper
+        // part of the opening stroke ramps smoothly to a 10 m/s break.
+        double extra=freshRack && balls.Skip(1).All(b=>!b.Pocketed) ? Math.Max(0,power-2.5) : 0;
+        freshRack=false;
+        (Cue.Velocity,Cue.Spin)=MotionPhysics.Strike(angle,power+.8*extra*extra,offset,elevation);
         Cue.Rolling=false; Active=true; TimedOut=false; Tick=0;
         return true;
     }
@@ -287,6 +293,7 @@ public sealed partial class Practice
             b.Orientation=new(item.Qx,item.Qy,item.Qz,item.Qw);
             b.Pocketed=item.Pocketed;
         }
+        freshRack=!frame.Moving && frame.State.Phase==EightBallPhase.Break;
         Active=frame.Moving;
         Tick=frame.Tick;
     }
