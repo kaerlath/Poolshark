@@ -15,6 +15,34 @@ static class BoardGameChecks
         Check(!new MatchOptions(BoardGame:BoardGameKind.CrosswordTiles,BoardSeats:5).Valid,"Crossword rejects fifth seat");
         Check(new MatchOptions(BoardGame:BoardGameKind.FiveDice,BoardSeats:6).Valid,"Five Dice supports six");
         Check(BoardGame.DiceScore([2,2,3,3,3],8)==25&&BoardGame.DiceScore([2,3,4,5,6],10)==40,"Dice scores");
+        foreach(var gameKind in new[]{BoardGameKind.Spades,BoardGameKind.Hearts}){
+            var table=new Room(["a","b"],"trickWatch",CancellationToken.None,"Tricks",new(BoardGame:gameKind,BoardSeats:4,FlexibleBoardLobby:true,Rules:TrickRules.Short));
+            var players=Enumerable.Range(0,4).Select(i=>{
+                var user=table.Claim($"Guest {i}",false,owner:i==0)!;
+                return table.Join(i,user.GuestId,boardAware:true,flexibleBoardAware:true,cardsAware:true)!;
+            }).ToArray();
+            var trickWatcher=table.Claim("Viewer",true)!;
+            var trickWatch=table.Join(-1,trickWatcher.GuestId,boardAware:true,flexibleBoardAware:true,cardsAware:true)!;
+            table.Act(players[0],new("board-start",Last(players[0]).Frame!.Session!.Rack));
+            var frames=players.Select(x=>Last(x).Frame!).ToArray();
+            Check(frames.SelectMany(f=>f.Board!.CardTable!.Hand).Distinct().Count()==52,"Four unique private hands");
+            Check(Last(trickWatch).Frame!.Board!.CardTable!.Hand.Length==0,"Watcher privacy");
+            for(int j=0;j<8;j++){
+                var frame=frames[0];int who=frame.Board!.Turn;
+                var view=frames[who].Board!.CardTable!;
+                Check(view.Hand.Length<=13&&view.Trick!.Goal==(gameKind==BoardGameKind.Spades?250:50),"Rules shared");
+                var action=view.Trick!.Phase switch{
+                    TrickPhase.Pass=>new BoardMove("pass-three",Choices:view.Hand.Take(3).ToArray()),
+                    TrickPhase.Bid=>new BoardMove("bid",3),
+                    _=>new BoardMove("play",view.Trick.Legal.First())};
+                await Task.Delay(95); // Leave the relay's per-player action cooldown intact.
+                table.Act(players[who],new("board-act",frame.Seq,Board:action));
+                frames=players.Select(x=>Last(x).Frame!).ToArray();
+                Check(Last(trickWatch).Frame!.Board!.CardTable!.Hand.Length==0,"Watcher cannot see pass");
+            }
+            Check(frames.All(f=>f.Board!.CardTable!.Trick!.LastCards.Length==4),"Shared trick");
+            table.Close();
+        }
         var flex=new Room(["a","b"],"view",CancellationToken.None,"Flexible",new(BoardGame:BoardGameKind.FiveDice,BoardSeats:6,FlexibleBoardLobby:true));
         var host=flex.Claim("Host",false,owner:true)!;
         var absent=flex.Claim("Absent",false)!;
@@ -348,10 +376,10 @@ static class BoardGameChecks
         Console.WriteLine("PASS Midnight Case movement, private evidence, accusations and scoring");
         foreach(var kind in Enum.GetValues<BoardGameKind>().Where(k=>!BoardGame.IsNewClassic(k)))
         {
-            var game=new BoardGame(kind,kind is BoardGameKind.Mystery or BoardGameKind.Quips?3:2);
+            var game=new BoardGame(kind,BoardGame.MinimumBoardSeats(kind));
             var rng=new Random(411);
             int steps=0;
-            while(!game.Finished&&steps++<1000)
+            while(!game.Finished&&steps++<(BoardGame.TrickGame(kind)?10000:1000))
             {
                 var move=game.ChooseBotMove((ComputerSkill)(steps%3),rng);
                 var prior=kind==BoardGameKind.ColorMatch&&move.Kind=="play"?game.View(-1).ColorMatch:null;

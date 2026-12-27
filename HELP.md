@@ -192,3 +192,11 @@ The Bright Trial allows 20 seconds to answer once a question appears, including 
 
 ### Public board game waiting rooms
 Create a room with a maximum player count. Players may join, take open seats, or stand up while waiting. The host chooses Start Game once the minimum number of connected players is seated. The game uses that actual group. New arrivals can watch until the game ends. Existing players can reconnect to their seats. After the game, ready up for a rematch, or the host can Open lobby again to allow a different group and start another game in the same room.
+
+## Hearts and Spades (0.30.1)
+
+Choose Card Games, then Hearts or Spades. Host a public room for four players, play with three computers, or pass the screen between four local players. In Spades, sit in positions 1 and 3 or 2 and 4 to play together. Your partner cannot see your cards. Spectators can review completed tricks. Conceding ends the game. In Spades the other partnership wins. In Hearts the lowest remaining score wins.
+
+**Hearts.** Pass three cards left, right, across, then keep your hand on the fourth deal. Start with the two of clubs and follow suit when possible. Avoid points on the first trick unless forced. Hearts cannot lead until broken unless you hold only hearts. Each heart costs one point and the queen of spades costs 13. Take all 26 to give everyone else 26 instead. The host can instead subtract 26 from the shooter or enable the jack of diamonds for a separate ten-point deduction. Lowest score wins when anyone reaches 100 or 50 in a short match.
+
+**Spades.** Bid individually and combine bids with your partner. Follow suit if possible. Spades beat other suits and cannot lead until broken unless forced. Make the contract for ten times the bid plus one per extra trick, or lose ten times the bid. Each ten extra tricks cost 100 points. Nil earns 100 for taking no tricks or loses 100 otherwise. Failed nil tricks do not count toward the contract. Hosts can disable nil or bag penalties. Reach 500 or 250 in a short match with a lead to win.

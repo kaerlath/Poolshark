@@ -8,8 +8,8 @@ if($All){
                 $status=Invoke-RestMethod -Method Post -Uri "$Relay/ready" -TimeoutSec 40
                 if($status.protocol -ne 'poolshark.v4' -or !$status.build){throw 'No server build returned.'}
                 Write-Host "Running game server build $($status.build)"
-                if($status.build -eq '0.29.0.0'){break}
-                throw "Expected 0.29.0.0 but found $($status.build)."
+                if($status.build -eq '0.30.1.0'){break}
+                throw "Expected 0.30.1.0 but found $($status.build)."
             }catch{
                 Write-Warning "Server startup check $attempt of 4 failed. $($_.Exception.Message) $($_.ErrorDetails)"
                 if($attempt -eq 4){throw}

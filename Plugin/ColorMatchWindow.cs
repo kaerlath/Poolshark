@@ -9,7 +9,14 @@ internal sealed partial class TableWindow
     {
         if(localBoard is not {Finished:false,ActionSeat:>0} game){boardBotDue=0;return;}
         long now=Environment.TickCount64;
-        if(boardBotDue==0){boardBotDue=now+450;return;}
+        if(boardBotDue==0){
+            int delay=450;
+            if(BoardGame.TrickGame(selectedBoardGame)){
+                var table=game.View(-1).CardTable!;
+                delay=table.Settled?4200:table.Center.Length==0&&table.Trick!.Winner>=0?1650:650;
+            }
+            boardBotDue=now+delay;return;
+        }
         if(now<boardBotDue||now<boardDiceRollUntil)return;
         var kind=game.View(-1).Kind;
         if(kind==BoardGameKind.FiveDice&&now<diceAnimationEnd)return;

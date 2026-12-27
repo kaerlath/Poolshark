@@ -92,7 +92,7 @@ sealed partial class Room
     }
 
     private BoardGame CreateBoardGame(int count)=>new(match.Options.BoardGame!.Value,count,match.Options.GuildRounds,
-        quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer,trialDeck:trialDeck);
+        quipPacks:match.Options.QuipPacks,quipTarget:match.Options.QuipTarget,quipTimer:match.Options.QuipTimer,trialDeck:trialDeck,rules:match.Options.Rules);
     private void ChangeBoardSeat(Peer peer,RelayAction action)
     {
         if(!peers.Contains(peer)||peer.GuestId is null)return;

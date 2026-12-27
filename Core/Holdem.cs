@@ -25,6 +25,26 @@ public static class PokerRank
         }
         return best;
     }
+    public static string Describe(int score)
+    {
+        string[] ranks=["","","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Jack","Queen","King","Ace"];
+        string Plural(int r)=>r==6?"Sixes":ranks[r]+"s";
+        int a=(score>>16)&15,b=(score>>12)&15;
+        string high=ranks[a];
+        string article=a is 8 or 14?"an":"a";
+        return (score>>20) switch {
+            8 when a==14=>"a royal flush",
+            8=>$"{article} {high}-high straight flush",
+            7=>$"four {Plural(a)}",
+            6=>$"a full house, {Plural(a)} over {Plural(b)}",
+            5=>$"{article} {high}-high flush",
+            4=>$"{article} {high}-high straight",
+            3=>$"three {Plural(a)}",
+            2=>$"two pair, {Plural(a)} and {Plural(b)}",
+            1=>$"a pair of {Plural(a)}",
+            _=>$"{high} high"
+        };
+    }
     private static int Five(ReadOnlySpan<int> cards)
     {
         Span<int> count=stackalloc int[15]; count.Clear();
@@ -226,7 +246,12 @@ public sealed class Holdem(PokerGame variant=PokerGame.Holdem)
             eligible=eligible.OrderBy(i=>(i-Button+9)%10).ToArray();
             for(int j=0;j<eligible.Length;j++)payout[eligible[j]]+=amount/eligible.Length+(j<amount%eligible.Length?1:0);
         }
-        Result=string.Join(" · ",Enumerable.Range(0,10).Where(i=>payout[i]>0).Select(i=>$"{seats[i]!.Name} wins {payout[i]}"));
+        Result=string.Join(" · ",Enumerable.Range(0,10).Where(i=>payout[i]>0).Select(i=>{
+            string name=seats[i]!.Name;
+            string award=$"{name} {(name=="You"?"win":"wins")} {payout[i]}";
+            if(variant==PokerGame.Holdem)return award;
+            return ranks is null?award+" uncontested.":award+" with "+PokerRank.Describe(ranks[i])+".";
+        }));
         for(int i=0;i<10;i++)if(seats[i] is { } s)
         {s.Stack+=payout[i];s.Bet=s.Committed=0;if(s.Leaving)seats[i]=null;}
         Actor=-1;Street=PokerStreet.Complete;

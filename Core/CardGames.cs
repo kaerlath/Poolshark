@@ -1,9 +1,9 @@
 namespace Poolshark.Core;
 
-public sealed record CardView(int[] Hand,int[] Counts,int[] Center,int[] Owners,int Round,int Remaining,bool Settled,int[]? FirstHand,int Wager);
+public sealed record CardView(int[] Hand,int[] Counts,int[] Center,int[] Owners,int Round,int Remaining,bool Settled,int[]? FirstHand,int Wager,TrickView? Trick=null);
 public sealed partial class BoardGame
 {
-    public static bool IsCardGame(BoardGameKind k)=>k is BoardGameKind.Blackjack or BoardGameKind.War or BoardGameKind.GoFish;
+    public static bool IsCardGame(BoardGameKind k)=>TrickGame(k)||k is BoardGameKind.Blackjack or BoardGameKind.War or BoardGameKind.GoFish;
     private List<int>[] hands=[];
     private readonly HashSet<int> hiddenWarCards=[]; private readonly List<int> centerCards=[], owners=[];
     private Queue<int> stock=new();
@@ -21,6 +21,7 @@ public sealed partial class BoardGame
         hands=Enumerable.Range(0,seats).Select(_=>new List<int>()).ToArray();
         requests=Enumerable.Repeat(-1,seats).ToArray();
         stock=new(CardDeck.Shuffle());
+        if(TrickGame(kind)){DealTricks();return;}
         if(kind==BoardGameKind.Blackjack){DealBlackjack();return;}
         if(kind==BoardGameKind.War){
             int count=52/seats;
@@ -38,13 +39,14 @@ public sealed partial class BoardGame
         bool own=Active(viewer)&&kind!=BoardGameKind.War;
         return new(own?hands[viewer].ToArray():[],hands.Select(h=>h.Count).ToArray(),
             kind==BoardGameKind.Blackjack&&!settled?[centerCards[0],-1]:centerCards.Select((c,i)=>hiddenWarCards.Contains(i)?-1:c).ToArray(),
-            owners.ToArray(),roundNumber,stock.Count,settled,own&&viewer==turn?split?.ToArray():null,wager);
+            owners.ToArray(),roundNumber,stock.Count,settled,own&&viewer==turn?split?.ToArray():null,wager,TrickGame(kind)?TrickSnapshot(viewer):null);
     }
     private bool CardAction(int seat,BoardMove move)
     {
         if(finished||!Active(seat))return false;
         if(move.Kind=="concede"){
             conceded[seat]=true;
+            if(TrickGame(kind)){finished=true;message=$"Seat {seat+1} conceded.";return true;}
             if(Playing().Count()<=1){finished=true;return true;}
             if(kind==BoardGameKind.GoFish){
                 stock=new(stock.Concat(hands[seat]).OrderBy(_=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue)));
@@ -54,6 +56,7 @@ public sealed partial class BoardGame
             return true;
         }
         if(seat!=turn)return false;
+        if(TrickGame(kind))return PlayTrickMove(move);
         if(kind==BoardGameKind.GoFish)return Ask(move);
         if(kind==BoardGameKind.Blackjack)return Blackjack(move.Kind);
         if(move.Kind!="flip")return false;
@@ -182,6 +185,7 @@ public sealed partial class BoardGame
     }
     private BoardMove CardBot(ComputerSkill skill,Random rng)
     {
+        if(TrickGame(kind))return TrickBot(skill,rng);
         if(kind==BoardGameKind.War)return new("flip");
         if(kind==BoardGameKind.Blackjack){
             if(settled)return new("next");

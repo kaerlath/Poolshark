@@ -276,6 +276,7 @@ sealed partial class Room
     public bool IsBowling=>bowling is not null;
     private bool BowlMoving=>bowlReplay is not null;
     public bool IsDarts=>darts is not null;
+    public bool RequiresTricks=>match.Options.BoardGame is {} k&&BoardGame.TrickGame(k);
     public bool RequiresCards=>match.Options.RequiresCards;
     public bool RequiresPoolUpdate=>match.Options.RequiresPoolUpdate;
     private bool IsPool=>!IsBoard&&!IsPoker&&!IsBowling&&!IsDarts;

@@ -102,6 +102,34 @@ internal sealed partial class TableWindow
 
     private int DrawPokerFelt(PokerView v,int seats,int viewer,float unit,bool connected,int? playSeconds,long now)
     {
+        bool showWinnerBanner=v.Variant!=PokerGame.Holdem&&v.Result.Length>0;
+        if(showWinnerBanner)
+        {
+            var origin=ImGui.GetCursorScreenPos();
+            float width=ImGui.GetContentRegionAvail().X;
+            float textSize=Math.Clamp(width/42,20*unit,32*unit);
+            var lines=new List<string>();
+            foreach(var award in v.Result.Split(" · "))
+            {
+                string line="";
+                foreach(var word in award.Split(' '))
+                {
+                    string next=line.Length==0?word:line+" "+word;
+                    if(line.Length>0&&ImGui.CalcTextSize(next).X*textSize/ImGui.GetFontSize()>width-24*unit)
+                    {lines.Add(line);line=word;}
+                    else line=next;
+                }
+                lines.Add(line);
+            }
+            float pitch=textSize*1.16f;
+            var extent=new Vector2(width,lines.Count*pitch+16*unit);
+            var banner=ImGui.GetWindowDrawList();
+            banner.AddRectFilled(origin,origin+extent,0xff221b18,7*unit);
+            banner.AddRect(origin,origin+extent,Gold,7*unit,ImDrawFlags.None,2*unit);
+            for(int i=0;i<lines.Count;i++)
+                PokerLabel(banner,lines[i],origin+new Vector2(width/2,8*unit+(i+.5f)*pitch),textSize,Gold);
+            ImGui.Dummy(extent);
+        }
         var available=ImGui.GetContentRegionAvail();
         var size=new Vector2(Math.Max(1,available.X),Math.Clamp(available.Y-42*unit,170*unit,available.X*.68f));
         var start=ImGui.GetCursorScreenPos();
@@ -146,7 +174,7 @@ internal sealed partial class TableWindow
         }
         else for(int i=0;i<5;i++)PokerDrawCard(dl,row+new Vector2(i*(cardW+gap),0),cardW,i<v.Board.Length?v.Board[i]:-2);
         PokerLabel(dl,$"HAND {v.Hand}  /  {(v.Hand==0?"WAITING FOR DEAL":v.Variant==PokerGame.Draw&&v.Street==PokerStreet.Preflop?"OPENING BET":v.Street.ToString().ToUpperInvariant())}",mid-new Vector2(0,h*.17f),font*.90f,0xffcfe6db);
-        PokerLabel(dl,v.Result.Length>0?v.Result:$"POT  {v.Pot:N0}",mid+new Vector2(0,h*.167f),font*(v.Result.Length>0?.87f:1.18f),0xffa7dfff);
+        if(!showWinnerBanner)PokerLabel(dl,v.Result.Length>0?v.Result:$"POT  {v.Pot:N0}",mid+new Vector2(0,h*.167f),font*(v.Result.Length>0?.87f:1.18f),0xffa7dfff);
 
         var order=Enumerable.Range(0,seats).Where(i=>v.Seats[i]?.InHand==true)
             .OrderBy(i=>(i-v.Button+seats-1)%seats).ToArray();

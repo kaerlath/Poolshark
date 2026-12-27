@@ -80,6 +80,8 @@ internal sealed partial class TableWindow
             var origin=p+new Vector2(5*unit);
             if(GetBoardCover(game) is { } cover)
                 draw.AddImage(cover.Handle,origin,origin+new Vector2(thumbnail*unit));
+            else if(BoardGame.TrickGame(game.Kind))
+                PokerSuit(draw,game.Kind==BoardGameKind.Hearts?2:3,origin+new Vector2(thumbnail*unit/2),thumbnail*unit*.40f,game.Kind==BoardGameKind.Hearts?0xff8275ff:0xffffde91);
             float textWidth=ImGui.CalcTextSize(game.Title).X;
             PokerLabel(draw,game.Title,p+new Vector2((thumbnail+12)*unit+textWidth/2,height/2),
                 ImGui.GetFontSize(),selected?CircuitCyan:0xffebdfd4);
@@ -140,7 +142,7 @@ internal sealed partial class TableWindow
         if(BoardGame.IsCardGame(game.Kind)){
             var pos=ImGui.GetCursorScreenPos();
             NeonImage(3,pos,new(size,size*.5f));ImGui.Dummy(new(size,size*.5f));
-            CardStrip(game.Kind switch{BoardGameKind.Blackjack=>[12,24],BoardGameKind.GoFish=>[10,23,36,49],_=>[11,25]},unit);
+            CardStrip(game.Kind switch{BoardGameKind.Spades=>[49,50,51],BoardGameKind.Hearts=>[36,37,38],BoardGameKind.Blackjack=>[12,24],BoardGameKind.GoFish=>[10,23,36,49],_=>[11,25]},unit);
             return;
         }
         if(game.Kind==BoardGameKind.Quips){DrawQuipCover(size,unit);return;}
@@ -163,9 +165,11 @@ internal sealed partial class TableWindow
     private void DrawBoardSetup()
     {
         DisplayHeading("Start playing");
+        if(BoardGame.TrickGame(selectedBoardGame))TrickSetup();else {
         ImGui.TextUnformatted("Seats");
         ImGui.SetNextItemWidth(-1);
         ImGui.SliderInt("##board-seats",ref boardSeats,BoardGame.MinimumBoardSeats(selectedBoardGame),BoardGame.MaximumBoardSeats(selectedBoardGame));
+        }
         if(selectedBoardGame==BoardGameKind.Guild)DrawGuildFormat();
         if(selectedBoardGame==BoardGameKind.Quips)DrawQuipSetup();
         ImGui.TextUnformatted("CPU difficulty");
@@ -183,10 +187,11 @@ internal sealed partial class TableWindow
 
         ImGui.Spacing();
         AccentText("HOST A PUBLIC ROOM");
+        if(!BoardGame.TrickGame(selectedBoardGame)){
         ImGui.TextUnformatted("Maximum players");
         ImGui.SetNextItemWidth(-1);
         ImGui.SliderInt("##board-capacity",ref boardCapacity,BoardGame.MinimumBoardSeats(selectedBoardGame),BoardGame.MaximumBoardSeats(selectedBoardGame));
-        ImGui.TextWrapped("Start when enough players have joined.");
+        ImGui.TextWrapped("Start when enough players have joined.");}else ImGui.TextWrapped("All four seats must be filled.");
         ImGui.TextUnformatted("Display name");
         ImGui.SetNextItemWidth(-1);
         ImGui.InputText("##board-guest",ref guestName,96);
@@ -198,7 +203,7 @@ internal sealed partial class TableWindow
         {
             onlineMode=true;showConnect=false;pendingUrl=LobbyUrl;lobbyStatus="Creating room…";
             joining=lobby.Enter(pendingUrl,null,new(guestName.Trim(),boardRoomTitle.Trim(),
-                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardCapacity,FlexibleBoardLobby:true,GuildRounds:guildRounds,QuipPacks:quipPacks,QuipTarget:quipGoal,QuipTimer:quipTimerSeconds),Cue:settings.Cue));
+                Options:new(BoardGame:selectedBoardGame,BoardSeats:boardCapacity,FlexibleBoardLobby:true,GuildRounds:guildRounds,QuipPacks:quipPacks,QuipTarget:quipGoal,QuipTimer:quipTimerSeconds,Rules:SelectedTrickRules),Cue:settings.Cue));
         }
         ImGui.EndDisabled();
     }
@@ -208,7 +213,7 @@ internal sealed partial class TableWindow
     private void StartBoardGame(bool bots,int? replaySeats=null)
     {
         int seats=replaySeats??(!bots&&selectedBoardGame==BoardGameKind.FiveDice?1:boardSeats);
-        localBoard=new(selectedBoardGame,seats,guildRounds,quipPacks:quipPacks,quipTarget:quipGoal,quipTimer:quipTimerSeconds,trialDeck:localTrialDeck);
+        localBoard=new(selectedBoardGame,seats,guildRounds,quipPacks:quipPacks,quipTarget:quipGoal,quipTimer:quipTimerSeconds,trialDeck:localTrialDeck,rules:SelectedTrickRules);
         localBoardBots=bots;
         boardLocalRevealed=false;
         boardBotTask=null;

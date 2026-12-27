@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace Poolshark.Core;
 
-public enum BoardGameKind { FiveDice, CrosswordTiles, ColorMatch, Mystery, Guild, Skyline, BrightTrial, Airship, Crowns, CrystalKings, AetherFour, Phantom, Wyrms, Quips, Dominion, Blackjack, GoFish, War }
+public enum BoardGameKind { FiveDice, CrosswordTiles, ColorMatch, Mystery, Guild, Skyline, BrightTrial, Airship, Crowns, CrystalKings, AetherFour, Phantom, Wyrms, Quips, Dominion, Blackjack, GoFish, War, Hearts, Spades }
 public sealed record LetterPlacement(int Cell,int RackIndex,char Letter=' ');
 public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null,GuildTrade? Trade=null,int Promotion=0,BoardDiceStyle? DiceStyle=null,int[]? Choices=null);
 public sealed record BoardGameView(BoardGameKind Kind,int Turn,int SeatCount,bool Finished,int[] Winners,bool[] Conceded,
@@ -40,8 +40,10 @@ public sealed partial class BoardGame
     private bool finished;
     private string message="";
 
-    public BoardGame(BoardGameKind kind,int seats,int guildRounds=12,Random? guildRandom=null,QuipPack quipPacks=QuipPack.All,int quipTarget=7,int quipTimer=0,TrialQuestionDeck? trialDeck=null)
+    public BoardGame(BoardGameKind kind,int seats,int guildRounds=12,Random? guildRandom=null,QuipPack quipPacks=QuipPack.All,int quipTarget=7,int quipTimer=0,TrialQuestionDeck? trialDeck=null,TrickRules rules=0)
     {
+        if(!ValidTrickRules(kind,rules)||TrickGame(kind)&&seats!=4)throw new ArgumentException("Invalid trick table");
+        trickRules=rules;
         if(IsCardGame(kind)&&kind!=BoardGameKind.Blackjack&&seats<2||!Enum.IsDefined(kind)||seats<1||seats>MaximumBoardSeats(kind)||kind==BoardGameKind.Quips&&(seats<3||!ValidQuipOptions(quipPacks,quipTarget,quipTimer))||(kind is BoardGameKind.CrosswordTiles or BoardGameKind.Dominion)&&(seats is <2 or >4)||kind==BoardGameKind.ColorMatch&&seats<2||kind==BoardGameKind.Mystery&&seats<3||kind==BoardGameKind.Guild&&(seats is <2 or >8||guildRounds is not (0 or 8 or 12 or 16))||(kind is BoardGameKind.Skyline or BoardGameKind.BrightTrial||IsNewClassic(kind))&&(seats<MinimumBoardSeats(kind)||seats>MaximumBoardSeats(kind)))
             throw new ArgumentOutOfRangeException(nameof(seats));
         this.kind=kind;this.seats=seats;
@@ -80,7 +82,8 @@ public sealed partial class BoardGame
         if(finished)
         {
             int[] eligible=Enumerable.Range(0,seats).Where(Active).ToArray();
-            if(kind==BoardGameKind.Mystery)winners=eligible.Where(i=>scores[i]>0).ToArray();
+            if(TrickGame(kind))winners=TrickWinners(eligible);
+            else if(kind==BoardGameKind.Mystery)winners=eligible.Where(i=>scores[i]>0).ToArray();
             else if(kind==BoardGameKind.Dominion)winners=DominionWinners(eligible);
             else if(eligible.Length>0)winners=eligible.Where(i=>scores[i]==eligible.Max(j=>scores[j])).ToArray();
         }
