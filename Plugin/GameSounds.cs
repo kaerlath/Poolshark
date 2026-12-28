@@ -54,6 +54,9 @@ internal sealed partial class TableWindow
     private void DrawSoundSettings()
     {
         AccentText("SOUND");
+        bool bowling=settings.BowlingSounds;
+        if(ImGui.Checkbox("Bowling roll, pins, gutter and pinsetter",ref bowling)){settings.BowlingSounds=bowling;saveSettings();}
+        ImGui.SameLine();if(ImGui.SmallButton("Preview##bowling"))PlayGameSound("bowl-hit.wav");
         bool pool=settings.PoolImpactSounds;
         if(ImGui.Checkbox("Pool cue, balls, cushions and pockets",ref pool))
         {

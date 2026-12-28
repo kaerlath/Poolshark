@@ -1,8 +1,8 @@
 namespace Poolshark.Core;
 
-public readonly record struct ComputerBowl(float Board,float Target,float Hook,float Power)
+public readonly record struct ComputerBowl(float Board,float Target,float Hook,float Power,BallType Ball=BallType.Reactive,LaneOil Oil=LaneOil.House,string? Wear=null,float Spin=1,BowlSkin Skin=BowlSkin.Sapphire)
 {
-    public BowlingRoll Release(int standing)=>BowlingLane.Throw(Board,Target,Hook,Power,standing);
+    public BowlingRoll Release(int standing)=>BowlingLane.Throw(Board,Target,Hook,Power,standing,Ball,Oil,Wear is {Length:26}?Convert.FromHexString(Wear):null,Spin);
 }
 
 public static class ArcadeOpponents
@@ -51,6 +51,26 @@ public static class ArcadeOpponents
         return dart;
     }
 
+    public static ComputerBowl PlanLane(int tier,int standing,Random random,LaneOil oil,byte[] wear,int precision=0)
+    {
+        var shot=Bowling((ComputerSkill)Math.Min(tier,2),precision==0?standing:precision,random)
+            with {Oil=oil,Wear=Convert.ToHexString(wear),Skin=BowlSkin.Ruby};
+        if(tier<3)return shot;
+        // Compare routes on a copy of the lane. Candidate rolls never change lane wear.
+        const int tries=3;
+        int best=int.MinValue;
+        var choice=shot;
+        for(int i=0;i<tries;i++){
+            float shift=i==0?0:(i%2==0?-1:1)*((i+1)/2)*.0035f;
+            var candidate=shot with {Target=Math.Clamp(shot.Target+shift,-.49f,.49f)};
+            int hit=candidate.Release(standing).Fallen;
+            int value=precision==0?System.Numerics.BitOperations.PopCount((uint)hit):
+                10*System.Numerics.BitOperations.PopCount((uint)(hit&precision))-2*System.Numerics.BitOperations.PopCount((uint)(hit&~precision));
+            if(value>best){choice=candidate;best=value;}
+            if(hit==(precision==0?standing:precision))break;
+        }
+        return choice with {Target=Math.Clamp(choice.Target+(float)Error(random)*.0018f,-.49f,.49f)};
+    }
     public static ComputerBowl Bowling(ComputerSkill skill,int standing,Random random)
     {
         bool full=standing==BowlingCard.FullRack;

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia,[switch]$GuildLarge,[switch]$Pool26,[switch]$All)
+param([string]$Relay='https://poolshark-relay.kaerlath.workers.dev',[switch]$PokerTimer,[switch]$Quips,[switch]$Dominion,[switch]$Trivia,[switch]$GuildLarge,[switch]$Pool26,[switch]$Bowling33,[switch]$All)
 $ErrorActionPreference='Stop'
 if($All){
     if(([uri]$Relay).Host -eq 'poolshark-relay.kaerlath.workers.dev'){
@@ -8,8 +8,8 @@ if($All){
                 $status=Invoke-RestMethod -Method Post -Uri "$Relay/ready" -TimeoutSec 40
                 if($status.protocol -ne 'poolshark.v4' -or !$status.build){throw 'No server build returned.'}
                 Write-Host "Running game server build $($status.build)"
-                if($status.build -eq '0.30.1.0'){break}
-                throw "Expected 0.30.1.0 but found $($status.build)."
+                if($status.build -eq '0.33.0.0'){break}
+                throw "Expected 0.33.0.0 but found $($status.build)."
             }catch{
                 Write-Warning "Server startup check $attempt of 4 failed. $($_.Exception.Message) $($_.ErrorDetails)"
                 if($attempt -eq 4){throw}
@@ -18,6 +18,7 @@ if($All){
         }
     }
     & $PSCommandPath -Relay $Relay -Pool26
+    & $PSCommandPath -Relay $Relay -Bowling33
     & $PSCommandPath -Relay $Relay -GuildLarge
     & $PSCommandPath -Relay $Relay -Trivia
     & $PSCommandPath -Relay $Relay -Dominion
@@ -34,7 +35,7 @@ function Open-CheckSocket($ticket){
     $sockets.Add($socket)
     $socket.Options.AddSubProtocol('poolshark.v4')
     $socket.Options.SetRequestHeader('Authorization',('Bearer '+$ticket.token))
-    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large','Flexible-Board','Pool26','Cards29')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
+    foreach($name in @('Board','Classics','Wyrm-Adventure','Poker','Quips','Dominion','Skyline-Trial','Guild','Guild-Large','Flexible-Board','Pool26','Cards29','Bowling33')){$socket.Options.SetRequestHeader("X-Poolshark-$name",'1')}
     $wsUri=[UriBuilder]::new($Relay)
     $wsUri.Scheme=if($wsUri.Scheme -eq 'https'){'wss'}else{'ws'}
     $wsUri.Path="/tables/$($ticket.code)/ws"
@@ -68,6 +69,18 @@ function Get-CheckProperty($object,[string]$name){
     return $null
 }
 try{
+    if($Bowling33){
+        $hostTicket=Invoke-RestMethod -Method Post -Uri "$Relay/lobby" -ContentType 'application/json' -Body (@{
+            name='Lane check';title='Temporary Baker check';supportsBowling=$true;supportsBowling33=$true
+            options=@{bowling=3;laneMode=3;oil=2;lane=1}
+        }|ConvertTo-Json -Compress -Depth 4) -TimeoutSec 40
+        if(!(Get-CheckProperty $hostTicket 'bowling33')){throw 'Server is missing the new lane physics.'}
+        $a=Open-CheckSocket $hostTicket
+        $frame=Read-CheckFrame $a
+        if($frame.options.laneMode -ne 3 -or $frame.options.oil -ne 2 -or $frame.bowling.rolls.Count -ne 2){throw 'Baker doubles settings did not verify.'}
+        Write-Host 'Verified Baker doubles, shared scorecards and lane settings.' -ForegroundColor Green
+        return
+    }
     if($Pool26){
         $oldRelay='The game server is still missing Poolshark 0.26 support. Let active games finish and check private tables and tournaments as well as the public lobby. Once the relay is idle, run .\Distribute-Poolshark.ps1 -ResumeAfterRelay. Do not skip verification.'
         try{

@@ -17,6 +17,11 @@ public sealed class PoolsharkConfig : IPluginConfiguration
     public bool MultipleDiceSound { get; set; }
     public bool PokerShuffleSound { get; set; }
     public bool PokerDealSound { get; set; }
+    public BallType BowlingBall {get;set;}
+    public BowlSkin BowlingSkin {get;set;}=BowlSkin.Sapphire;
+    public LaneStyle BowlingLaneStyle {get;set;}
+    public bool BowlingSounds {get;set;}
+    public bool LeftBowl {get;set;}
     public bool PoolImpactSounds { get; set; }
     public float DartSensitivity { get; set; }=1;
     public string CustomRelay { get; set; }="";

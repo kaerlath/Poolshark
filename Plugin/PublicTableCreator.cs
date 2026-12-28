@@ -124,6 +124,7 @@ internal sealed partial class TableWindow
                 }
                 ImGui.EndCombo();
             }
+            createOptions=LaneSetup(createOptions);
         }
         else
         {
@@ -157,7 +158,7 @@ internal sealed partial class TableWindow
         {
             0=>$"{o.GameLabel} · {o.FormatLabel}\n{o.SkillLabel} · {o.EffectiveGuide} guides\n{o.Cloth} cloth · {o.Pockets} pockets",
             1=>$"Darts 501 · Double out\n{o.Darts} distance",
-            2=>$"Bowling · Ten-pin\n{o.FormatLabel}",
+            2=>$"Bowling · {LaneLabel(o.LaneMode)}\n{o.FormatLabel} · {o.Oil}",
             _=>$"{o.Variant.Title()} · Play chips\n{o.SeatsRequired} seats · {o.PokerBots} bots"
         };
         ImGui.TextWrapped(details);

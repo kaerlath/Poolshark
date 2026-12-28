@@ -9,7 +9,7 @@ internal sealed partial class TableWindow
     private const uint CircuitInk=0xff160e08, CircuitPanel=0xff2a1e12, CircuitEdge=0xff554a30,
         CircuitCyan=0xffe6f26e, CircuitMuted=0xffb6ab97;
     private bool collections,appearanceMode;
-    private enum AppearanceCategory { Dice, Cues, Tables }
+    private enum AppearanceCategory { Dice, Cues, Tables, Bowling }
     private AppearanceCategory appearanceCategory;
     private int cueView=1;
     private CueStyle inspectedCue;
@@ -51,10 +51,12 @@ internal sealed partial class TableWindow
         if(NavTab("Cues",appearanceCategory==AppearanceCategory.Cues,unit))appearanceCategory=AppearanceCategory.Cues;
         ImGui.SameLine();
         if(NavTab("Tables",appearanceCategory==AppearanceCategory.Tables,unit))appearanceCategory=AppearanceCategory.Tables;
+        ImGui.SameLine();if(NavTab("Bowling",appearanceCategory==AppearanceCategory.Bowling,unit))appearanceCategory=AppearanceCategory.Bowling;
         ImGui.Separator();
         if(ImGui.BeginChild("##appearance-content",Vector2.Zero,false))
         {
-            if(appearanceCategory==AppearanceCategory.Dice)
+            if(appearanceCategory==AppearanceCategory.Bowling)BowlWardrobe(unit);
+            else if(appearanceCategory==AppearanceCategory.Dice)
                 DrawAppearanceColumns(unit,1.15f,()=>DrawDicePreview(unit),()=>DrawDiceCatalog(unit));
             else
                 DrawStyleCollection(appearanceCategory==AppearanceCategory.Cues,TableDestination.Practice,false,unit);

@@ -32,7 +32,7 @@ internal sealed class LobbyClient : IDisposable
     public async Task<TournamentTicket> EnterTournament(string root,string? code,TournamentRequest input)
     {
         if(code is null&&input.Options.PartyPool)throw new InvalidOperationException("Pool tournaments require 8-ball, 9-ball or 10-ball.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsPool26=true,SupportsCards29=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/tournaments":EventPath(code)+"/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsBowling33=true,SupportsPoker=true,SupportsPool26=true,SupportsCards29=true});
         if(code is null&&input.Options.RequiresPoolUpdate&&input.Options.Valid&&response.StatusCode==System.Net.HttpStatusCode.BadRequest)
             throw new InvalidOperationException("The relay rejected these tournament options. Check the names and make sure the pool relay is up to date.");
         if(response.StatusCode==System.Net.HttpStatusCode.Conflict) throw new InvalidOperationException("The tournament is full or that display name is already registered.");
@@ -48,7 +48,7 @@ internal sealed class LobbyClient : IDisposable
             await CancelTournament(root,ticket);
             throw new InvalidOperationException("Deploy the matching poker relay before opening registration.");
         }
-        if(code is null&&input.Options.Bowling is not null&&!ticket.Bowling)
+        if(code is null&&input.Options.Bowling is not null&&(!ticket.Bowling||!ticket.Bowling33))
         {
             await CancelTournament(root,ticket);
             throw new InvalidOperationException("This room or event relay does not support bowling. Deploy the matching relay first.");
@@ -81,7 +81,7 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true,SupportsFlexibleBoardLobby=true,SupportsTricks=true,SupportsPool26=true,SupportsCards29=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsBowling33=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true,SupportsFlexibleBoardLobby=true,SupportsTricks=true,SupportsPool26=true,SupportsCards29=true});
         if(!response.IsSuccessStatusCode&&response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             string? detail=null;
@@ -116,7 +116,7 @@ internal sealed class LobbyClient : IDisposable
             if(ticket.Owner) await End(new(root,ticket.Code,ticket.Token,ticket.Seat,true));
             throw new InvalidOperationException("Deploy the matching Hold'em relay before creating a table.");
         }
-        if(code is null&&input.Options.Bowling is not null&&!ticket.Bowling)
+        if(code is null&&input.Options.Bowling is not null&&(!ticket.Bowling||!ticket.Bowling33))
         {
             if(ticket.Owner) await End(new(root,ticket.Code,ticket.Token,ticket.Seat,true));
             throw new InvalidOperationException("This room or event relay does not support bowling. Deploy the matching relay first.");

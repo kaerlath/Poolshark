@@ -76,6 +76,9 @@ internal sealed class HelpWindow
 
     private static void Styles()
     {
+        Line("Bowling","Drag the ball to choose a board and click the arrows to aim. Hook sets direction and spin sets intensity. Lock power, then time the release in green. Practice preview assumes 80% power until the meter starts.");
+        Line("Bowling equipment","Under Appearances > Bowling, choose construction, finish, handedness and lane. Short oil grips earlier, long oil grips later, and repeated shots wear a path. Practice drills repeat the same pin leave without oil wear.");
+        Line("Bowling modes","Select 2v2 to host Baker doubles. Opposite teammates alternate frames, including all tenth-frame fill balls for the final bowler. Cosmic keeps regular scoring. No-tap awards a strike for nine on a fresh rack.");
         Line("Dice & felt","Open Appearances, then Dice & Felt. Choose a finish and tray color, and use Test Roll to preview them. Every dice game uses the same saved preferences.");
         Line("My cue","Open Appearances, then Cues. Other players and spectators see your cue while you aim. All designs have the same physics.");
         Line("Practice table","Open Appearances, then Tables, to preview and select the finish and trim on your own practice table.");

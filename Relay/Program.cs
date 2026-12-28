@@ -131,7 +131,7 @@ app.MapGet("/tables/{id}/ws",async (HttpContext ctx,string id)=>
     }
     bool resume=ctx.Request.Headers["X-Poolshark-Resume"]=="1";
     var peer=room.Join(role,guest?.GuestId,resume,Room.DisplayName(ctx.Request.Headers["X-Poolshark-Display"]),
-        ctx.Request.Headers["X-Poolshark-Rotation"]=="1",ctx.Request.Headers["X-Poolshark-Darts"]=="1",ctx.Request.Headers["X-Poolshark-Bowling"]=="1",ctx.Request.Headers["X-Poolshark-Poker"]=="1",ctx.Request.Headers["X-Poolshark-Board"]=="1",ctx.Request.Headers["X-Poolshark-Color-Match"]=="1",ctx.Request.Headers["X-Poolshark-Mystery-Travel"]=="1",ctx.Request.Headers["X-Poolshark-Guild"]=="1",ctx.Request.Headers["X-Poolshark-Skyline-Trial"]=="1",ctx.Request.Headers["X-Poolshark-Classics"]=="1",ctx.Request.Headers["X-Poolshark-Wyrm-Adventure"]=="1",ctx.Request.Headers["X-Poolshark-Quips"]=="1",ctx.Request.Headers["X-Poolshark-Dominion"]=="1",ctx.Request.Headers["X-Poolshark-Guild-Large"]=="1",ctx.Request.Headers["X-Poolshark-Flexible-Board"]=="1",ctx.Request.Headers["X-Poolshark-Cards29"]=="1");
+        ctx.Request.Headers["X-Poolshark-Rotation"]=="1",ctx.Request.Headers["X-Poolshark-Darts"]=="1",ctx.Request.Headers["X-Poolshark-Bowling33"]=="1",ctx.Request.Headers["X-Poolshark-Poker"]=="1",ctx.Request.Headers["X-Poolshark-Board"]=="1",ctx.Request.Headers["X-Poolshark-Color-Match"]=="1",ctx.Request.Headers["X-Poolshark-Mystery-Travel"]=="1",ctx.Request.Headers["X-Poolshark-Guild"]=="1",ctx.Request.Headers["X-Poolshark-Skyline-Trial"]=="1",ctx.Request.Headers["X-Poolshark-Classics"]=="1",ctx.Request.Headers["X-Poolshark-Wyrm-Adventure"]=="1",ctx.Request.Headers["X-Poolshark-Quips"]=="1",ctx.Request.Headers["X-Poolshark-Dominion"]=="1",ctx.Request.Headers["X-Poolshark-Guild-Large"]=="1",ctx.Request.Headers["X-Poolshark-Flexible-Board"]=="1",ctx.Request.Headers["X-Poolshark-Cards29"]=="1");
     if(peer is null)
     {
         telemetry.LogInformation("poolshark.join_rejected boot={Boot} room={Room} role={Role} reason=seat_busy_or_room_full",boot,room.LogId,role);
@@ -329,7 +329,7 @@ sealed partial class Room
         if(options.Bowling is { } format)
         {
             breaker=options.Break==BreakChoice.Random?System.Security.Cryptography.RandomNumberGenerator.GetInt32(SeatCount):breaker;
-            bowling=new(format,breaker);
+            bowling=new(format,breaker,options.LaneMode);
         }
         if(options.Poker is not null)poker=new(options.Variant);
         if(options.BoardGame is { } board)boardGame=CreateBoardGame(SeatCount);
@@ -665,11 +665,12 @@ sealed partial class Room
                 if(command.Kind=="bowl"&&peers.Contains(p)&&p.Role==ShooterSeat&&!Waiting&&!Finished&&!BowlMoving&&command.Seq==seq&&command.Bowl is {Valid:true} input)
                 {
                     var release=BowlingRelease.Resolve(input.Target,input.Marker,input.Reverse.HasValue?bowlCenter:.5f,input.Reverse==true);
-                    var shot=new ComputerBowl(input.Board,release.Target,input.Hook,input.Power);
+                    var shot=new ComputerBowl(input.Board,release.Target,input.Hook,input.Power,input.Ball,match.Options.Oil,Convert.ToHexString(bowling.Wear),input.Spin,input.Skin);
                     bowlCenter=BowlingRelease.NextCenter(bowlCenter,Random.Shared);
                     var result=shot.Release(bowling.Standing);
+                    bowling.Track(result);
                     bowlStart=Environment.TickCount64;
-                    bowlReplay=new(++bowlNumber,p.Role,bowling.Standing,shot,result.Fallen,(int)Math.Ceiling((result.Frames.Length-1)*BowlingLane.ReplayStep*1000)+450,0);
+                    bowlReplay=new(++bowlNumber,p.Role,bowling.Standing,shot,result.Fallen,(int)Math.Ceiling((result.Frames.Length-1)*BowlingLane.ReplayStep*1000)+950,0);
                     Publish();
                 }
                 else p.Out.Writer.TryWrite(new("rejected",Frame:latest,Error:"Bowl rejected. Wait for your turn or check your release."));
@@ -739,7 +740,7 @@ sealed partial class Room
         aim=null; match.Rack(breaker);
         if(match.Options.Bowling is { } format)
         {
-            bowling=new(format,breaker); bowlReplay=null;
+            bowling=new(format,breaker,match.Options.LaneMode); bowlReplay=null;
             Note($"New game. {Name(ShooterSeat)} to bowl.");
             return true;
         }

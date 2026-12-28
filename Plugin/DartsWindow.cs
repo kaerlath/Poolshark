@@ -70,6 +70,7 @@ internal sealed partial class TableWindow
                 }
                 ImGui.EndCombo();
             }
+            options=LaneSetup(options);
         }
         else PickOptions(ref options,tournament);
     }

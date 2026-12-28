@@ -53,7 +53,7 @@ static class OnlineBowlingChecks
         var latest=Latest(audience).Frame!;
         Check(latest.Session is {WaitingForPlayers:false}&&latest.Bowling?.Rolls.Length==8,"Everybody seated");
         float zone=latest.Bowling!.ReleaseCenter!.Value;
-        var command=new RelayAction("bowl",latest.Seq,Bowl:new(.48f,.48f,1,.85f,zone,true));
+        var command=new RelayAction("bowl",latest.Seq,Bowl:new(.48f,.48f,1,.85f,zone,true,BallType.Pearl,1.3f,BowlSkin.Lightning));
         room.Act(audience,command);
         Check(Latest(audience).Kind=="rejected","Viewer cannot bowl");
         room.Act(peers[1],command);
@@ -68,7 +68,7 @@ static class OnlineBowlingChecks
         Check(shot.Moving&&replay.Fallen==0&&replay.Number==1,"Relay owns gutter result");
         var wire=JsonSerializer.Serialize(shot,Wire.Json);
         var received=JsonSerializer.Deserialize<TableFrame>(wire,Wire.Json)!;
-        Check(received.Bowling!.Replay==replay&&replay.Shot.Release(replay.Standing).Fallen==replay.Fallen,"Spectator replay round trip");
+        Check(replay.Shot.Skin==BowlSkin.Lightning&&replay.Shot.Ball==BallType.Pearl&&replay.Shot.Spin==1.3f&&received.Bowling!.Replay==replay&&replay.Shot.Release(replay.Standing).Fallen==replay.Fallen,"Spectator replay round trip");
         await Task.Delay(135,time.Token);
         room.Leave(peers[7]);
         var returned=room.Join(7,guests[7].GuestId,true,bowlingAware:true)!;
