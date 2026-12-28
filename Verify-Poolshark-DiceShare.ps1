@@ -8,8 +8,8 @@ if($All){
                 $status=Invoke-RestMethod -Method Post -Uri "$Relay/ready" -TimeoutSec 40
                 if($status.protocol -ne 'poolshark.v4' -or !$status.build){throw 'No server build returned.'}
                 Write-Host "Running game server build $($status.build)"
-                if($status.build -eq '0.33.0.0'){break}
-                throw "Expected 0.33.0.0 but found $($status.build)."
+                if($status.build -eq '0.34.0.0'){break}
+                throw "Expected 0.34.0.0 but found $($status.build)."
             }catch{
                 Write-Warning "Server startup check $attempt of 4 failed. $($_.Exception.Message) $($_.ErrorDetails)"
                 if($attempt -eq 4){throw}
@@ -108,6 +108,7 @@ try{
             throw $rejection
         }
         if(!(Get-CheckProperty $hostTicket 'pool26')){throw $oldRelay}
+        if(!(Get-CheckProperty $hostTicket 'euchre')){throw 'The running relay lacks Euchre support. Retry with -ResumeAfterRelay after the container updates.'}
         if(!(Get-CheckProperty $hostTicket 'cards29')){throw 'The running server is older than 0.29. Finish tables and tournaments and retry with -ResumeAfterRelay.'}
         $a=Open-CheckSocket $hostTicket
         foreach($number in 2..3){

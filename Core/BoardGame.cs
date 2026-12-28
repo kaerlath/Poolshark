@@ -2,9 +2,9 @@ using System.Security.Cryptography;
 
 namespace Poolshark.Core;
 
-public enum BoardGameKind { FiveDice, CrosswordTiles, ColorMatch, Mystery, Guild, Skyline, BrightTrial, Airship, Crowns, CrystalKings, AetherFour, Phantom, Wyrms, Quips, Dominion, Blackjack, GoFish, War, Hearts, Spades }
+public enum BoardGameKind { FiveDice, CrosswordTiles, ColorMatch, Mystery, Guild, Skyline, BrightTrial, Airship, Crowns, CrystalKings, AetherFour, Phantom, Wyrms, Quips, Dominion, Blackjack, GoFish, War, Hearts, Spades, Euchre }
 public sealed record LetterPlacement(int Cell,int RackIndex,char Letter=' ');
-public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null,GuildTrade? Trade=null,int Promotion=0,BoardDiceStyle? DiceStyle=null,int[]? Choices=null);
+public sealed record BoardMove(string Kind,int Value=0,LetterPlacement[]? Tiles=null,int Color=-1,bool LastCall=false,CaseTheory? Theory=null,CaseEvidence? Evidence=null,GuildTrade? Trade=null,int Promotion=0,BoardDiceStyle? DiceStyle=null,int[]? Choices=null,bool Alone=false);
 public sealed record BoardGameView(BoardGameKind Kind,int Turn,int SeatCount,bool Finished,int[] Winners,bool[] Conceded,
     int[] Totals,string Message,int[]? Dice=null,int Rolls=0,int?[][]? Cards=null,string? Grid=null,
     string? Rack=null,int Bag=0,ColorMatchView? ColorMatch=null,MysteryView? Mystery=null,int DiceHeld=0,int[]? FinalDice=null,int[]? BlankCells=null,long ActionRevision=0,string[]? CompletedPlayers=null,int? CompletedViewer=null,GuildView? Guild=null,SkylineView? Skyline=null,BrightTrialView? BrightTrial=null,ClassicGridView? Classic=null,FleetView? Fleet=null,PhantomView? Phantom=null,WyrmView? Wyrms=null,BoardDiceRoll? DiceRoll=null,QuipView? Quips=null,DominionView? Dominion=null,CardView? CardTable=null);

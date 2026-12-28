@@ -10,6 +10,8 @@ internal sealed partial class TableWindow
             ["Pass three cards left, right, across, then hold on the fourth deal.","Lead the two of clubs. Follow suit and avoid points on the first trick when possible.","Hearts cost one each and the queen of spades costs 13. Break hearts before leading them unless forced."]),
         new(BoardGameKind.Spades,"Spades","","Bid tricks with the player opposite you. Spades are always trump.","4 players · Two teams of two",
             ["Seats 1 and 3 play against 2 and 4. Bid individually, then meet the combined contract.","Follow suit. Lead spades only after they break or when forced.","Make your bid for ten per trick plus one per extra. Miss and lose ten per bid trick. Nil means taking no tricks."]),
+        new(BoardGameKind.Euchre,"Euchre","","Call trump and win at least three of five tricks with your partner, or go alone for a bigger reward.","4 players · Partners opposite",
+            ["Order up the exposed suit and the dealer takes the card and discards one. If all pass, choose a different suit.","Follow suit. The trump jack ranks highest, followed by the same-color jack, which also belongs to trump.","Win 3 or 4 for one point. Sweep for two, or four alone. Defenders earn two if they stop the call."]),
         new(BoardGameKind.Blackjack,"Blackjack","","Beat the dealer across ten hands. Standard stake 10 play chips.","1–7 players · Dealer stands on 17",
             ["Hit or stand to get close to 21 without going over.","Double on two cards or split a matching pair once.","A natural pays 3 to 2. Highest net winnings take the table."]),
         new(BoardGameKind.GoFish,"Go Fish","","Collect matching sets of four ranks.","2–6 players · Private hands",

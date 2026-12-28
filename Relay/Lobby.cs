@@ -3,7 +3,7 @@ using Poolshark.Core;
 
 sealed record Guest(string GuestId,string Name,string Token,int Seat,CueStyle Cue,bool Owner=false)
 {
-    public GuestTicket Ticket(string code) => new(code,GuestId,Token,Seat,Owner,Pool26:true,Cards29:true,Bowling33:true);
+    public GuestTicket Ticket(string code) => new(code,GuestId,Token,Seat,Owner,Pool26:true,Cards29:true,Bowling33:true,Euchre:true);
 }
 
 sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken stop)
@@ -29,6 +29,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
     {
         var name=Clean(input.Name,LobbyRequest.MaxNameLength);
         var title=Clean(input.Title,LobbyRequest.MaxTitleLength);
+        if(input.Options.BoardGame==BoardGameKind.Euchre&&!input.SupportsEuchre)return Results.Conflict(new {error="Update Poolshark for Euchre."});
         if(input.Options.BoardGame is {} gameKind&&BoardGame.TrickGame(gameKind)&&!input.SupportsTricks)return Results.Conflict(new {error="Update Poolshark to play Hearts or Spades."});
         if(input.Options.Bowling!=null&&!input.SupportsBowling33)return Results.Conflict(new {error="Update Poolshark for the new lanes."});
         if(input.Options.RequiresCards&&!input.SupportsCards29)return Results.Conflict(new {error="Update Poolshark to play these card games."});
@@ -66,6 +67,7 @@ sealed class Lobby(ConcurrentDictionary<string,Room> rooms,CancellationToken sto
         if(name is null)return Results.BadRequest(new {error=$"Enter a display name of 1–{LobbyRequest.MaxNameLength} characters."});
         if(!Enum.IsDefined(input.Cue)||input.Team is not (null or 0 or 1))return Results.BadRequest(new {error="Choose a valid cue and team."});
         if(!rooms.TryGetValue(id,out var room) || room.Title is null) return Results.NotFound();
+        if(room.IsEuchre&&!input.SupportsEuchre)return Results.Conflict(new {error="Update Poolshark for Euchre."});
         if(room.RequiresTricks&&!input.SupportsTricks)return Results.Conflict(new {error="Update Poolshark to play Hearts or Spades."});
         if(room.IsBowling&&!input.SupportsBowling33)return Results.Conflict(new {error="Update Poolshark for the new lanes."});
         if(room.RequiresCards&&!input.SupportsCards29)return Results.Conflict(new {error="Update Poolshark to play these card games."});

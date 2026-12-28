@@ -81,7 +81,7 @@ internal sealed class LobbyClient : IDisposable
     {
         if(code is not null && (code.Length!=16||!code.All(Uri.IsHexDigit)))
             throw new InvalidOperationException("Invalid table code.");
-        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsBowling33=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true,SupportsFlexibleBoardLobby=true,SupportsTricks=true,SupportsPool26=true,SupportsCards29=true});
+        using var response=await http.PostAsJsonAsync(Address(root,code is null?"/lobby":$"/lobby/{code.ToLowerInvariant()}/join"),input with {SupportsDarts=true,SupportsBowling=true,SupportsBowling33=true,SupportsPoker=true,SupportsBoard=true,SupportsColorMatch=true,SupportsMysteryTravel=true,SupportsGuild=true,SupportsSkylineTrial=true,SupportsClassicGames=true,SupportsWyrmAdventure=true,SupportsQuips=true,SupportsDominion=true,SupportsGuildLarge=true,SupportsFlexibleBoardLobby=true,SupportsEuchre=true,SupportsTricks=true,SupportsPool26=true,SupportsCards29=true});
         if(!response.IsSuccessStatusCode&&response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
         {
             string? detail=null;

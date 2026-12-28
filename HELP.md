@@ -210,3 +210,13 @@ Drag near the foul line to set your starting board. Click the arrows to aim. Hoo
 Under Appearances > Bowling choose the ball construction, finish, lane and release hand. Left-handed delivery mirrors hook direction. Plastic travels straighter, urethane turns gently, reactive is balanced and pearl breaks later. Heavy and lightweight change speed and momentum. Enable bowling effects under Settings > Sound. Public lane style and oil are set by the host. Short oil grips earlier, long oil later and sport has less help at the edges. Repeated traffic increases grip. Drills hold the oil constant.
 
 Cosmic uses standard scoring with neon lighting. No-tap awards a strike for nine pins on the first ball of a fresh rack. Baker teammates alternate entire frames on one shared scorecard, including tenth-frame fill balls. Spare Challenge awards ten per cleared leave. Precision awards ten per gold pin and deducts two per other pin. Elimination drops the lowest single bowler each round, keeps tied low bowlers, then uses surviving totals after ten rounds. Drills repeat your chosen pin arrangement.
+
+## Euchre (0.34.0)
+
+Under Cards, choose Euchre. Seats 1 and 3 face 2 and 4. First team to 10 wins, or 5 in a short match.
+
+Each player receives five cards from a deck of nines through aces. Starting left of the dealer, order up the face-up suit or pass. If ordered up, the dealer takes that card and privately discards one. If everyone passes, choose a different suit or pass. Eight passes rotate the dealer and start a fresh deal. Stick the dealer forces the final player to choose.
+
+Call alone during either round to sit your partner out. The first active player left of the dealer leads. Follow the suit led if able. The jack of trump beats the same-color jack, then ace, king, queen, ten, nine. Both jacks belong to trump. Highest trump wins, otherwise highest card of the suit led wins. The winner leads next.
+
+The calling team earns one point for three or four tricks, two for all five, or four for all five alone. With fewer than three tricks the defenders earn two.

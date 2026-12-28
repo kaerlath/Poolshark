@@ -81,7 +81,7 @@ internal sealed partial class TableWindow
             if(GetBoardCover(game) is { } cover)
                 draw.AddImage(cover.Handle,origin,origin+new Vector2(thumbnail*unit));
             else if(BoardGame.TrickGame(game.Kind))
-                PokerSuit(draw,game.Kind==BoardGameKind.Hearts?2:3,origin+new Vector2(thumbnail*unit/2),thumbnail*unit*.40f,game.Kind==BoardGameKind.Hearts?0xff8275ff:0xffffde91);
+                PokerSuit(draw,game.Kind==BoardGameKind.Euchre?0:game.Kind==BoardGameKind.Hearts?2:3,origin+new Vector2(thumbnail*unit/2),thumbnail*unit*.40f,game.Kind==BoardGameKind.Hearts?0xff8275ff:0xffffde91);
             float textWidth=ImGui.CalcTextSize(game.Title).X;
             PokerLabel(draw,game.Title,p+new Vector2((thumbnail+12)*unit+textWidth/2,height/2),
                 ImGui.GetFontSize(),selected?CircuitCyan:0xffebdfd4);
@@ -142,7 +142,7 @@ internal sealed partial class TableWindow
         if(BoardGame.IsCardGame(game.Kind)){
             var pos=ImGui.GetCursorScreenPos();
             NeonImage(3,pos,new(size,size*.5f));ImGui.Dummy(new(size,size*.5f));
-            CardStrip(game.Kind switch{BoardGameKind.Spades=>[49,50,51],BoardGameKind.Hearts=>[36,37,38],BoardGameKind.Blackjack=>[12,24],BoardGameKind.GoFish=>[10,23,36,49],_=>[11,25]},unit);
+            CardStrip(game.Kind switch{BoardGameKind.Euchre=>[48,9,51,50,49],BoardGameKind.Spades=>[49,50,51],BoardGameKind.Hearts=>[36,37,38],BoardGameKind.Blackjack=>[12,24],BoardGameKind.GoFish=>[10,23,36,49],_=>[11,25]},unit);
             return;
         }
         if(game.Kind==BoardGameKind.Quips){DrawQuipCover(size,unit);return;}

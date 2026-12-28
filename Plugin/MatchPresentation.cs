@@ -110,7 +110,7 @@ internal sealed partial class TableWindow
     {
         if(state.Winners.Length==0)return state.Kind==BoardGameKind.Mystery?"Case unsolved":"Game complete";
         if(state.Winners.Length==1)return state.Winners[0]==viewer||player(state.Winners[0])=="You"?"You win!":$"{player(state.Winners[0])} wins";
-        if(state.Kind==BoardGameKind.Spades)return $"Team {state.Winners[0]%2+1} wins!";
+        if((state.Kind is BoardGameKind.Spades or BoardGameKind.Euchre))return $"Team {state.Winners[0]%2+1} wins!";
         if(IsBoardDraw(state))return "Draw";
         return state.Kind==BoardGameKind.Phantom?$"Winners · {string.Join(" / ",state.Winners.Select(player))}":"Tie game";
     }
@@ -125,7 +125,7 @@ internal sealed partial class TableWindow
         {
             0=>"GAME OVER",
             1=>"GAME WINNER",
-            _ when state.Kind==BoardGameKind.Spades=>"WINNING TEAM",
+            _ when (state.Kind is BoardGameKind.Spades or BoardGameKind.Euchre)=>"WINNING TEAM",
             _ when IsBoardDraw(state)=>"DRAW",
             _ when state.Kind==BoardGameKind.Phantom=>"INVESTIGATORS WIN",
             _=>"TIE GAME"

@@ -16,7 +16,7 @@ internal sealed partial class TableWindow
         "Aim for the treble ring. Choose your throwing distance and practice your release.",
         "Choose a release point, dial in the hook and chase a perfect game.",
         "Take a seat at the poker table. Play the board or bluff your way to the pot.",
-        "Gather your party for a quick round of dice, a trivia challenge or a night of strategy.","Dodge the queen in Hearts, team up in Spades or play Blackjack, Go Fish and War."];
+        "Gather your party for a quick round of dice, a trivia challenge or a night of strategy.","Dodge the queen in Hearts, team up in Euchre or Spades or play Blackjack, Go Fish and War."];
     private static readonly string[][] Choices=[
         ["8-ball","9-ball","10-ball","Cutthroat","Last Cue Standing"],
         ["Short","Regulation","Long"],["Singles","2 vs 2","4 vs 4"],Enum.GetValues<PokerGame>().Select(v=>v.Title()).ToArray()];

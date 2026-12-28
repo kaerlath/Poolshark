@@ -15,7 +15,7 @@ static class BoardGameChecks
         Check(!new MatchOptions(BoardGame:BoardGameKind.CrosswordTiles,BoardSeats:5).Valid,"Crossword rejects fifth seat");
         Check(new MatchOptions(BoardGame:BoardGameKind.FiveDice,BoardSeats:6).Valid,"Five Dice supports six");
         Check(BoardGame.DiceScore([2,2,3,3,3],8)==25&&BoardGame.DiceScore([2,3,4,5,6],10)==40,"Dice scores");
-        foreach(var gameKind in new[]{BoardGameKind.Spades,BoardGameKind.Hearts}){
+        foreach(var gameKind in new[]{BoardGameKind.Spades,BoardGameKind.Hearts,BoardGameKind.Euchre}){
             var table=new Room(["a","b"],"trickWatch",CancellationToken.None,"Tricks",new(BoardGame:gameKind,BoardSeats:4,FlexibleBoardLobby:true,Rules:TrickRules.Short));
             var players=Enumerable.Range(0,4).Select(i=>{
                 var user=table.Claim($"Guest {i}",false,owner:i==0)!;
@@ -25,13 +25,15 @@ static class BoardGameChecks
             var trickWatch=table.Join(-1,trickWatcher.GuestId,boardAware:true,flexibleBoardAware:true,cardsAware:true)!;
             table.Act(players[0],new("board-start",Last(players[0]).Frame!.Session!.Rack));
             var frames=players.Select(x=>Last(x).Frame!).ToArray();
-            Check(frames.SelectMany(f=>f.Board!.CardTable!.Hand).Distinct().Count()==52,"Four unique private hands");
+            Check(frames.SelectMany(f=>f.Board!.CardTable!.Hand).Distinct().Count()==(gameKind==BoardGameKind.Euchre?20:52),"Four unique private hands");
             Check(Last(trickWatch).Frame!.Board!.CardTable!.Hand.Length==0,"Watcher privacy");
             for(int j=0;j<8;j++){
                 var frame=frames[0];int who=frame.Board!.Turn;
                 var view=frames[who].Board!.CardTable!;
-                Check(view.Hand.Length<=13&&view.Trick!.Goal==(gameKind==BoardGameKind.Spades?250:50),"Rules shared");
+                Check(view.Hand.Length<=13&&view.Trick!.Goal==(gameKind==BoardGameKind.Spades?250:gameKind==BoardGameKind.Euchre?5:50),"Rules shared");
                 var action=view.Trick!.Phase switch{
+                    TrickPhase.Order=>new BoardMove("order"),
+                    TrickPhase.Discard=>new BoardMove("discard",view.Hand[0]),
                     TrickPhase.Pass=>new BoardMove("pass-three",Choices:view.Hand.Take(3).ToArray()),
                     TrickPhase.Bid=>new BoardMove("bid",3),
                     _=>new BoardMove("play",view.Trick.Legal.First())};

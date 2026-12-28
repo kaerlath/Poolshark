@@ -1,16 +1,17 @@
 namespace Poolshark.Core;
 
 [Flags]
-public enum TrickRules { Standard=0, Short=1, JackBonus=2, SubtractMoon=4, NoBags=8, NoNil=16 }
-public enum TrickPhase { Pass, Bid, Play, Review }
+public enum TrickRules { Standard=0, Short=1, JackBonus=2, SubtractMoon=4, NoBags=8, NoNil=16, StickDealer=32 }
+public enum TrickPhase { Pass, Bid, Play, Review, Order, Name, Discard }
 public sealed record TrickView(TrickPhase Phase,TrickRules Rules,int Goal,int Direction,int[] Bids,int[] Taken,int[] Points,int[] Bags,
-    bool Broken,int[] Legal,int[] LastCards,int[] LastOwners,int Winner,int[] Delta);
+    bool Broken,int[] Legal,int[] LastCards,int[] LastOwners,int Winner,int[] Delta,EuchreView? Euchre=null);
 
 public sealed partial class BoardGame
 {
-    public static bool TrickGame(BoardGameKind k)=>k is BoardGameKind.Hearts or BoardGameKind.Spades;
+    public static bool TrickGame(BoardGameKind k)=>k is BoardGameKind.Hearts or BoardGameKind.Spades or BoardGameKind.Euchre;
     public static bool ValidTrickRules(BoardGameKind? k,TrickRules r)=>(r & ~(k switch {
         BoardGameKind.Hearts=>TrickRules.Short|TrickRules.JackBonus|TrickRules.SubtractMoon,
+        BoardGameKind.Euchre=>TrickRules.Short|TrickRules.StickDealer,
         BoardGameKind.Spades=>TrickRules.Short|TrickRules.NoBags|TrickRules.NoNil,_=>TrickRules.Standard}))==0;
     private TrickRules trickRules;
     private TrickPhase trickPhase;
@@ -22,15 +23,16 @@ public sealed partial class BoardGame
     private bool broken;
     private bool SpadeGame=>kind==BoardGameKind.Spades;
     private int PassOffset=>((roundNumber-1)%4) switch {0=>1,1=>3,2=>2,_=>0};
-    private int TrickGoal=>(SpadeGame?500:100)/(trickRules.HasFlag(TrickRules.Short)?2:1);
+    private int TrickGoal=>(IsEuchre?10:SpadeGame?500:100)/(trickRules.HasFlag(TrickRules.Short)?2:1);
     private TrickView TrickSnapshot(int viewer)=>new(trickPhase,trickRules,TrickGoal,PassOffset,[..bids],[..taken],[..penalties],[..bags],broken,
-        viewer==turn&&!finished&&trickPhase==TrickPhase.Play?LegalTrickCards():[],[..lastCards],[..lastOwners],lastTaker,[..delta]);
+        viewer==turn&&!finished&&trickPhase==TrickPhase.Play?LegalTrickCards():[],[..lastCards],[..lastOwners],lastTaker,[..delta],IsEuchre?euchre:null);
     private void DealTricks()
     {
         settled=broken=false;lastTaker=jackSeat=-1;lastCards=[];lastOwners=[];
         Array.Clear(delta);Array.Clear(taken);Array.Clear(penalties);Array.Clear(passed);Array.Fill(bids,-1);
         playedCards.Clear();centerCards.Clear();owners.Clear();
         turn=(roundNumber-1)%4;
+        if(IsEuchre){DealEuchre();return;}
         foreach(var h in hands){h.Clear();for(int i=0;i<13;i++)h.Add(stock.Dequeue());h.Sort();}
         trickPhase=SpadeGame?TrickPhase.Bid:PassOffset==0?TrickPhase.Play:TrickPhase.Pass;
         if(trickPhase==TrickPhase.Play)turn=Array.FindIndex(hands,h=>h.Contains(0));
@@ -40,6 +42,7 @@ public sealed partial class BoardGame
     private int[] LegalTrickCards()
     {
         var h=hands[turn];
+        if(IsEuchre)return EuchreLegal(h,centerCards,euchre.Trump);
         if(centerCards.Count==0){
             if(!SpadeGame&&playedCards.Count==0)return [0];
             int restricted=SpadeGame?3:2;
@@ -55,6 +58,7 @@ public sealed partial class BoardGame
     private int TopIndex()=>Enumerable.Range(0,centerCards.Count).MaxBy(i=>TrickStrength(centerCards[i]));
     private bool PlayTrickMove(BoardMove m)
     {
+        if(IsEuchre)return EuchreMove(m);
         int c=m.Value;
         switch(trickPhase){
             case TrickPhase.Pass:
@@ -125,11 +129,12 @@ public sealed partial class BoardGame
     private int[] TrickWinners(int[] active)
     {
         int quitter=Array.IndexOf(conceded,true);
-        if(SpadeGame&&quitter>=0)return active.Where(i=>i%2!=quitter%2).ToArray();
-        return active.Where(i=>scores[i]==(SpadeGame?scores.Max():active.Min(j=>scores[j]))).ToArray();
+        if((SpadeGame||IsEuchre)&&quitter>=0)return active.Where(i=>i%2!=quitter%2).ToArray();
+        return active.Where(i=>scores[i]==(SpadeGame||IsEuchre?scores.Max():active.Min(j=>scores[j]))).ToArray();
     }
     private BoardMove TrickBot(ComputerSkill skill,Random rng)
     {
+        if(IsEuchre)return EuchreBot(skill,rng);
         var hand=hands[turn];
         bool novice=skill==ComputerSkill.Beginner,expert=skill==ComputerSkill.Advanced;
         if(trickPhase==TrickPhase.Review)return new("next");
