@@ -111,7 +111,7 @@ internal sealed partial class TableWindow
         Func<int,string> player,Action<BoardMove> act)
     {
         AccentText("SCORECARD");
-        float height=Math.Min(17*(ImGui.GetTextLineHeight()+2*ImGui.GetStyle().CellPadding.Y)+2*ImGui.GetStyle().WindowPadding.Y+4*unit,Math.Max(130*unit,ImGui.GetContentRegionAvail().Y-213*unit));
+        float height=Math.Min(20*(ImGui.GetTextLineHeight()+2*ImGui.GetStyle().CellPadding.Y)+2*ImGui.GetStyle().WindowPadding.Y+4*unit,Math.Max(130*unit,ImGui.GetContentRegionAvail().Y-213*unit));
         ImGui.PushStyleColor(ImGuiCol.ChildBg,0xff292017);
         ImGui.PushStyleColor(ImGuiCol.TableHeaderBg,0xff403325);
         ImGui.PushStyleColor(ImGuiCol.TableBorderLight,0xff423527);
@@ -123,8 +123,26 @@ internal sealed partial class TableWindow
                 ImGui.TableSetupColumn("Category",ImGuiTableColumnFlags.WidthStretch,state.SeatCount<=2?1.7f:1.25f);
                 for(int i=0;i<state.SeatCount;i++)ImGui.TableSetupColumn($"{player(i)}##seat-{i}",ImGuiTableColumnFlags.WidthStretch,1);
                 ImGui.TableHeadersRow();
+                var sections=state.Cards!.Select(BoardGame.DiceBreakdown).ToArray();
+                void Summary(string label,Func<(int Upper,int Bonus,int Lower),int> value,bool bonus=false)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0,0xff34271b);
+                    ImGui.TableNextColumn();
+                    AccentText(label);
+                    for(int seat=0;seat<state.SeatCount;seat++){
+                        ImGui.TableNextColumn();
+                        int points=value(sections[seat]);
+                        if(bonus&&points>0)ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(Gold),$"+{points}");
+                        else ImGui.TextUnformatted(points.ToString());
+                    }
+                }
                 for(int row=0;row<BoardGame.DiceCategories.Count;row++)
                 {
+                    if(row==6){
+                        Summary("Upper subtotal",s=>s.Upper);
+                        Summary("Bonus (+35 at 63)",s=>s.Bonus,true);
+                    }
                     if(row is 0 or 6)
                     {
                         ImGui.TableNextRow();
@@ -152,6 +170,7 @@ internal sealed partial class TableWindow
                         else ImGui.TextUnformatted(score?.ToString()??"—");
                     }
                 }
+                Summary("Lower subtotal",s=>s.Lower);
                 ImGui.TableNextRow();
                 ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0,0xff403325);
                 ImGui.TableNextColumn();ImGui.TextUnformatted("TOTAL");

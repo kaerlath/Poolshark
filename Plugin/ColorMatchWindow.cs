@@ -87,7 +87,7 @@ internal sealed partial class TableWindow
             var roster=Enumerable.Range(0,state.SeatCount).Where(i=>i!=viewer)
                 .Select(i=>$"{player(i)} · {(state.Conceded[i]?"Conceded":$"{v.HandCounts[i]} cards")}");
             ImGui.TextWrapped(string.Join("    |    ",roster));
-            float cardWidth=Math.Clamp(Math.Min(width*.23f,height*.245f),83*unit,156*unit);
+            float cardWidth=Math.Clamp(Math.Min(width*.23f,height*.218f),83*unit,156*unit);
             cardWidth=Math.Min(cardWidth,width*.33f);
             DrawColorPiles(v,cardWidth,unit);
             ImGui.BeginDisabled(!canAct);
@@ -105,7 +105,7 @@ internal sealed partial class TableWindow
     {
         float available=ImGui.GetContentRegionAvail().X;
         var p=ImGui.GetCursorScreenPos();
-        var card=new Vector2(width,width*1.37f);
+        var card=new Vector2(width,width*1.56f);
         float height=card.Y+73*unit;
         var draw=ImGui.GetWindowDrawList();
         draw.AddRectFilled(p,p+new Vector2(available,height),0xff3b3220,14*unit);
@@ -131,6 +131,19 @@ internal sealed partial class TableWindow
             float time=Math.Clamp((Environment.TickCount64-colorDiscardTime)/220f,0,1);
             float slide=(1-time)*(1-time);
             DrawColorCardFace(draw,view.Top,discard+new Vector2(14*slide,-11*slide)*unit,card,unit);
+            float burstAge=(Environment.TickCount64-colorDiscardTime-145)/540f;
+            if(view.Top.Kind==ColorCardKind.Burst&&colorDiscardTime!=0&&burstAge is >=0 and <1){
+                var center=discard+card*.5f;
+                for(int i=0;i<20;i++){
+                    float a=MathF.Tau*i/20;
+                    var dir=new Vector2(MathF.Cos(a),MathF.Sin(a));
+                    float edgeDistance=.5f/Math.Max(Math.Abs(dir.X)/card.X,Math.Abs(dir.Y)/card.Y);
+                    var tip=center+dir*(edgeDistance+width*.19f*burstAge);
+                    uint tint=(ColorMatchPalette(i%4).Edge&0xffffff)|((uint)(240*(1-burstAge))<<24);
+                    draw.AddLine(tip-dir*width*.105f,tip,tint,2*unit);
+                    draw.AddCircleFilled(tip,2.5f*unit,tint,10);
+                }
+            }
             PokerLabel(draw,$"{view.Deck} cards left",deck+new Vector2(width*.5f,card.Y+18*unit),font*.91f,0xffe0d3bb);
             PokerLabel(draw,"Top discard",discard+new Vector2(width*.5f,card.Y+18*unit),font*.91f,0xffe0d3bb);
         }
@@ -157,8 +170,8 @@ internal sealed partial class TableWindow
             }
             if(ImGui.SmallButton("Cancel color choice"))pendingWild=-1;
         }
-        float width=Math.Clamp((available-68*unit)/7,91*unit,139*unit);
-        var size=new Vector2(width,width*1.37f);
+        float width=Math.Clamp((available-60*unit-2*ImGui.GetStyle().WindowPadding.X-6*unit)/7,91*unit,139*unit);
+        var size=new Vector2(width,width*1.56f);
         ImGui.PushStyleColor(ImGuiCol.ChildBg,0xff292017);
         ImGui.PushStyleColor(ImGuiCol.Border,0xff6b5540);
         if(ImGui.BeginChild("##color-hand",new(0,size.Y+30*unit+ImGui.GetStyle().ScrollbarSize),true,ImGuiWindowFlags.HorizontalScrollbar))
@@ -176,7 +189,7 @@ internal sealed partial class TableWindow
                 ImGui.BeginDisabled(!legal);
                 bool clicked=ImGui.Button($"##color-card-{card.Id}",size);
                 ImGui.EndDisabled();
-                bool highlighted=legal||card.Id==pendingWild||ImGui.IsItemFocused();
+                bool highlighted=legal;
                 var draw=ImGui.GetWindowDrawList();
                 using(fonts.Display?.Push())DrawColorCardFace(draw,card,p,size,unit,highlighted);
                 if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
@@ -194,11 +207,88 @@ internal sealed partial class TableWindow
         ImGui.TextWrapped("Match the active color or rank. Burst (+4) is wild and can be played regardless of the active color.");
     }
 
-    private static void DrawColorCardFace(ImDrawListPtr draw,ColorCard? card,Vector2 p,Vector2 size,float unit,bool highlighted=false)
+    private static void DrawGemRank(ImDrawListPtr d,ColorCard c,Vector2 origin,Vector2 size)
+    {
+        const uint ivory=0xffdfffff, ink=0xff10091c, gold=0xff4482c6;
+        float w=size.X;
+        string title=c.Kind switch{
+            ColorCardKind.Number=>BoardGame.ColorName(c.Color).ToUpperInvariant(),
+            ColorCardKind.DrawTwo=>"DRAW TWO",ColorCardKind.Skip=>"SKIP",_=>"REVERSE"};
+        float label=Math.Min(w*.133f,w*.71f*ImGui.GetFontSize()/Math.Max(1,ImGui.CalcTextSize(title).X));
+        PokerLabel(d,title,origin+size*new Vector2(.5f,.89f),label,ivory);
+        void Symbol(Vector2 center,float scale){
+            if(c.Kind==ColorCardKind.Skip){
+                float radius=.209f*scale;
+                var diagonal=new Vector2(.707f,-.707f)*radius;
+                foreach(uint shade in new[]{ink,ivory}){
+                    float stroke=scale*(shade==ink?.084f:.052f);
+                    d.AddCircle(center,radius,shade,36,stroke);
+                    d.AddLine(center-diagonal,center+diagonal,shade,stroke);
+                }
+            }else if(c.Kind==ColorCardKind.Reverse){
+                foreach(float sign in new[]{1f,-1f}){
+                    Vector2 P(float x,float y)=>center+new Vector2(x,y)*(scale*sign);
+                    var prev=P(-.24f,.035f);
+                    for(int i=1;i<=12;i++){
+                        float t=i/12f;
+                        var next=P(-.24f+.35f*t,.035f-.31f*t+.15f*t*t);
+                        d.AddLine(prev,next,ivory,scale*.066f);
+                        prev=next;
+                    }
+                    d.AddTriangleFilled(P(.09f,-.235f),P(.265f,-.125f),P(.09f,-.015f),ivory);
+                }
+            }else{
+                string text=ColorRank(c);
+                float font=Math.Min(scale*.66f,scale*.635f*ImGui.GetFontSize()/Math.Max(1,ImGui.CalcTextSize(text).X));
+                PokerLabel(d,text,center+new Vector2(.012f,.036f)*scale,font,ink);
+                PokerLabel(d,text,center+new Vector2(0,.018f)*scale,font,gold);
+                PokerLabel(d,text,center,font,ivory);
+            }
+        }
+        Symbol(origin+size*new Vector2(.5f,.449f),w);
+        Symbol(origin+size*new Vector2(.141f,.124f),w*(c.Kind==ColorCardKind.Number?.35f:.29f));
+    }
+
+    private void DrawColorCardFace(ImDrawListPtr draw,ColorCard? card,Vector2 p,Vector2 size,float unit,bool highlighted=false)
     {
         var (fill,edge)=card is null?(0xff51402c,0xffcaaf7c):ColorMatchPalette(card.Color);
         float rounding=8*unit;
         draw.AddRectFilled(p+new Vector2(2,5)*unit,p+size+new Vector2(2,5)*unit,0x650f0e0c,rounding);
+        bool special=card is null||card.Wild;
+        if(ClassicArt(special?"gems-special":"gems-faces") is {} art)
+        {
+            Vector2 uv0,uv1;
+            if(special){
+                // Sample the approved compass, Shift and Burst paintings directly.
+                (int x,int y,int right,int bottom)=card is null?(1213,44,1499,488):
+                    card.Kind==ColorCardKind.Burst?(1212,508,1500,973):(918,508,1208,973);
+                uv0=new(x/1536f,y/1024f);uv1=new(right/1536f,bottom/1024f);
+            }else{
+                float left=card!.Color*.25f;
+                uv0=new(left+.006f,.009f);uv1=new(left+.244f,.979f);
+            }
+            draw.AddImage(art.Handle,p,p+size,uv0,uv1);
+            if(!special)DrawGemRank(draw,card!,p,size);
+            if(highlighted){
+                for(int i=4;i>=1;i--){
+                    var margin=new Vector2(i*unit);
+                    draw.AddRect(p-margin,p+size+margin,i==1?CircuitCyan:0x306fffee,6*unit,0,2*unit);
+                }
+            }
+            if(card!=null){
+                float phase=((Environment.TickCount64+card.Id*811L)%5300)/5300f;
+                if(phase<.20f){
+                    float shine=MathF.Sin(phase*5*MathF.PI);
+                    var center=p+size*new Vector2(.80f+.24f*phase,.24f-.12f*phase);
+                    float radius=size.X*.084f*shine;
+                    uint light=0x00ddfaff|((uint)(shine*235)<<24);
+                    draw.AddCircleFilled(center,radius*.42f,0x35ffffff,12);
+                    draw.AddLine(center-Vector2.UnitX*radius,center+Vector2.UnitX*radius,light,unit);
+                    draw.AddLine(center-Vector2.UnitY*radius,center+Vector2.UnitY*radius,light,unit);
+                }
+            }
+            return;
+        }
         draw.AddRectFilled(p,p+size,fill,rounding);
         draw.AddRect(p+new Vector2(5*unit),p+size-new Vector2(5*unit),0x68ffffff,4*unit);
         Vector2 At(float x,float y)=>p+size*new Vector2(x,y);

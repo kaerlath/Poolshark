@@ -146,14 +146,24 @@ public sealed partial class BoardGame
         int points=DiceScore(dice,move.Value);
         lastScoredDice=[..dice];
         card[move.Value]=points;
-        int upper=card.Take(6).Sum(v=>v??0);
-        scores[turn]=card.Sum(v=>v??0)+(upper>=63?35:0);
+        var (upper,bonus,lower)=DiceBreakdown(card);
+        scores[turn]=upper+bonus+lower;
         message=$"Seat {turn+1} scored {points} for {DiceCategories[move.Value]}.";
         rolls=0;Array.Clear(dice);
         if(Enumerable.Range(0,seats).Where(Active).All(i=>cards[i].All(x=>x.HasValue)))finished=true;
         else Advance();
         return true;
     }
+    public static (int Upper,int Bonus,int Lower) DiceBreakdown(int?[] card)
+    {
+        int upper=0,lower=0;
+        for(int i=0;i<card.Length;i++){
+            if(i<6)upper+=card[i]??0;
+            else lower+=card[i]??0;
+        }
+        return (upper,upper>=63?35:0,lower);
+    }
+
     public static int DiceScore(int[] faces,int category)
     {
         var counts=new int[7];

@@ -14,6 +14,9 @@ static class BoardGameChecks
     {
         Check(!new MatchOptions(BoardGame:BoardGameKind.CrosswordTiles,BoardSeats:5).Valid,"Crossword rejects fifth seat");
         Check(new MatchOptions(BoardGame:BoardGameKind.FiveDice,BoardSeats:6).Valid,"Five Dice supports six");
+        Check(BoardGame.DiceBreakdown([0,8,12,12,15,18,25,12,25,30,40,null,24])==(65,35,156),"Five Dice 256 breakdown");
+        Check(BoardGame.DiceBreakdown([null,8,9,12,15,18,40])==(62,0,40),"No bonus below 63");
+        Check(BoardGame.DiceBreakdown([1,8,9,12,15,18,null])==(63,35,0),"Bonus at 63");
         Check(BoardGame.DiceScore([2,2,3,3,3],8)==25&&BoardGame.DiceScore([2,3,4,5,6],10)==40,"Dice scores");
         foreach(var gameKind in new[]{BoardGameKind.Spades,BoardGameKind.Hearts,BoardGameKind.Euchre}){
             var table=new Room(["a","b"],"trickWatch",CancellationToken.None,"Tricks",new(BoardGame:gameKind,BoardSeats:4,FlexibleBoardLobby:true,Rules:TrickRules.Short));
