@@ -207,7 +207,7 @@ internal sealed partial class TableWindow
         ImGui.TextWrapped("Match the active color or rank. Burst (+4) is wild and can be played regardless of the active color.");
     }
 
-    private static void DrawGemRank(ImDrawListPtr d,ColorCard c,Vector2 origin,Vector2 size)
+    private void DrawGemRank(ImDrawListPtr d,ColorCard c,Vector2 origin,Vector2 size)
     {
         const uint ivory=0xffdfffff, ink=0xff10091c, gold=0xff4482c6;
         float w=size.X;
@@ -238,6 +238,7 @@ internal sealed partial class TableWindow
                     d.AddTriangleFilled(P(.09f,-.235f),P(.265f,-.125f),P(.09f,-.015f),ivory);
                 }
             }else{
+                using var rankFont=(scale<w?fonts.GemCorner:fonts.GemRank)?.Push();
                 string text=ColorRank(c);
                 float font=Math.Min(scale*.66f,scale*.635f*ImGui.GetFontSize()/Math.Max(1,ImGui.CalcTextSize(text).X));
                 PokerLabel(d,text,center+new Vector2(.012f,.036f)*scale,font,ink);

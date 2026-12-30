@@ -9,6 +9,8 @@ namespace Poolshark;
 
 internal sealed class PoolFonts : IDisposable
 {
+    public IFontHandle? GemRank { get; }
+    public IFontHandle? GemCorner { get; }
     public IFontHandle? Banner { get; }
     public IFontHandle? Body { get; }
     public IFontHandle? Display { get; }
@@ -17,18 +19,26 @@ internal sealed class PoolFonts : IDisposable
 
     public PoolFonts(IUiBuilder ui,string root)
     {
+        // Bake only the eleven rank glyphs at card resolution, without the language fallback sets.
+        GemRank=Load("Oxanium-SemiBold.ttf",112f,ranks:true);
+        GemCorner=Load("Oxanium-SemiBold.ttf",40f,ranks:true);
         Banner=Load("Oxanium-SemiBold.ttf",UiBuilder.DefaultFontSizePx*2.5f);
         Body=Load("SpaceGrotesk-Regular.ttf",UiBuilder.DefaultFontSizePx,true);
         Display=Load("Oxanium-SemiBold.ttf",UiBuilder.DefaultFontSizePx);
         Heading=Load("Oxanium-SemiBold.ttf",UiBuilder.DefaultFontSizePx*1.26f);
         Readable=Load("SpaceGrotesk-Regular.ttf",UiBuilder.DefaultFontSizePx*1.16f,true);
-        IFontHandle? Load(string file,float size,bool gameText=false)
+        IFontHandle? Load(string file,float size,bool gameText=false,bool ranks=false)
         {
             var path=Path.Combine(root,"Fonts",file);
             if(!File.Exists(path)) return null;
             return ui.FontAtlas.NewDelegateFontHandle(step=>step.OnPreBuild(toolkit=>
             {
                 var config=new SafeFontConfig { SizePx=size, GlyphRanges=[0x0020,0x024f,0x2000,0x206f,0] };
+                if(ranks){
+                    config.GlyphRanges=[0x0020,0x0020,0x002b,0x002b,0x0030,0x0039,0x003f,0x003f,0];
+                    toolkit.Font=toolkit.AddFontFromFile(path,config);
+                    return;
+                }
                 config.MergeFont=toolkit.AddFontFromFile(path,config);
                 toolkit.AddGameSymbol(config);
                 toolkit.AttachExtraGlyphsForDalamudLanguage(config);
@@ -39,7 +49,7 @@ internal sealed class PoolFonts : IDisposable
         }
     }
 
-    public void Dispose() { Banner?.Dispose(); Readable?.Dispose(); Heading?.Dispose(); Display?.Dispose(); Body?.Dispose(); }
+    public void Dispose() { GemRank?.Dispose(); GemCorner?.Dispose(); Banner?.Dispose(); Readable?.Dispose(); Heading?.Dispose(); Display?.Dispose(); Body?.Dispose(); }
 }
 
 internal sealed partial class TableWindow
